@@ -18,8 +18,10 @@ Gray-box end-to-end testing for Expo apps on **iOS, Android and the web**, drive
 | Android | **191 s** | 314 s | 375 s | 715 s |
 
 The same Expo SDK 58 release build and 22 scenarios, 20 runs per tool and platform on an Apple M5 Pro,
-resets included: about 39% less time than the next-fastest tool on both platforms. Failed runs: Detox
-20 of 20 on iOS and 1 of 20 on Android, Appium 3 of 20 on iOS. Per-scenario data and method on the
+resets included: about 39% less time than the next-fastest tool on both platforms. The times cover the
+22 scenarios every tool can run on that platform; on iOS that leaves out S21, which Detox failed in all
+20 runs, and S22, which Appium failed in 3. On Android, Detox failed S23 in 1 of 20 runs. Per-scenario
+data and method on the
 [benchmark page](https://quiesco.dev/benchmark), code in
 [rn-e2e-shootout](https://github.com/h2nology/rn-e2e-shootout).
 
