@@ -5,8 +5,23 @@
   </picture>
 </h1>
 
+[![npm](https://img.shields.io/npm/v/quiesco)](https://www.npmjs.com/package/quiesco)
+[![ci](https://github.com/h2nology/quiesco/actions/workflows/ci.yml/badge.svg)](https://github.com/h2nology/quiesco/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 Gray-box end-to-end testing for Expo apps on **iOS, Android and the web**, driven by **Vitest**,
-**Jest**, **Cucumber** or any other Node.js test runner.
+**Jest**, **Cucumber** or any other Node.js test runner. Website: [quiesco.dev](https://quiesco.dev).
+
+| Median full-suite time | Quiesco | Appium | Detox | Maestro |
+|---|---|---|---|---|
+| iOS | **276 s** | 456 s | 505 s | 518 s |
+| Android | **191 s** | 314 s | 375 s | 715 s |
+
+The same Expo SDK 58 release build and 22 scenarios, 20 runs per tool and platform on an Apple M5 Pro,
+resets included: about 39% less time than the next-fastest tool on both platforms. Failed runs: Detox
+20 of 20 on iOS and 1 of 20 on Android, Appium 3 of 20 on iOS. Per-scenario data and method on the
+[benchmark page](https://quiesco.dev/benchmark), code in
+[rn-e2e-shootout](https://github.com/h2nology/rn-e2e-shootout).
 
 A small agent inside the e2e build of your app tells the test runner when the app is idle — no pending
 network requests, timers, React renders or animations — so tests never sleep and never poll. The same
