@@ -8,6 +8,8 @@ const out = fileURLToPath(new URL('../site/assets/og.png', import.meta.url));
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await page.goto(pathToFileURL(src).href, { waitUntil: 'networkidle' });
+// The callback runs in the page, where `document` exists (this file is linted as Node code).
+/* global document */
 await page.evaluate(() => document.fonts.ready);
 await page.screenshot({ path: out });
 await browser.close();
