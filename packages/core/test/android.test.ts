@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { AndroidProvider, DEV_MENU_PREFS, DEV_MENU_PREFS_FILE, emulatorGpu, hasDialogWindow, parseUiNodes, primaryButton } from '../src/devices/android';
 import type { AndroidProviderOptions } from '../src/devices/android';
 import type { Exec } from '../src/devices/exec';
+import { silentLogger } from '../src/logger';
 import { fakeSpawner } from './helpers/fake-child';
 import { shq } from '../src/devices/exec';
 
@@ -264,6 +265,14 @@ describe('AndroidProvider', () => {
       calls.length = 0;
       await p.injectInput({ kind: 'goBack' });
       expect(calls).toEqual(['ime?', 'ime?', BACK]);
+    });
+
+    it('does not press back for a keyboard the agent closed already, though the system still reports it shown', async () => {
+      const { p, calls } = withKeyboard(['mInputShown=true\nmImeShowing=true\n', 'mInputShown=false\nmImeShowing=true\n', 'mInputShown=false\nmImeShowing=false\n']);
+      await p.boot();
+      calls.length = 0;
+      await p.injectInput({ kind: 'goBack', keyboardDismissed: true });
+      expect(calls).toEqual(['ime?', 'ime?', 'ime?', BACK]);
     });
 
     it('leaves pressBack alone: it is the raw key', async () => {
@@ -742,6 +751,43 @@ describe('AndroidProvider system integration (Phase 6.7)', () => {
     '<node text="OK" resource-id="android:id/button1" package="com.example.todo" enabled="true" bounds="[718,1663][886,1805]" />',
     '</hierarchy>',
   ].join('');
+
+  it('starts the app again for an AlertDialog of the app the previous scenario left, pressing none of its buttons (#128)', async () => {
+    const button = (id: string, text: string) => `<node text="${text}" resource-id="android:id/${id}" package="com.example.todo" clickable="true" enabled="true" bounds="[642,1233][810,1375]" />`;
+    const run = async (windows: string, xml: string) => {
+      const warnings: string[] = [];
+      const { p, calls } = provider([...BOOTED, [/dumpsys window windows/, windows], [/cat \/sdcard\/quiesco-ui.xml/, xml]], { logger: { ...silentLogger, warn: (m: string) => void warnings.push(m) } });
+      await p.boot();
+      const change = await p.resetDeviceState();
+      return { change, warnings, calls };
+    };
+    const left = await run(`${DIALOG_WINDOW}\n${MAIN}`, `<hierarchy>${button('button3', 'Discard')}${button('button2', 'Save')}${button('button1', 'Keep editing')}</hierarchy>`);
+    expect(left.change).toEqual({ relaunch: true });
+    expect(left.warnings[0]).toMatch(/a dialog of the app left by the previous scenario is still up \[Discard, Save, Keep editing\]; starting the app again/);
+    expect(left.calls.some((c) => c.includes('input tap'))).toBe(false);
+    // Another dialog of the app (a Modal): none of an AlertDialog's buttons; the reset closes it.
+    const modal = await run(`${DIALOG_WINDOW}\n${MAIN}`, '<hierarchy><node text="Done" resource-id="" package="com.example.todo" clickable="true" enabled="true" bounds="[100,100][200,200]" /></hierarchy>');
+    expect(modal.change).toEqual({ relaunch: false });
+    // No dialog window: the window check alone.
+    const none = await run(MAIN, '');
+    expect(none.change).toEqual({ relaunch: false });
+    expect(none.calls.some((c) => c.includes('uiautomator'))).toBe(false);
+  });
+
+  it('closes a share sheet the previous scenario left with Back (#128)', async () => {
+    let up = true;
+    const adb = fakeAdb(BOOTED);
+    const exec: Exec = async (file, args) => {
+      const line = args.join(' ');
+      if (line.includes('dumpsys window windows')) return { stdout: Buffer.from(up ? `  Window #7 Window{fb026b8 u0 com.android.intentresolver/com.android.intentresolver.ChooserActivityLauncher}:\n${MAIN}` : MAIN), stderr: '' };
+      if (line.includes('KEYCODE_BACK')) up = false;
+      return adb.exec(file, args);
+    };
+    const { p } = provider([], { exec });
+    await p.boot();
+    expect(await p.resetDeviceState()).toEqual({ relaunch: false });
+    expect(adb.calls.filter((c) => c.includes('KEYCODE_BACK'))).toHaveLength(1);
+  });
 
   it('includes the app\'s own dialog windows (a date dialog), not its main window (#49)', async () => {
     const withDialog = provider([...BOOTED, [/cat \/sdcard\/quiesco-ui.xml/, DATE_DIALOG], [/dumpsys window windows/, `${DIALOG_WINDOW}\n${MAIN}`]]);

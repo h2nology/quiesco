@@ -3,14 +3,15 @@
  * (Phase 6.7): biometric authentication (expo-local-authentication), notifications the app received or
  * the user tapped (expo-notifications), the notification permission request and shakes (react-native-shake);
  * on the web the browser's JS dialogs (alert / confirm). UI that is not React (issues #49–#51): a web login in
- * an auth session, the share sheet, and on iOS an inline date picker (UIKit).
+ * an auth session, the share sheet, the app's own alert (Alert.alert, issue #128), and on iOS an inline date
+ * picker (UIKit).
  */
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as Notifications from 'expo-notifications';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActionSheetIOS, Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import RNShake from 'react-native-shake';
 
 import { apiBase } from '../api';
@@ -33,6 +34,7 @@ export default function System() {
   const [authResult, setAuthResult] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
+  const [alertResult, setAlertResult] = useState('');
 
   const noteField = (
     <View style={styles.noteDialog}>
@@ -133,6 +135,8 @@ export default function System() {
           <View style={styles.row}>
             <Text style={styles.label}>摇动次数</Text>
             <Text testID="shake-count">{String(shakes)}</Text>
+            {/* What the app's alert answered (the buttons are further down). */}
+            <Text testID="alert-result">{alertResult}</Text>
           </View>
           {/* UI that is not React (issues #49–#51): another app's (a web login), the share sheet, UIKit's. */}
           {Platform.OS !== 'web' && (
@@ -140,6 +144,46 @@ export default function System() {
               {button('sign-in-web', '网页登录', () => void signInWeb())}
               <Text testID="web-auth-result">{authResult}</Text>
               {button('share', '分享', () => void Share.share({ message: 'Quiesco' }))}
+            </View>
+          )}
+          {/*
+            The app's own alerts (UIAlertController / AlertDialog): their buttons are pressed with system.tap
+            (issue #128). Two buttons, three (cancel last), one without a cancel button; on iOS an action sheet
+            and an alert with a text field (Alert.prompt). In one row, so that the page keeps its height.
+          */}
+          {Platform.OS !== 'web' && (
+            <View style={styles.alertRow}>
+              {button('discard-draft', '草稿', () =>
+                Alert.alert('放弃草稿?', '此操作无法撤销。', [
+                  { text: '保留', style: 'cancel', onPress: () => setAlertResult('已保留') },
+                  { text: '放弃', style: 'destructive', onPress: () => setAlertResult('已放弃') },
+                ]),
+              )}
+              {button('save-changes', '修改', () =>
+                Alert.alert('保存修改?', undefined, [
+                  { text: '不保存', style: 'destructive', onPress: () => setAlertResult('未保存') },
+                  { text: '保存', onPress: () => setAlertResult('已保存') },
+                  { text: '继续编辑', style: 'cancel', onPress: () => setAlertResult('继续编辑') },
+                ]),
+              )}
+              {button('show-notice', '提示', () => Alert.alert('已同步', undefined, [{ text: '知道了', onPress: () => setAlertResult('已确认') }]))}
+              {Platform.OS === 'ios' &&
+                button('more-actions', '更多', () =>
+                  ActionSheetIOS.showActionSheetWithOptions({ options: ['关闭', '归档', '删除'], cancelButtonIndex: 0, destructiveButtonIndex: 2 }, (i) => setAlertResult(['关闭', '归档', '删除'][i] ?? '')),
+                )}
+              {Platform.OS === 'ios' &&
+                button('rename', '改名', () =>
+                  Alert.prompt(
+                    '重命名',
+                    undefined,
+                    [
+                      { text: '取消', style: 'cancel', onPress: () => setAlertResult('未改名') },
+                      { text: '确定', onPress: (name?: string) => setAlertResult(`名称:${name ?? ''}`) },
+                    ],
+                    'plain-text',
+                    '草稿',
+                  ),
+                )}
             </View>
           )}
           {Platform.OS === 'ios' && (
@@ -175,6 +219,7 @@ const styles = StyleSheet.create({
   noteInput: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 6, padding: 8 },
   container: { flex: 1, padding: 16, gap: 12, backgroundColor: '#fff' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  alertRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   label: { fontWeight: '600', width: 72 },
   button: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6, backgroundColor: '#e8eefc' },
 });

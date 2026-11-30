@@ -974,9 +974,15 @@ export class AndroidProvider implements DeviceProvider {
    * up, the dialog's buttons are read (uiautomator) and "Wait" is tapped.
    */
   async dismissSystemAlerts(): Promise<string[]> {
+    return (await this.dismissAnrDialogs()).closed;
+  }
+
+  /** dismissSystemAlerts, and the window list it last read (resetDeviceState goes on with it). */
+  private async dismissAnrDialogs(): Promise<{ closed: string[]; windows: string }> {
     const closed: string[] = [];
+    let windows = '';
     for (let round = 0; round < 3; round++) {
-      const windows = await this.shell('dumpsys window windows').catch(() => '');
+      windows = await this.shell('dumpsys window windows').catch(() => '');
       const anr = /Application Not Responding: ([\w.]+)/.exec(windows);
       if (anr === null) break;
       if (anr[1] === this.pkg) {
@@ -996,13 +1002,44 @@ export class AndroidProvider implements DeviceProvider {
           `The machine is overloaded (load average ${os.loadavg().map((l) => l.toFixed(1)).join(' / ')}, ${os.cpus().length} CPUs): run fewer parallel workers.`,
       );
     }
-    return closed;
+    return { closed, windows };
+  }
+
+  /**
+   * An AlertDialog of the app itself (Alert.alert) the previous scenario left open covers the app in the
+   * next one (issue #128). A cheap window check first; with a dialog window up, its buttons are read
+   * (uiautomator). An AlertDialog's buttons there: the app is started again. No button is pressed: React
+   * Native lays them out by position, not by meaning (of three, the "negative" one is the middle one), and
+   * a press runs its callback. Another dialog of the app (a Modal) goes away with the reset and stays.
+   * Only between scenarios: within one, a dialog of the app covering what the test taps is the test's finding.
+   */
+  private async leftoverAppDialog(windows: string): Promise<boolean> {
+    if (!hasDialogWindow(windows, this.pkg)) return false;
+    const buttons = parseUiNodes(await this.uiDump().catch(() => '')).filter((n) => n.package === this.pkg && n.clickable && ALERT_DIALOG_BUTTONS.includes(n.resourceId));
+    if (buttons.length === 0) return false;
+    this.logger.warn(`${this.serial}: a dialog of the app left by the previous scenario is still up [${buttons.map((n) => n.text).join(', ')}]; starting the app again`);
+    return true;
+  }
+
+  /**
+   * The system's share sheet (Share.share) the previous scenario left open keeps the app paused behind it:
+   * the reset then gets no answer for 15 s. Closed with Back.
+   */
+  private async dismissLeftoverChooser(windows: string): Promise<void> {
+    if (!CHOOSER_WINDOW.test(windows)) return;
+    this.logger.warn(`${this.serial}: the share sheet left by the previous scenario is still up; closing it with Back`);
+    await this.shell('input keyevent KEYCODE_BACK').catch(() => undefined);
+    const deadline = Date.now() + LEFTOVER_GONE_MS;
+    while (Date.now() < deadline && CHOOSER_WINDOW.test(await this.shell('dumpsys window windows').catch(() => ''))) await new Promise((r) => setTimeout(r, LEFTOVER_POLL_MS));
   }
 
   async resetDeviceState(): Promise<StateChange> {
-    await this.dismissSystemAlerts();
+    const anr = await this.dismissAnrDialogs();
+    // An ANR dialog was just closed: the list is from before that.
+    const windows = anr.closed.length > 0 ? await this.shell('dumpsys window windows').catch(() => '') : anr.windows;
+    await this.dismissLeftoverChooser(windows);
     // Restoring the font scale or the language recreates the activity again (see setFontScale).
-    const relaunch = this.restore.has('fontScale') || this.restore.has('locale');
+    const relaunch = this.restore.has('fontScale') || this.restore.has('locale') || (await this.leftoverAppDialog(windows));
     for (const cmds of this.restore.values()) for (const c of cmds) await this.shell(c).catch(() => undefined);
     this.restore.clear();
     return { relaunch };
@@ -1053,7 +1090,7 @@ export class AndroidProvider implements DeviceProvider {
         await this.shell('input keyevent KEYCODE_BACK');
         return;
       case 'goBack':
-        await this.closeKeyboard();
+        await this.closeKeyboard(input.keyboardDismissed === true);
         await this.shell('input keyevent KEYCODE_BACK');
         return;
       case 'navigate':
@@ -1073,12 +1110,14 @@ export class AndroidProvider implements DeviceProvider {
    * press only closes it; the agent closes it first only when React Native already reported it, and does
    * not wait for its hide animation. So ask the system: close a shown keyboard as a user would (one back
    * press), and wait until it has left the screen. A hardware keyboard has no keyboard window on screen,
-   * so nothing changes there.
+   * so nothing changes there. `dismissedInApp`: the agent closed it on the way; only the wait is left.
    */
-  private async closeKeyboard(): Promise<void> {
+  private async closeKeyboard(dismissedInApp: boolean): Promise<void> {
     let ime = await this.imeState();
     if (!ime.onScreen) return;
-    if (ime.shown) await this.shell('input keyevent KEYCODE_BACK');
+    // Not when the agent closed it already: `mInputShown` is still true for a moment after that (measured:
+    // up to 0.2 s), and the back press would go to the screen, the one for the screen then leave the app.
+    if (ime.shown && !dismissedInApp) await this.shell('input keyevent KEYCODE_BACK');
     const deadline = Date.now() + KEYBOARD_GONE_TIMEOUT_MS;
     while (Date.now() < deadline) {
       await this.sleep(KEYBOARD_POLL_MS);
@@ -1241,6 +1280,14 @@ export interface UiNode {
   contentDesc: string;
   hint: string;
 }
+
+/** An AlertDialog's buttons: positive, negative, neutral. */
+const ALERT_DIALOG_BUTTONS = ['android:id/button1', 'android:id/button2', 'android:id/button3'];
+/** A window of the system's share sheet / "open with" chooser in `dumpsys window windows`. */
+const CHOOSER_WINDOW = /Window\{\w+ u\d+ (?:com\.android\.intentresolver\/|android\/com\.android\.internal\.app\.(?:Chooser|Resolver)Activity)/;
+/** How long leftover UI may take to go away once it is closed. */
+const LEFTOVER_GONE_MS = 2_000;
+const LEFTOVER_POLL_MS = 100;
 
 /**
  * Whether `dumpsys window windows` shows a visible window of `pkg` other than its activity's main window

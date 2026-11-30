@@ -7,7 +7,7 @@ import type { Exec } from '../src/devices/exec';
 import { silentLogger } from '../src/logger';
 import { IosProvider, uikitNodes } from '../src/devices/ios';
 import type { SystemRunnerLike } from '../src/devices/ios';
-import { isNotificationPermissionAlert, IosSystemRunner, RunnerTimeout, recordSystemUiUse, usedSystemUiRecently, backButton, PERMISSION_ALLOW, isConnectionRefused, isRunnerGone, PERMISSION_ALLOW_ONCE, PERMISSION_DENY, dismissButton, runnerCacheKey, screenNodes } from '../src/devices/ios-runner';
+import { appAlertDismissButton, isNotificationPermissionAlert, IosSystemRunner, RunnerTimeout, recordSystemUiUse, usedSystemUiRecently, backButton, PERMISSION_ALLOW, isConnectionRefused, isRunnerGone, PERMISSION_ALLOW_ONCE, PERMISSION_DENY, dismissButton, runnerCacheKey, screenNodes } from '../src/devices/ios-runner';
 import type { RunnerElements, RunnerScreen } from '../src/devices/ios-runner';
 
 const f = (y: number) => [57, y, 140, 48];
@@ -101,6 +101,45 @@ describe('IosProvider system UI (6.7 batch C)', () => {
     const nodes = await p.systemNodes();
     await p.tapSystemNode(nodes.find((n) => n.id === p.permissionDialog.allow[0])!);
     expect(calls).toEqual(['tap 275,528']);
+  });
+
+  it('names the app in front with each touch, so the runner can go through it while it shows an alert (#128)', async () => {
+    const calls: unknown[][] = [];
+    const elements = [{ type: 9, label: 'Discard', id: '', value: '', frame: [200, 470, 135, 44] }];
+    const { runner } = fakeRunner([{ alerts: [NOTIFICATION_ALERT], others: [] }], 0, {
+      tap: async (...args) => void calls.push(['tap', ...args]),
+      edgeSwipeBack: async (...args) => void calls.push(['swipe', ...args]),
+      navigationBar: async () => ({ bars: [] }),
+      elements: async (id) => (id === 'com.apple.SafariViewService' ? { state: 4, elements } : { state: 1, elements: [] }),
+    });
+    const p = make(runner);
+    const nodes = await p.systemNodes();
+    await p.tapSystemNode(nodes.find((n) => n.text === 'Discard')!);
+    await p.tapSystemNode(nodes.find((n) => n.id === p.permissionDialog.allow[0])!);
+    await p.tapSystemPoint(10, 20);
+    await p.goBack();
+    expect(calls).toEqual([['tap', 267.5, 492, 'com.apple.SafariViewService'], ['tap', 275, 528, 'com.example.todo'], ['tap', 10, 20, 'com.example.todo'], ['swipe', 'com.example.todo']]);
+
+    // What the runner is asked.
+    const real = new IosSystemRunner({ udid: 'U', exec: async () => ({ stdout: Buffer.from(''), stderr: '' }), logger: silentLogger });
+    const paths: string[] = [];
+    const r = real as unknown as { start(): Promise<void>; request(m: string, p: string): Promise<unknown> };
+    r.start = async () => {};
+    r.request = async (_m, path) => (paths.push(path), { alerts: [] });
+    await real.tap(267.5, 492, 'com.example.todo');
+    await real.tap(275, 528);
+    await real.edgeSwipeBack('com.example.todo');
+    await real.openNotificationCenter('com.example.todo');
+    await real.typeText('com.example.todo', 'a');
+    await real.typeText('com.example.todo', 'b', true);
+    expect(paths).toEqual([
+      '/tap?x=267.5&y=492.0&bundleId=com.example.todo',
+      '/tap?x=275.0&y=528.0',
+      '/edgeSwipeBack?bundleId=com.example.todo',
+      '/notificationCenter?bundleId=com.example.todo',
+      '/typeText?bundleId=com.example.todo&text=a',
+      '/typeText?bundleId=com.example.todo&text=b&settle=1',
+    ]);
   });
 
   it('opens a notification from its banner, else from Notification Center', async () => {
@@ -407,6 +446,53 @@ describe('IosProvider system UI (6.7 batch C)', () => {
     expect(await p.dismissSystemAlerts()).toEqual([]);
     expect(await p.unansweredSystemAlert()).toMatch(/^A system permission alert is up over the app: ".+" \[.+\]/);
     expect(calls).toEqual([]);
+  });
+
+  it('dismisses an alert of the app the previous scenario left, by its cancel button, through the app (#128)', async () => {
+    const button = (label: string, x: number, cancel: boolean) => ({ label, id: '', frame: [x, 463, 140, 48], cancel });
+    const left = { label: 'Discard draft?', id: '', frame: [45, 350, 312, 170], texts: [], buttons: [button('Discard', 57, false), button('Keep', 205, true)] };
+    expect(appAlertDismissButton(left)?.label).toBe('Keep');
+    expect(appAlertDismissButton({ ...left, buttons: [button('OK', 57, false)] })?.label).toBe('OK');
+    const taps: unknown[][] = [];
+    const reads: string[] = [];
+    let up = [left];
+    const { runner } = fakeRunner([{ alerts: [], others: [] }], 0, {
+      alerts: async (id) => (reads.push(id), up),
+      tap: async (...args) => {
+        taps.push(args);
+        up = [];
+      },
+    });
+    const p = make(runner);
+    await p.systemNodes(); // the runner is in use
+    await p.resetDeviceState({} as never);
+    expect(taps).toEqual([[275, 487, 'com.example.todo']]);
+    expect(reads.every((id) => id === 'com.example.todo')).toBe(true);
+    // No runner yet in the session: the app says whether UIKit views cover it, and the runner is started for that only.
+    let starts = 0;
+    let leftover = [left];
+    const idle = fakeRunner([{ alerts: [], others: [] }], 0, {
+      running: false,
+      start: async () => void starts++,
+      alerts: async () => leftover,
+      tap: async (...args) => {
+        taps.push(args);
+        leftover = [];
+      },
+    });
+    const fresh = make(idle.runner);
+    await fresh.resetDeviceState({ nativeCover: async () => ({ supported: true, covered: false }) } as never);
+    await fresh.resetDeviceState({ nativeCover: async () => ({ supported: false }) } as never);
+    await fresh.resetDeviceState({} as never);
+    expect(starts).toBe(0);
+    up = [];
+    await fresh.resetDeviceState({ nativeCover: async () => ({ supported: true, covered: true }) } as never);
+    expect(starts).toBe(1);
+    expect(taps).toHaveLength(2);
+    // Nothing left: one look, no tap. Within a scenario (an action's retry) the app's alert stays.
+    up = [left];
+    expect(await p.dismissSystemAlerts()).toEqual([]);
+    expect(taps).toHaveLength(2);
   });
 
   it('lists a system alert when no notification shows up (#85)', async () => {

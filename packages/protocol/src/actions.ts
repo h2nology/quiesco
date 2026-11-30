@@ -117,4 +117,8 @@ export type HostInput =
   | { kind: 'fill'; x: number; y: number; value: string }
   | { kind: 'navigate'; url: string }
   | { kind: 'back' }
-  | { kind: 'goBack' };
+  /**
+   * `keyboardDismissed`: the agent closed the soft keyboard on the way. The host then only waits for it to
+   * leave the screen: a back press of its own "for the keyboard" would already be one for the screen.
+   */
+  | { kind: 'goBack'; keyboardDismissed?: boolean };

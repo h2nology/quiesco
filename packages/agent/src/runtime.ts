@@ -51,6 +51,8 @@ import type { Clock, FetchFn, IdleTracker, TimerGlobals } from './sync';
 import { FrameStableTracker, IdleCallbackTracker, NativeModuleTracker, NetworkTracker, OfflineGate, ReactTracker, SyncEngine, TimerTracker, ownConnection, realClock } from './sync';
 import { AGENT_VERSION } from './version';
 
+/** nativeCover: how many host nodes are asked for their native view before giving up. */
+const COVER_PROBES = 20;
 /** How long a coordinate calibration is trusted while the window keeps its size (calibrateCoordinates). */
 const CALIBRATION_INTERVAL_MS = 1000;
 /** drag: hold before moving (long enough to start long-press-activated drags), and move duration. */
@@ -472,6 +474,28 @@ export class AgentRuntime {
       if (suspend === undefined) return { suspended: false };
       return { suspended: await suspend() };
     },
+    // No wait for idle: asked between scenarios, with the alert up.
+    nativeCover: async () => {
+      const native = this.nativeModule();
+      if (native === null) return { supported: false };
+      // The first mounted view from the roots down (the app's full-window container): not every host node
+      // has a native view (Fabric flattens some), so breadth first, a few at most.
+      const queue = [...this.adapter.getHostRoots()];
+      for (let tried = 0; queue.length > 0 && tried < COVER_PROBES; ) {
+        const node = queue.shift() as HostNode;
+        queue.push(...node.children);
+        const tag = node.nativeTag();
+        if (tag === null) continue;
+        tried++;
+        const loc = await native.locate(tag);
+        if (!loc.found) continue;
+        if (loc.windowHasFocus === undefined || !Array.isArray(loc.hitTags)) return { supported: false };
+        // React Native shows Alert.alert and action sheets in a window of their own: UIKit views (tag 0)
+        // all the way up. A Modal or an overlay of the app has React views in the chain.
+        return { supported: true, covered: !loc.windowHasFocus && loc.hitTags.length > 0 && loc.hitTags.every((t) => t === 0) };
+      }
+      return { supported: false };
+    },
     webview: async (p) => this.webview(p.matcher, p.script, p),
     scrollView: async (p) => this.scrollView(p.matcher, p.to, p, p.indicators),
     route: async () => ({ route: this.navigation.current() }),
@@ -640,6 +664,7 @@ export class AgentRuntime {
       if (this.deps.keyboardFrame() !== null) {
         this.deps.dismissKeyboard();
         await this.syncIfNeeded(opts);
+        return { hostInput: { kind: 'goBack', keyboardDismissed: true } };
       }
       return { hostInput: { kind: 'goBack' } };
     }

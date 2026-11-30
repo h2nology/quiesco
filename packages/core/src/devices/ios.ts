@@ -42,7 +42,7 @@ import type { ChildLike, SpawnProcess } from './streams.js';
 import { plistDict, writeBplist } from './bplist.js';
 import { IOS_NOTIFICATION_SETTINGS_FILE, withNotificationAuthorization } from './ios-notifications.js';
 import type { NotificationAuthorization } from './ios-notifications.js';
-import { DEFAULT_RUNNER_CACHE, IosSystemRunner, recordSystemUiUse, usedSystemUiRecently, PERMISSION_ALLOW, PERMISSION_DENY, backButton, describeAlert, dismissButton, isNotificationPermissionAlert, isPermissionAlert, screenNodes } from './ios-runner.js';
+import { DEFAULT_RUNNER_CACHE, IosSystemRunner, appAlertDismissButton, recordSystemUiUse, usedSystemUiRecently, PERMISSION_ALLOW, PERMISSION_DENY, backButton, describeAlert, dismissButton, isNotificationPermissionAlert, isPermissionAlert, screenNodes } from './ios-runner.js';
 import type { RunnerScreen } from './ios-runner.js';
 import type { Permission } from './permissions.js';
 import { SERIAL_WORKER } from './provider.js';
@@ -156,7 +156,7 @@ export interface IosProviderOptions {
 }
 
 /** What IosProvider uses of IosSystemRunner. */
-export type SystemRunnerLike = Pick<IosSystemRunner, 'running' | 'screen' | 'tap' | 'openNotificationCenter' | 'stop'> & Partial<Pick<IosSystemRunner, 'navigationBar' | 'edgeSwipeBack' | 'elements' | 'typeText' | 'appState' | 'start' | 'built' | 'open'>>;
+export type SystemRunnerLike = Pick<IosSystemRunner, 'running' | 'screen' | 'tap' | 'openNotificationCenter' | 'stop'> & Partial<Pick<IosSystemRunner, 'navigationBar' | 'edgeSwipeBack' | 'elements' | 'typeText' | 'appState' | 'start' | 'built' | 'open' | 'alerts'>>;
 
 /** `27.0` / `iOS 27.0` / `27` → does the runtime identifier match? */
 export function runtimeMatches(runtime: string, version: string): boolean {
@@ -265,6 +265,8 @@ const BIOMETRIC_ENROLLMENT = 'com.apple.BiometricKit.enrollmentChanged';
  */
 const BANNER_WAIT_MS = 5_000;
 const NOTIFICATION_POLL_MS = 250;
+/** How long an alert of the app may take to go away once its button is tapped. */
+const APP_ALERT_GONE_MS = 2_000;
 /** System UI slides in for ~430–615 ms: two reads this far apart must agree before a touch (issue #87). */
 const SYSTEM_UI_SETTLE_MS = 250;
 /** How long SpringBoard may take to come back and settle after it is restarted (issue #113). */
@@ -880,7 +882,8 @@ export class IosProvider implements DeviceProvider {
 
   async tapSystemNode(node: SystemNode): Promise<void> {
     this.recordUse();
-    await this.runner.tap((node.bounds.x1 + node.bounds.x2) / 2, (node.bounds.y1 + node.bounds.y2) / 2);
+    // The runner taps through the app in front while it shows an alert of its own (issue #128).
+    await this.runner.tap((node.bounds.x1 + node.bounds.x2) / 2, (node.bounds.y1 + node.bounds.y2) / 2, node.app ?? this.bundleId);
   }
 
   /**
@@ -896,14 +899,16 @@ export class IosProvider implements DeviceProvider {
     // app's own element tree too (a remote view): then it is another app's keyboard.
     const apps = [...new Set([node.app ?? 'com.apple.springboard', ...OTHER_APPS, this.bundleId])];
     let target: string | null = null;
-    for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) {
+    const segments = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((s) => s.segment);
+    for (const [n, segment] of segments.entries()) {
+      const last = n === segments.length - 1;
       if (target !== null) {
-        await runner.typeText(target, segment);
+        await runner.typeText(target, segment, last);
         continue;
       }
       for (const [i, app] of apps.entries()) {
         try {
-          await runner.typeText(app, segment);
+          await runner.typeText(app, segment, last);
           target = app;
           break;
         } catch (e) {
@@ -915,7 +920,7 @@ export class IosProvider implements DeviceProvider {
 
   async tapSystemPoint(x: number, y: number): Promise<void> {
     this.recordUse();
-    await this.runner.tap(x, y);
+    await this.runner.tap(x, y, this.bundleId);
   }
 
   /**
@@ -959,10 +964,10 @@ export class IosProvider implements DeviceProvider {
     const back = backButton(await runner.navigationBar(this.bundleId));
     if (back !== null) {
       const [x = 0, y = 0, w = 0, h = 0] = back.frame;
-      await runner.tap(x + w / 2, y + h / 2);
+      await runner.tap(x + w / 2, y + h / 2, this.bundleId);
       return;
     }
-    await runner.edgeSwipeBack();
+    await runner.edgeSwipeBack(this.bundleId);
   }
 
   /**
@@ -1012,7 +1017,7 @@ export class IosProvider implements DeviceProvider {
         const before = new Set(shown.map((o) => o.label));
         const matching = shown.filter(matches).length;
         const b = screenNodes({ alerts: [], others: [again] })[0]!.bounds;
-        await runner.tap((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2);
+        await runner.tap((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, this.bundleId);
         taps++;
         // A stack that expanded shows more matching notifications: look again right away.
         const expanded = async () => (await find(), shown.filter(matches).length > matching);
@@ -1045,7 +1050,7 @@ export class IosProvider implements DeviceProvider {
       }
       // The banner goes away after a few seconds (also after a tap that missed it); then the notification is in Notification Center.
       if (!centerOpened && (taps > 0 || Date.now() > centerAfter)) {
-        await runner.openNotificationCenter();
+        await runner.openNotificationCenter(this.bundleId);
         centerOpened = true;
       }
       await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS));
@@ -1085,7 +1090,7 @@ export class IosProvider implements DeviceProvider {
       if (open !== undefined && at === openAt) {
         const r = screenNodes({ alerts: [], others: [open] })[0]!.bounds;
         this.logger.warn(`openNotification: tapping "${title}" showed ${JSON.stringify(open.label)} (Notification Center on iOS 27, or a locked device); tapping it`);
-        await this.runner.tap((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2);
+        await this.runner.tap((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2, this.bundleId);
         openTapped = true;
         until = Date.now() + confirmMs;
         continue;
@@ -1104,8 +1109,45 @@ export class IosProvider implements DeviceProvider {
    * Not a permission alert (issue #86): either answer sticks (a denied notification permission only goes
    * away with a reinstall), so the scenario fails, saying which alert is up.
    */
-  private async dismissLeftoverAlerts(): Promise<void> {
-    if (this.runnerInstance?.running !== true) return;
+  private async dismissLeftoverAlerts(app: InAppControls): Promise<void> {
+    if (this.runnerInstance?.running !== true) {
+      // No runner yet in this session: SpringBoard's alerts are found when an action is covered
+      // (dismissSystemAlerts). An alert of the app is not closed there, so the app is asked (cheap), and
+      // the runner started for it.
+      const cover = await app.nativeCover?.().catch(() => undefined);
+      if (cover?.covered !== true) return;
+      this.logger.debug('UIKit views of the app cover it (an alert left by the previous scenario?); starting the iOS system UI runner to look');
+      await this.startRunner();
+    }
+    // SpringBoard's first: a tap through the app with one of them up would be taken for an interruption.
+    await this.dismissLeftoverSystemAlerts();
+    await this.dismissLeftoverAppAlerts();
+  }
+
+  /**
+   * An alert of the app itself (Alert.alert) the previous scenario left open covers the app in the next
+   * one (issue #128): its cancel button, else its first one, tapped through the app. Only between
+   * scenarios: within one, an alert of the app covering what the test taps is the test's finding.
+   */
+  private async dismissLeftoverAppAlerts(): Promise<void> {
+    const read = this.runner.alerts?.bind(this.runner);
+    if (read === undefined) return;
+    for (let i = 0; i < 3; i++) {
+      const alert = (await read(this.bundleId).catch(() => []))[0];
+      const button = alert === undefined ? undefined : appAlertDismissButton(alert);
+      if (alert === undefined || button === undefined) return;
+      this.logger.warn(`dismissing an alert of the app left by the previous scenario: ${describeAlert(alert)}; tapping ${JSON.stringify(button.label)}`);
+      const [x = 0, y = 0, w = 0, h = 0] = button.frame;
+      await this.runner.tap(x + w / 2, y + h / 2, this.bundleId).catch(() => undefined);
+      // It fades out: gone before the next look (another alert may be under it).
+      const deadline = Date.now() + APP_ALERT_GONE_MS;
+      while (Date.now() < deadline && (await read(this.bundleId).catch(() => [])).some((a) => a.label === alert.label && JSON.stringify(a.frame) === JSON.stringify(alert.frame))) {
+        await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS));
+      }
+    }
+  }
+
+  private async dismissLeftoverSystemAlerts(): Promise<void> {
     for (let i = 0; i < 3; i++) {
       const alert = (await this.runner.screen().catch(() => null))?.alerts[0];
       if (alert === undefined) return;
@@ -1170,7 +1212,7 @@ export class IosProvider implements DeviceProvider {
   }
 
   async resetDeviceState(app: InAppControls): Promise<StateChange> {
-    await this.dismissLeftoverAlerts();
+    await this.dismissLeftoverAlerts(app);
     for (const [what, value] of this.changed) {
       switch (what) {
         case 'orientation':

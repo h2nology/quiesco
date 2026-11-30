@@ -3,14 +3,18 @@
 // retry alert, notification banners). Started by @quiesco/core (src/devices/ios-runner.ts) with
 // `xcodebuild test-without-building`; the port comes from TEST_RUNNER_QUIESCO_PORT.
 //   GET  /screen                 → { alerts: [{ label, id, frame, texts, buttons }], others: [{ label, id, frame }] }
-//   POST /tap?x=…&y=…            → tap at a point of the screen (points)
-//   POST /notificationCenter     → swipe the Notification Center down from the top edge
+//   POST /tap?x=…&y=…[&bundleId=…] → tap at a point of the screen (points). With bundleId (the app in front): through
+//                                  that app while it shows an alert of its own, see touchTarget (issue #128)
+//   GET  /alerts?bundleId=…      → the alerts and action sheets that app shows itself (UIAlertController): { alerts: [as in /screen] };
+//                                  a button has `cancel: true` when it is the alert's cancel button
+//   POST /notificationCenter[?bundleId=…] → swipe the Notification Center down from the top edge
 //   GET  /navigationBar?bundleId=… → the app's navigation bars: { bars: [{ frame, buttons: [{ label, id, frame, hittable }] }] }
-//   POST /edgeSwipeBack          → drag from the left edge of the screen (the interactive pop gesture)
+//   POST /edgeSwipeBack[?bundleId=…] → drag from the left edge of the screen (the interactive pop gesture)
 //   GET  /elements?bundleId=…    → the UIKit elements of an app (the app under test, Safari, SafariViewService), from
 //                                  one snapshot: { state, elements: [{ type, label, id, value, frame, enabled, selected }] }
 //   GET  /appState?bundleId=…   → { state } (XCUIApplication.State) without reading the app's UI
-//   POST /typeText?bundleId=…&text=… → type into the focused field of that app with its keyboard (409 without one)
+//   POST /typeText?bundleId=…&text=…[&settle=1] → type into the focused field of that app with its keyboard (409
+//                                  without one); settle: with an alert up, then wait a moment for a keyboard that slid away to be back
 //   POST /open?bundleId=…&url=…  → open a link in that app (XCUIApplication.open: no "Open in …?" confirmation)
 //   POST /quit                   → end the test
 import Network
@@ -59,11 +63,29 @@ final class SystemUIServer: XCTestCase {
       return ("200 OK", screen())
     case "/tap":
       guard let x = Double(q["x"] ?? ""), let y = Double(q["y"] ?? "") else { return ("400 Bad Request", ["error": "x and y"]) }
-      springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+      if synthesizeTap(CGPoint(x: x, y: y)) { return ("200 OK", ["ok": true, "synthesized": true]) }
+      let target = touchTarget(q)
+      target.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
       return ("200 OK", ["ok": true])
+    case "/alerts":
+      guard let id = q["bundleId"], !id.isEmpty else { return ("400 Bad Request", ["error": "bundleId"]) }
+      let app = XCUIApplication(bundleIdentifier: id)
+      guard app.state == .runningForeground else { return ("200 OK", ["alerts": []]) }
+      // An alert that goes away between the query and its snapshot is left out.
+      // The cancel button (UIAlertAction.Style.cancel) by the attribute XCTest itself goes by when it resolves
+      // an interrupting alert; the snapshot does not carry it.
+      let isCancel = NSPredicate(format: "userTestingAttributes CONTAINS %@", "cancel-button")
+      // Action sheets too (the same UIAlertController): they cover the app just as well.
+      let alerts = (app.alerts.allElementsBoundByIndex + app.sheets.allElementsBoundByIndex).compactMap { a -> [String: Any]? in
+        guard let snap = try? a.snapshot() else { return nil }
+        let button = a.buttons.matching(isCancel).firstMatch
+        return alert(snap, cancel: button.exists ? button.frame : nil)
+      }
+      return ("200 OK", ["alerts": alerts])
     case "/notificationCenter":
-      let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.0))
-      top.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)))
+      let target = touchTarget(q)
+      let top = target.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.0))
+      top.press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)))
       return ("200 OK", ["ok": true])
     case "/navigationBar":
       guard let id = q["bundleId"], !id.isEmpty else { return ("400 Bad Request", ["error": "bundleId"]) }
@@ -77,8 +99,9 @@ final class SystemUIServer: XCTestCase {
       }
       return ("200 OK", ["bars": bars])
     case "/edgeSwipeBack":
-      let start = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
-      start.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+      let target = touchTarget(q)
+      let start = target.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
+      start.press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
       return ("200 OK", ["ok": true])
     case "/elements":
       guard let id = q["bundleId"], !id.isEmpty else { return ("400 Bad Request", ["error": "bundleId"]) }
@@ -115,6 +138,18 @@ final class SystemUIServer: XCTestCase {
       // typeText without a focused field records a test failure (the runner would stop): check first.
       guard app.keyboards.firstMatch.waitForExistence(timeout: 5) else { return ("409 Conflict", ["error": "no keyboard: the field did not take the focus"]) }
       app.typeText(text)
+      if q["settle"] == "1" && app.alerts.firstMatch.exists {
+        // On the simulator the software keyboard can slide away as the keys arrive and come back about half a
+        // second later. An alert with a text field moves with it both times, and a tap on one of its buttons
+        // in between misses (issue #128). Wait until the keyboard is back on screen, for a moment at most: a
+        // field that gave up the focus leaves it away. Only for an alert: the app's page does not move.
+        let until = Date().addingTimeInterval(1.5)
+        while Date() < until {
+          let keyboard = app.keyboards.firstMatch
+          if keyboard.exists && keyboard.frame.minY < app.frame.maxY - 1 { break }
+          Thread.sleep(forTimeInterval: 0.1)
+        }
+      }
       return ("200 OK", ["ok": true])
     case "/open":
       guard let id = q["bundleId"], !id.isEmpty, let link = q["url"], let url = URL(string: link) else { return ("400 Bad Request", ["error": "bundleId and url"]) }
@@ -131,9 +166,88 @@ final class SystemUIServer: XCTestCase {
     }
   }
 
+  /**
+   * A tap as a bare touch event, not through an application (issue #128): XCTest then resolves no
+   * "interruption" first, whatever alert or banner is up. XCTest's event synthesizer is not public API
+   * (WebDriverAgent taps with it): every class and selector is looked up, and false (the caller then taps
+   * through an application) when one is missing, the device is not in portrait (the points would need
+   * converting) or the event is not delivered.
+   */
+  private func synthesizeTap(_ point: CGPoint) -> Bool {
+    guard XCUIDevice.shared.orientation == .portrait || XCUIDevice.shared.orientation == .unknown || XCUIDevice.shared.orientation == .faceUp else { return false }
+    let initPath = NSSelectorFromString("initForTouchAtPoint:offset:")
+    let liftUp = NSSelectorFromString("liftUpAtOffset:")
+    let initRecord = NSSelectorFromString("initWithName:interfaceOrientation:")
+    let addPath = NSSelectorFromString("addPointerEventPath:")
+    let synthesize = NSSelectorFromString("synthesizeEvent:completion:")
+    guard let pathClass = NSClassFromString("XCPointerEventPath") as? NSObject.Type,
+      let recordClass = NSClassFromString("XCSynthesizedEventRecord") as? NSObject.Type,
+      pathClass.instancesRespond(to: initPath), pathClass.instancesRespond(to: liftUp),
+      recordClass.instancesRespond(to: initRecord), recordClass.instancesRespond(to: addPath),
+      let initPathImp = class_getMethodImplementation(pathClass, initPath),
+      let liftUpImp = class_getMethodImplementation(pathClass, liftUp),
+      let initRecordImp = class_getMethodImplementation(recordClass, initRecord),
+      XCUIDevice.shared.responds(to: NSSelectorFromString("eventSynthesizer")),
+      let synthesizer = XCUIDevice.shared.value(forKey: "eventSynthesizer") as? NSObject,
+      synthesizer.responds(to: synthesize),
+      let synthesizeImp = synthesizer.method(for: synthesize)
+    else { return false }
+    typealias InitPath = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Unmanaged<AnyObject>
+    typealias LiftUp = @convention(c) (AnyObject, Selector, Double) -> Void
+    typealias InitRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> Unmanaged<AnyObject>
+    typealias Synthesize = @convention(c) (AnyObject, Selector, AnyObject, @escaping @convention(block) (Bool, NSError?) -> Void) -> Unmanaged<AnyObject>?
+    guard let pathAlloc = (pathClass as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
+      let recordAlloc = (recordClass as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue()
+    else { return false }
+    let path = unsafeBitCast(initPathImp, to: InitPath.self)(pathAlloc, initPath, point, 0).takeUnretainedValue()
+    unsafeBitCast(liftUpImp, to: LiftUp.self)(path, liftUp, 0.05)
+    let record = unsafeBitCast(initRecordImp, to: InitRecord.self)(recordAlloc, initRecord, "tap", UIInterfaceOrientation.portrait.rawValue).takeUnretainedValue()
+    _ = record.perform(addPath, with: path)
+    // The completion comes on another queue.
+    final class Outcome { var finished = false; var delivered = false }
+    let outcome = Outcome()
+    let done: @convention(block) (Bool, NSError?) -> Void = { ok, _ in
+      outcome.delivered = ok
+      outcome.finished = true
+    }
+    _ = unsafeBitCast(synthesizeImp, to: Synthesize.self)(synthesizer, synthesize, record, done)
+    let until = Date().addingTimeInterval(5)
+    while !outcome.finished && Date() < until { Thread.sleep(forTimeInterval: 0.005) }
+    return outcome.finished && outcome.delivered
+  }
+
+  /**
+   * The application a touch is sent through (issue #128). XCTest resolves an alert that is not the touched
+   * application's own as an interruption before the touch: through SpringBoard, it presses the cancel button
+   * of an alert of the app in front; through the app, it answers SpringBoard's permission alert. So: through
+   * the app `bundleId` (the one in front) while that app shows an alert and SpringBoard does not, else
+   * through SpringBoard.
+   */
+  private func touchTarget(_ q: [String: String]) -> XCUIApplication {
+    guard let id = q["bundleId"], !id.isEmpty else { return springboard }
+    let app = XCUIApplication(bundleIdentifier: id)
+    guard app.state == .runningForeground, app.alerts.firstMatch.exists, !springboard.alerts.firstMatch.exists else { return springboard }
+    return app
+  }
+
   private func frame(_ e: XCUIElement) -> [Double] {
     let f = e.frame
     return [f.minX, f.minY, f.width, f.height].map { Double($0) }
+  }
+
+  private func rect(_ f: CGRect) -> [Double] { [f.minX, f.minY, f.width, f.height].map { Double($0) } }
+
+  private func descendants(_ e: XCUIElementSnapshot, _ type: XCUIElement.ElementType) -> [XCUIElementSnapshot] {
+    e.children.flatMap { c in (c.elementType == type ? [c] : []) + descendants(c, type) }
+  }
+
+  /** `cancel`: the frame of the alert's cancel button, when it has one. */
+  private func alert(_ e: XCUIElementSnapshot, cancel: CGRect? = nil) -> [String: Any] {
+    let texts = descendants(e, .staticText).map { ["label": $0.label, "frame": rect($0.frame)] as [String: Any] }
+    let buttons = descendants(e, .button).map { b -> [String: Any] in
+      ["label": b.label, "id": b.identifier, "frame": rect(b.frame), "cancel": cancel.map { $0.equalTo(b.frame) } ?? false]
+    }
+    return ["label": e.label, "id": e.identifier, "frame": rect(e.frame), "texts": texts, "buttons": buttons]
   }
 
   /**
@@ -145,18 +259,12 @@ final class SystemUIServer: XCTestCase {
   private func screen() -> [String: Any] {
     guard let root = try? springboard.snapshot() else { return ["alerts": [], "others": []] }
     let screenFrame = root.frame
-    func rect(_ f: CGRect) -> [Double] { [f.minX, f.minY, f.width, f.height].map { Double($0) } }
     func onScreen(_ f: CGRect) -> Bool { f.width > 0 && f.height > 0 && (screenFrame.isEmpty || screenFrame.intersects(f)) }
-    func descendants(_ e: XCUIElementSnapshot, _ type: XCUIElement.ElementType) -> [XCUIElementSnapshot] {
-      e.children.flatMap { c in (c.elementType == type ? [c] : []) + descendants(c, type) }
-    }
     var alerts: [[String: Any]] = []
     var others: [[String: Any]] = []
     func walk(_ e: XCUIElementSnapshot) {
       if e.elementType == .alert {
-        let texts = descendants(e, .staticText).map { ["label": $0.label, "frame": rect($0.frame)] as [String: Any] }
-        let buttons = descendants(e, .button).map { ["label": $0.label, "id": $0.identifier, "frame": rect($0.frame)] as [String: Any] }
-        alerts.append(["label": e.label, "id": e.identifier, "frame": rect(e.frame), "texts": texts, "buttons": buttons])
+        alerts.append(alert(e))
         return
       }
       if e.elementType == .button && !e.label.isEmpty && onScreen(e.frame) {
