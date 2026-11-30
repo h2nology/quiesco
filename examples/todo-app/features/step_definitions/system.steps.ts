@@ -186,11 +186,41 @@ Then('系统集成页显示输入的内容 {string}', async function (this: Quie
 });
 
 
-// The app's own alert (Alert.alert, issue #128): its buttons are pressed with system.tap.
+// The app's own alerts (Alert.alert, an action sheet, Alert.prompt; issue #128): pressed with system.tap.
 When('点击放弃草稿', async function (this: QuiescoWorld) {
   await this.app.tap('discard-draft');
 });
 
+When('点击保存修改', async function (this: QuiescoWorld) {
+  await this.app.tap('save-changes');
+});
+
+When('点击提示', async function (this: QuiescoWorld) {
+  await this.app.tap('show-notice');
+});
+
+When('点击更多操作', async function (this: QuiescoWorld) {
+  await this.app.tap('more-actions');
+});
+
+When('点击重命名', async function (this: QuiescoWorld) {
+  await this.app.tap('rename');
+});
+
 Then('系统集成页显示提示框结果 {string}', async function (this: QuiescoWorld, result: string) {
   await this.app.expectText('alert-result', result);
+});
+
+// The alert covers the back button and takes the swipe: goBack reports that it did not leave the page.
+When('返回上一页，但没有离开当前页', async function (this: QuiescoWorld) {
+  const error = await this.app.goBack().then(
+    () => null,
+    (e: Error) => e,
+  );
+  if (error === null || !/did not leave/.test(error.message)) throw new Error(`goBack should have failed with "did not leave", got: ${error?.message ?? 'no error'}`);
+});
+
+// iOS: the share sheet's "Copy"; Android: the chooser previews the shared text.
+Then('系统界面显示分享面板', async function (this: QuiescoWorld) {
+  await this.app.device.system.expectVisible({ text: /^(Copy|Quiesco)$/ });
 });

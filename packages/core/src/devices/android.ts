@@ -1008,32 +1008,38 @@ export class AndroidProvider implements DeviceProvider {
   /**
    * An AlertDialog of the app itself (Alert.alert) the previous scenario left open covers the app in the
    * next one (issue #128). A cheap window check first; with a dialog window up, its buttons are read
-   * (uiautomator) and the negative one is tapped, else the neutral, else the positive one. Another dialog
-   * of the app (a Modal) has none of these buttons and stays. Only between scenarios: within one, a dialog
-   * of the app covering what the test taps is the test's finding.
+   * (uiautomator). An AlertDialog's buttons there: the app is started again. No button is pressed: React
+   * Native lays them out by position, not by meaning (of three, the "negative" one is the middle one), and
+   * a press runs its callback. Another dialog of the app (a Modal) goes away with the reset and stays.
+   * Only between scenarios: within one, a dialog of the app covering what the test taps is the test's finding.
    */
-  private async dismissLeftoverAppDialogs(windows: string): Promise<void> {
-    const up = async () => hasDialogWindow(await this.shell('dumpsys window windows').catch(() => ''), this.pkg);
-    for (let round = 0; round < 3; round++) {
-      // The first look: the window list the ANR check just read.
-      if (!(round === 0 ? hasDialogWindow(windows, this.pkg) : await up())) return;
-      const nodes = parseUiNodes(await this.uiDump().catch(() => '')).filter((n) => n.package === this.pkg && n.clickable);
-      const button = ALERT_DIALOG_BUTTONS.map((id) => nodes.find((n) => n.resourceId === id)).find((n) => n !== undefined);
-      if (button === undefined) return;
-      this.logger.warn(`${this.serial}: dismissing a dialog of the app left by the previous scenario; tapping ${JSON.stringify(button.text)}`);
-      const { x1, y1, x2, y2 } = button.bounds;
-      await this.shell(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`);
-      const deadline = Date.now() + APP_DIALOG_GONE_MS;
-      while (Date.now() < deadline && (await up())) await new Promise((r) => setTimeout(r, APP_DIALOG_POLL_MS));
-    }
+  private async leftoverAppDialog(windows: string): Promise<boolean> {
+    if (!hasDialogWindow(windows, this.pkg)) return false;
+    const buttons = parseUiNodes(await this.uiDump().catch(() => '')).filter((n) => n.package === this.pkg && n.clickable && ALERT_DIALOG_BUTTONS.includes(n.resourceId));
+    if (buttons.length === 0) return false;
+    this.logger.warn(`${this.serial}: a dialog of the app left by the previous scenario is still up [${buttons.map((n) => n.text).join(', ')}]; starting the app again`);
+    return true;
+  }
+
+  /**
+   * The system's share sheet (Share.share) the previous scenario left open keeps the app paused behind it:
+   * the reset then gets no answer for 15 s. Closed with Back.
+   */
+  private async dismissLeftoverChooser(windows: string): Promise<void> {
+    if (!CHOOSER_WINDOW.test(windows)) return;
+    this.logger.warn(`${this.serial}: the share sheet left by the previous scenario is still up; closing it with Back`);
+    await this.shell('input keyevent KEYCODE_BACK').catch(() => undefined);
+    const deadline = Date.now() + LEFTOVER_GONE_MS;
+    while (Date.now() < deadline && CHOOSER_WINDOW.test(await this.shell('dumpsys window windows').catch(() => ''))) await new Promise((r) => setTimeout(r, LEFTOVER_POLL_MS));
   }
 
   async resetDeviceState(): Promise<StateChange> {
-    const { closed, windows } = await this.dismissAnrDialogs();
+    const anr = await this.dismissAnrDialogs();
     // An ANR dialog was just closed: the list is from before that.
-    await this.dismissLeftoverAppDialogs(closed.length > 0 ? await this.shell('dumpsys window windows').catch(() => '') : windows);
+    const windows = anr.closed.length > 0 ? await this.shell('dumpsys window windows').catch(() => '') : anr.windows;
+    await this.dismissLeftoverChooser(windows);
     // Restoring the font scale or the language recreates the activity again (see setFontScale).
-    const relaunch = this.restore.has('fontScale') || this.restore.has('locale');
+    const relaunch = this.restore.has('fontScale') || this.restore.has('locale') || (await this.leftoverAppDialog(windows));
     for (const cmds of this.restore.values()) for (const c of cmds) await this.shell(c).catch(() => undefined);
     this.restore.clear();
     return { relaunch };
@@ -1273,11 +1279,13 @@ export interface UiNode {
   hint: string;
 }
 
-/** An AlertDialog's buttons, least effect first: negative, neutral, positive. */
-const ALERT_DIALOG_BUTTONS = ['android:id/button2', 'android:id/button3', 'android:id/button1'];
-/** How long a dialog of the app may take to go away once its button is tapped. */
-const APP_DIALOG_GONE_MS = 2_000;
-const APP_DIALOG_POLL_MS = 100;
+/** An AlertDialog's buttons: positive, negative, neutral. */
+const ALERT_DIALOG_BUTTONS = ['android:id/button1', 'android:id/button2', 'android:id/button3'];
+/** A window of the system's share sheet / "open with" chooser in `dumpsys window windows`. */
+const CHOOSER_WINDOW = /Window\{\w+ u\d+ (?:com\.android\.intentresolver\/|android\/com\.android\.internal\.app\.(?:Chooser|Resolver)Activity)/;
+/** How long leftover UI may take to go away once it is closed. */
+const LEFTOVER_GONE_MS = 2_000;
+const LEFTOVER_POLL_MS = 100;
 
 /**
  * Whether `dumpsys window windows` shows a visible window of `pkg` other than its activity's main window

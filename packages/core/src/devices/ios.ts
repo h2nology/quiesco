@@ -882,8 +882,8 @@ export class IosProvider implements DeviceProvider {
 
   async tapSystemNode(node: SystemNode): Promise<void> {
     this.recordUse();
-    // A node of an app's tree is tapped through that app (issue #128); SpringBoard's own through SpringBoard.
-    await this.runner.tap((node.bounds.x1 + node.bounds.x2) / 2, (node.bounds.y1 + node.bounds.y2) / 2, { app: node.app });
+    // The runner taps through the app in front while it shows an alert of its own (issue #128).
+    await this.runner.tap((node.bounds.x1 + node.bounds.x2) / 2, (node.bounds.y1 + node.bounds.y2) / 2, node.app ?? this.bundleId);
   }
 
   /**
@@ -899,14 +899,16 @@ export class IosProvider implements DeviceProvider {
     // app's own element tree too (a remote view): then it is another app's keyboard.
     const apps = [...new Set([node.app ?? 'com.apple.springboard', ...OTHER_APPS, this.bundleId])];
     let target: string | null = null;
-    for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) {
+    const segments = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((s) => s.segment);
+    for (const [n, segment] of segments.entries()) {
+      const last = n === segments.length - 1;
       if (target !== null) {
-        await runner.typeText(target, segment);
+        await runner.typeText(target, segment, last);
         continue;
       }
       for (const [i, app] of apps.entries()) {
         try {
-          await runner.typeText(app, segment);
+          await runner.typeText(app, segment, last);
           target = app;
           break;
         } catch (e) {
@@ -918,8 +920,7 @@ export class IosProvider implements DeviceProvider {
 
   async tapSystemPoint(x: number, y: number): Promise<void> {
     this.recordUse();
-    // Through the app while it shows an alert of its own (issue #128), else through SpringBoard.
-    await this.runner.tap(x, y, { alertOf: this.bundleId });
+    await this.runner.tap(x, y, this.bundleId);
   }
 
   /**
@@ -963,10 +964,10 @@ export class IosProvider implements DeviceProvider {
     const back = backButton(await runner.navigationBar(this.bundleId));
     if (back !== null) {
       const [x = 0, y = 0, w = 0, h = 0] = back.frame;
-      await runner.tap(x + w / 2, y + h / 2);
+      await runner.tap(x + w / 2, y + h / 2, this.bundleId);
       return;
     }
-    await runner.edgeSwipeBack();
+    await runner.edgeSwipeBack(this.bundleId);
   }
 
   /**
@@ -1016,7 +1017,7 @@ export class IosProvider implements DeviceProvider {
         const before = new Set(shown.map((o) => o.label));
         const matching = shown.filter(matches).length;
         const b = screenNodes({ alerts: [], others: [again] })[0]!.bounds;
-        await runner.tap((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2);
+        await runner.tap((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, this.bundleId);
         taps++;
         // A stack that expanded shows more matching notifications: look again right away.
         const expanded = async () => (await find(), shown.filter(matches).length > matching);
@@ -1049,7 +1050,7 @@ export class IosProvider implements DeviceProvider {
       }
       // The banner goes away after a few seconds (also after a tap that missed it); then the notification is in Notification Center.
       if (!centerOpened && (taps > 0 || Date.now() > centerAfter)) {
-        await runner.openNotificationCenter();
+        await runner.openNotificationCenter(this.bundleId);
         centerOpened = true;
       }
       await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS));
@@ -1089,7 +1090,7 @@ export class IosProvider implements DeviceProvider {
       if (open !== undefined && at === openAt) {
         const r = screenNodes({ alerts: [], others: [open] })[0]!.bounds;
         this.logger.warn(`openNotification: tapping "${title}" showed ${JSON.stringify(open.label)} (Notification Center on iOS 27, or a locked device); tapping it`);
-        await this.runner.tap((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2);
+        await this.runner.tap((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2, this.bundleId);
         openTapped = true;
         until = Date.now() + confirmMs;
         continue;
@@ -1129,7 +1130,7 @@ export class IosProvider implements DeviceProvider {
       if (alert === undefined || button === undefined) return;
       this.logger.warn(`dismissing an alert of the app left by the previous scenario: ${describeAlert(alert)}; tapping ${JSON.stringify(button.label)}`);
       const [x = 0, y = 0, w = 0, h = 0] = button.frame;
-      await this.runner.tap(x + w / 2, y + h / 2, { app: this.bundleId }).catch(() => undefined);
+      await this.runner.tap(x + w / 2, y + h / 2, this.bundleId).catch(() => undefined);
       // It fades out: gone before the next look (another alert may be under it).
       const deadline = Date.now() + APP_ALERT_GONE_MS;
       while (Date.now() < deadline && (await read(this.bundleId).catch(() => [])).some((a) => a.label === alert.label && JSON.stringify(a.frame) === JSON.stringify(alert.frame))) {

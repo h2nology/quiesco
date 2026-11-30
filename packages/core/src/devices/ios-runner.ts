@@ -227,14 +227,12 @@ export class IosSystemRunner {
   }
 
   /**
-   * Tap at a point of the screen. `through.app`: the app showing what is tapped; XCTest then taps through
-   * that app. Through SpringBoard (the default) it takes an alert of the app in front for an interruption
-   * and presses its cancel button before the tap (issue #128). `through.alertOf`: a point rather than an
-   * element (system.tapAt); through that app only while it shows an alert.
+   * Tap at a point of the screen. `frontApp`: the app in front. While it shows an alert of its own (and
+   * SpringBoard none), the runner taps through that app: through SpringBoard, XCTest takes the app's alert
+   * for an interruption and presses its cancel button before the tap (issue #128).
    */
-  async tap(x: number, y: number, through: { app?: string | undefined; alertOf?: string | undefined } = {}): Promise<void> {
-    const target = through.app !== undefined ? `&bundleId=${encodeURIComponent(through.app)}` : through.alertOf !== undefined ? `&alertOf=${encodeURIComponent(through.alertOf)}` : '';
-    await this.call(() => this.request('POST', `/tap?x=${x.toFixed(1)}&y=${y.toFixed(1)}${target}`));
+  async tap(x: number, y: number, frontApp?: string): Promise<void> {
+    await this.call(() => this.request('POST', `/tap?x=${x.toFixed(1)}&y=${y.toFixed(1)}${frontApp === undefined ? '' : `&bundleId=${encodeURIComponent(frontApp)}`}`));
   }
 
   /** The alerts the app `bundleId` shows itself (UIAlertController), as in `screen()`; none when it is not in front. */
@@ -263,9 +261,13 @@ export class IosSystemRunner {
     return (await this.call(() => this.request<{ state: number }>('GET', `/appState?bundleId=${encodeURIComponent(bundleId)}`), true)).state;
   }
 
-  /** Type into the focused field of `bundleId` through its keyboard (XCUITest typeText, issue #51). */
-  async typeText(bundleId: string, text: string): Promise<void> {
-    await this.call(() => this.request('POST', `/typeText?bundleId=${encodeURIComponent(bundleId)}&text=${encodeURIComponent(text)}`));
+  /**
+   * Type into the focused field of `bundleId` through its keyboard (XCUITest typeText, issue #51). `settle`
+   * (the last of the text): while the app shows an alert, then wait a moment for a keyboard that slid away
+   * under the keys to be back; the alert moves with it (issue #128).
+   */
+  async typeText(bundleId: string, text: string, settle = false): Promise<void> {
+    await this.call(() => this.request('POST', `/typeText?bundleId=${encodeURIComponent(bundleId)}&text=${encodeURIComponent(text)}${settle ? '&settle=1' : ''}`));
   }
 
   /**
@@ -277,13 +279,14 @@ export class IosSystemRunner {
     return (await this.call(() => this.request<{ state: number }>('POST', `/open?bundleId=${encodeURIComponent(bundleId)}&url=${encodeURIComponent(url)}`))).state;
   }
 
-  /** The interactive-pop gesture: a drag from the left edge of the screen (issue #4). */
-  async edgeSwipeBack(): Promise<void> {
-    await this.call(() => this.request('POST', '/edgeSwipeBack'));
+  /** The interactive-pop gesture: a drag from the left edge of the screen (issue #4). `frontApp`: as for `tap`. */
+  async edgeSwipeBack(frontApp?: string): Promise<void> {
+    await this.call(() => this.request('POST', `/edgeSwipeBack${frontApp === undefined ? '' : `?bundleId=${encodeURIComponent(frontApp)}`}`));
   }
 
-  async openNotificationCenter(): Promise<void> {
-    await this.call(() => this.request('POST', '/notificationCenter'));
+  /** `frontApp`: as for `tap`. */
+  async openNotificationCenter(frontApp?: string): Promise<void> {
+    await this.call(() => this.request('POST', `/notificationCenter${frontApp === undefined ? '' : `?bundleId=${encodeURIComponent(frontApp)}`}`));
   }
 
   /**

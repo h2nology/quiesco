@@ -744,38 +744,41 @@ describe('AndroidProvider system integration (Phase 6.7)', () => {
     '</hierarchy>',
   ].join('');
 
-  it('dismisses an AlertDialog of the app the previous scenario left: negative button, else neutral, else positive (#128)', async () => {
-    const button = (id: string, text: string, x: number) => `<node text="${text}" resource-id="android:id/${id}" package="com.example.todo" clickable="true" enabled="true" bounds="[${x},1233][${x + 168},1375]" />`;
-    const run = async (xml: string) => {
-      let up = true;
-      const adb = fakeAdb(BOOTED);
+  it('starts the app again for an AlertDialog of the app the previous scenario left, pressing none of its buttons (#128)', async () => {
+    const button = (id: string, text: string) => `<node text="${text}" resource-id="android:id/${id}" package="com.example.todo" clickable="true" enabled="true" bounds="[642,1233][810,1375]" />`;
+    const run = async (windows: string, xml: string) => {
       const warnings: string[] = [];
-      const exec: Exec = async (file, args) => {
-        const line = args.join(' ');
-        if (line.includes('dumpsys window windows')) return (adb.calls.push(`${file} ${line}`), { stdout: Buffer.from(up ? `${DIALOG_WINDOW}\n${MAIN}` : MAIN), stderr: '' });
-        if (line.includes('cat /sdcard/quiesco-ui.xml')) return { stdout: Buffer.from(xml), stderr: '' };
-        if (line.includes('input tap')) up = false;
-        return adb.exec(file, args);
-      };
-      const { p } = provider([], { exec, logger: { ...silentLogger, warn: (m: string) => void warnings.push(m) } });
+      const { p, calls } = provider([...BOOTED, [/dumpsys window windows/, windows], [/cat \/sdcard\/quiesco-ui.xml/, xml]], { logger: { ...silentLogger, warn: (m: string) => void warnings.push(m) } });
       await p.boot();
-      await p.resetDeviceState();
-      return { taps: adb.calls.filter((c) => c.includes('input tap')).map((c) => c.replace(/^.*input tap /, '')), dumps: adb.calls.filter((c) => c.includes('uiautomator dump')).length, warnings };
+      const change = await p.resetDeviceState();
+      return { change, warnings, calls };
     };
-    const two = await run(`<hierarchy>${button('button2', 'Keep', 642)}${button('button1', 'Discard', 810)}</hierarchy>`);
-    expect(two.taps).toEqual(['726 1304']);
-    expect(two.warnings[0]).toMatch(/dismissing a dialog of the app left by the previous scenario; tapping "Keep"/);
-    expect((await run(`<hierarchy>${button('button3', 'Later', 100)}${button('button1', 'OK', 810)}</hierarchy>`)).taps).toEqual(['184 1304']);
-    expect((await run(`<hierarchy>${button('button1', 'OK', 810)}</hierarchy>`)).taps).toEqual(['894 1304']);
-    // Another dialog of the app (a Modal): none of an AlertDialog's buttons, left as it is.
-    expect((await run('<hierarchy><node text="Done" resource-id="" package="com.example.todo" clickable="true" enabled="true" bounds="[100,100][200,200]" /></hierarchy>')).taps).toEqual([]);
+    const left = await run(`${DIALOG_WINDOW}\n${MAIN}`, `<hierarchy>${button('button3', 'Discard')}${button('button2', 'Save')}${button('button1', 'Keep editing')}</hierarchy>`);
+    expect(left.change).toEqual({ relaunch: true });
+    expect(left.warnings[0]).toMatch(/a dialog of the app left by the previous scenario is still up \[Discard, Save, Keep editing\]; starting the app again/);
+    expect(left.calls.some((c) => c.includes('input tap'))).toBe(false);
+    // Another dialog of the app (a Modal): none of an AlertDialog's buttons; the reset closes it.
+    const modal = await run(`${DIALOG_WINDOW}\n${MAIN}`, '<hierarchy><node text="Done" resource-id="" package="com.example.todo" clickable="true" enabled="true" bounds="[100,100][200,200]" /></hierarchy>');
+    expect(modal.change).toEqual({ relaunch: false });
+    // No dialog window: the window check alone.
+    const none = await run(MAIN, '');
+    expect(none.change).toEqual({ relaunch: false });
+    expect(none.calls.some((c) => c.includes('uiautomator'))).toBe(false);
   });
 
-  it('looks for a leftover dialog of the app with the window check alone when none is up (#128)', async () => {
-    const { p, calls } = provider([...BOOTED, [/dumpsys window windows/, MAIN]]);
+  it('closes a share sheet the previous scenario left with Back (#128)', async () => {
+    let up = true;
+    const adb = fakeAdb(BOOTED);
+    const exec: Exec = async (file, args) => {
+      const line = args.join(' ');
+      if (line.includes('dumpsys window windows')) return { stdout: Buffer.from(up ? `  Window #7 Window{fb026b8 u0 com.android.intentresolver/com.android.intentresolver.ChooserActivityLauncher}:\n${MAIN}` : MAIN), stderr: '' };
+      if (line.includes('KEYCODE_BACK')) up = false;
+      return adb.exec(file, args);
+    };
+    const { p } = provider([], { exec });
     await p.boot();
-    await p.resetDeviceState();
-    expect(calls.some((c) => c.includes('uiautomator'))).toBe(false);
+    expect(await p.resetDeviceState()).toEqual({ relaunch: false });
+    expect(adb.calls.filter((c) => c.includes('KEYCODE_BACK'))).toHaveLength(1);
   });
 
   it('includes the app\'s own dialog windows (a date dialog), not its main window (#49)', async () => {

@@ -347,7 +347,7 @@ await app.device.setPermission(Permission.notifications, PermissionState.reset);
 
 システム自身のUI（iOSのSpringBoard、Androidの他パッケージ）に加えて、`system.*`はReactではないUIも扱います。
 
-- **Android**：アプリ自身のダイアログウィンドウ。たとえば`DateTimePickerAndroid`の日付ダイアログです。React Nativeの`Modal`もこのウィンドウです。テストが開いたまま残した`Alert.alert`は、次のテストの前に警告を出して閉じられます（negativeボタン、なければneutral、なければpositive）。
+- **Android**：アプリ自身のダイアログウィンドウ。たとえば`DateTimePickerAndroid`の日付ダイアログです。React Nativeの`Modal`もこのウィンドウです。テストが`Alert.alert`を開いたまま残すと、次のテストの前に警告を出してアプリを起動し直します。ボタンは押しません。
 
   ```ts
   await app.tap('pick-date');
@@ -357,7 +357,7 @@ await app.device.setPermission(Permission.notifications, PermissionState.reset);
   await app.device.system.tap({ id: 'android:id/button1' });
   ```
 
-- **iOS**：アプリのUIKitビュー（インラインの`DateTimePicker`の日付、キーボードのキー、共有シート、`Alert.alert`のボタン）と、前面にある認証セッションのWebページ（`expo-web-browser`の`openAuthSessionAsync`、SafariViewService）やSafari。[`system.type`](#system-type)で入力し、[`system.tap`](#system-tap)でタップします。このツリーにはアプリのReactビューも含まれますが、タップはどれも実際のタッチです。共有シートは、その上側を[`system.tapAt`](#system-tapat)でタップすると閉じられます。同じセッションで2回目に表示したReact Nativeの`Modal`は、XCUITestが返すツリーに出ないことがあります。そのビューには`app.*`で届きます。テストが開いたまま残した`Alert.alert`は、次のテストの前に警告を出して閉じられます（キャンセルボタン、なければ最初のボタン）。ただし、その実行で`system.*`か`openNotification`を使ったあとに限ります（QuiescoのXCUITestランナーが動いているため）。
+- **iOS**：アプリのUIKitビュー（インラインの`DateTimePicker`の日付、キーボードのキー、共有シート、`Alert.alert`のボタン）と、前面にある認証セッションのWebページ（`expo-web-browser`の`openAuthSessionAsync`、SafariViewService）やSafari。[`system.type`](#system-type)で入力し、[`system.tap`](#system-tap)でタップします。このツリーにはアプリのReactビューも含まれますが、タップはどれも実際のタッチです。共有シートは、その上側を[`system.tapAt`](#system-tapat)でタップすると閉じられます。同じセッションで2回目に表示したReact Nativeの`Modal`は、XCUITestが返すツリーに出ないことがあります。そのビューには`app.*`で届きます。テストが開いたまま残した`Alert.alert`やアクションシートは、次のテストの前に警告を出して閉じられます（キャンセルボタン、なければ最初のボタン）。ただし、その実行で`system.*`か`openNotification`を使ったあとに限ります（QuiescoのXCUITestランナーが動いているため）。
 
 Androidエミュレーターで`openAuthSessionAsync`を使うには、Custom Tabsに対応したブラウザー（Google Play入りのイメージ）が必要です。AOSPのイメージにはありません。
 

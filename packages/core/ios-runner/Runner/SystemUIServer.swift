@@ -3,17 +3,18 @@
 // retry alert, notification banners). Started by @quiesco/core (src/devices/ios-runner.ts) with
 // `xcodebuild test-without-building`; the port comes from TEST_RUNNER_QUIESCO_PORT.
 //   GET  /screen                 → { alerts: [{ label, id, frame, texts, buttons }], others: [{ label, id, frame }] }
-//   POST /tap?x=…&y=…            → tap at a point of the screen (points) through SpringBoard; &bundleId=… through
-//                                  that app; &alertOf=… through that app while it shows an alert (issue #128)
-//   GET  /alerts?bundleId=…      → the alerts that app shows itself (UIAlertController): { alerts: [as in /screen] };
+//   POST /tap?x=…&y=…[&bundleId=…] → tap at a point of the screen (points). With bundleId (the app in front): through
+//                                  that app while it shows an alert of its own, see touchTarget (issue #128)
+//   GET  /alerts?bundleId=…      → the alerts and action sheets that app shows itself (UIAlertController): { alerts: [as in /screen] };
 //                                  a button has `cancel: true` when it is the alert's cancel button
-//   POST /notificationCenter     → swipe the Notification Center down from the top edge
+//   POST /notificationCenter[?bundleId=…] → swipe the Notification Center down from the top edge
 //   GET  /navigationBar?bundleId=… → the app's navigation bars: { bars: [{ frame, buttons: [{ label, id, frame, hittable }] }] }
-//   POST /edgeSwipeBack          → drag from the left edge of the screen (the interactive pop gesture)
+//   POST /edgeSwipeBack[?bundleId=…] → drag from the left edge of the screen (the interactive pop gesture)
 //   GET  /elements?bundleId=…    → the UIKit elements of an app (the app under test, Safari, SafariViewService), from
 //                                  one snapshot: { state, elements: [{ type, label, id, value, frame, enabled, selected }] }
 //   GET  /appState?bundleId=…   → { state } (XCUIApplication.State) without reading the app's UI
-//   POST /typeText?bundleId=…&text=… → type into the focused field of that app with its keyboard (409 without one)
+//   POST /typeText?bundleId=…&text=…[&settle=1] → type into the focused field of that app with its keyboard (409
+//                                  without one); settle: with an alert up, then wait a moment for a keyboard that slid away to be back
 //   POST /open?bundleId=…&url=…  → open a link in that app (XCUIApplication.open: no "Open in …?" confirmation)
 //   POST /quit                   → end the test
 import Network
@@ -62,17 +63,7 @@ final class SystemUIServer: XCTestCase {
       return ("200 OK", screen())
     case "/tap":
       guard let x = Double(q["x"] ?? ""), let y = Double(q["y"] ?? "") else { return ("400 Bad Request", ["error": "x and y"]) }
-      // Through the app that shows the element when the host names it (issue #128): tapped through SpringBoard,
-      // XCTest takes an alert of the app in front for an interruption and presses its cancel button first.
-      // `alertOf`: a point, not an element (system.tapAt). Through that app only while it shows an alert: with
-      // a notification banner up, a tap through the app would take the banner for the interruption.
-      var target = springboard
-      if let id = q["bundleId"], !id.isEmpty {
-        target = XCUIApplication(bundleIdentifier: id)
-      } else if let id = q["alertOf"], !id.isEmpty {
-        let app = XCUIApplication(bundleIdentifier: id)
-        if app.state == .runningForeground && app.alerts.firstMatch.exists { target = app }
-      }
+      let target = touchTarget(q)
       target.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
       return ("200 OK", ["ok": true])
     case "/alerts":
@@ -83,15 +74,17 @@ final class SystemUIServer: XCTestCase {
       // The cancel button (UIAlertAction.Style.cancel) by the attribute XCTest itself goes by when it resolves
       // an interrupting alert; the snapshot does not carry it.
       let isCancel = NSPredicate(format: "userTestingAttributes CONTAINS %@", "cancel-button")
-      let alerts = app.alerts.allElementsBoundByIndex.compactMap { a -> [String: Any]? in
+      // Action sheets too (the same UIAlertController): they cover the app just as well.
+      let alerts = (app.alerts.allElementsBoundByIndex + app.sheets.allElementsBoundByIndex).compactMap { a -> [String: Any]? in
         guard let snap = try? a.snapshot() else { return nil }
         let button = a.buttons.matching(isCancel).firstMatch
         return alert(snap, cancel: button.exists ? button.frame : nil)
       }
       return ("200 OK", ["alerts": alerts])
     case "/notificationCenter":
-      let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.0))
-      top.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)))
+      let target = touchTarget(q)
+      let top = target.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.0))
+      top.press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)))
       return ("200 OK", ["ok": true])
     case "/navigationBar":
       guard let id = q["bundleId"], !id.isEmpty else { return ("400 Bad Request", ["error": "bundleId"]) }
@@ -105,8 +98,9 @@ final class SystemUIServer: XCTestCase {
       }
       return ("200 OK", ["bars": bars])
     case "/edgeSwipeBack":
-      let start = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
-      start.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+      let target = touchTarget(q)
+      let start = target.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
+      start.press(forDuration: 0.05, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
       return ("200 OK", ["ok": true])
     case "/elements":
       guard let id = q["bundleId"], !id.isEmpty else { return ("400 Bad Request", ["error": "bundleId"]) }
@@ -143,6 +137,18 @@ final class SystemUIServer: XCTestCase {
       // typeText without a focused field records a test failure (the runner would stop): check first.
       guard app.keyboards.firstMatch.waitForExistence(timeout: 5) else { return ("409 Conflict", ["error": "no keyboard: the field did not take the focus"]) }
       app.typeText(text)
+      if q["settle"] == "1" && app.alerts.firstMatch.exists {
+        // On the simulator the software keyboard can slide away as the keys arrive and come back about half a
+        // second later. An alert with a text field moves with it both times, and a tap on one of its buttons
+        // in between misses (issue #128). Wait until the keyboard is back on screen, for a moment at most: a
+        // field that gave up the focus leaves it away. Only for an alert: the app's page does not move.
+        let until = Date().addingTimeInterval(1.5)
+        while Date() < until {
+          let keyboard = app.keyboards.firstMatch
+          if keyboard.exists && keyboard.frame.minY < app.frame.maxY - 1 { break }
+          Thread.sleep(forTimeInterval: 0.1)
+        }
+      }
       return ("200 OK", ["ok": true])
     case "/open":
       guard let id = q["bundleId"], !id.isEmpty, let link = q["url"], let url = URL(string: link) else { return ("400 Bad Request", ["error": "bundleId and url"]) }
@@ -157,6 +163,20 @@ final class SystemUIServer: XCTestCase {
     default:
       return ("404 Not Found", ["error": "unknown \(path)"])
     }
+  }
+
+  /**
+   * The application a touch is sent through (issue #128). XCTest resolves an alert that is not the touched
+   * application's own as an interruption before the touch: through SpringBoard, it presses the cancel button
+   * of an alert of the app in front; through the app, it answers SpringBoard's permission alert. So: through
+   * the app `bundleId` (the one in front) while that app shows an alert and SpringBoard does not, else
+   * through SpringBoard.
+   */
+  private func touchTarget(_ q: [String: String]) -> XCUIApplication {
+    guard let id = q["bundleId"], !id.isEmpty else { return springboard }
+    let app = XCUIApplication(bundleIdentifier: id)
+    guard app.state == .runningForeground, app.alerts.firstMatch.exists, !springboard.alerts.firstMatch.exists else { return springboard }
+    return app
   }
 
   private func frame(_ e: XCUIElement) -> [Double] {
