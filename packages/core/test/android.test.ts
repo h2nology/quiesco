@@ -811,6 +811,18 @@ describe('AndroidProvider artifacts (Phase 6.9)', () => {
     expect(s.children).toHaveLength(2);
   });
 
+  it('a screenrecord that exits at once is not started again, and leaves nothing to stop', async () => {
+    const s = fakeSpawner((c) => c.exit(1));
+    const { p, calls } = provider([...BOOTED, [/pidof screenrecord/, '\n']], { spawnProcess: s.spawn });
+    await p.boot();
+    await expect(p.startVideo('/tmp/v')).rejects.toThrow(/screenrecord exited at once/);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(s.children).toHaveLength(1);
+    calls.length = 0;
+    expect(await p.stopVideo()).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
   it('logcat by the app uid', async () => {
     const s = fakeSpawner();
     const { p } = provider([...BOOTED, [/pm list packages -U/, 'package:com.example.todo uid:10232\npackage:com.example.todo.test uid:10233\n']], { spawnProcess: s.spawn });

@@ -7,7 +7,7 @@ import type { Exec } from '../src/devices/exec';
 import { silentLogger } from '../src/logger';
 import { IosProvider, uikitNodes } from '../src/devices/ios';
 import type { SystemRunnerLike } from '../src/devices/ios';
-import { isNotificationPermissionAlert, IosSystemRunner, recordSystemUiUse, usedSystemUiRecently, backButton, PERMISSION_ALLOW, isConnectionRefused, isRunnerGone, PERMISSION_ALLOW_ONCE, PERMISSION_DENY, dismissButton, runnerCacheKey, screenNodes } from '../src/devices/ios-runner';
+import { isNotificationPermissionAlert, IosSystemRunner, RunnerTimeout, recordSystemUiUse, usedSystemUiRecently, backButton, PERMISSION_ALLOW, isConnectionRefused, isRunnerGone, PERMISSION_ALLOW_ONCE, PERMISSION_DENY, dismissButton, runnerCacheKey, screenNodes } from '../src/devices/ios-runner';
 import type { RunnerElements, RunnerScreen } from '../src/devices/ios-runner';
 
 const f = (y: number) => [57, y, 140, 48];
@@ -540,6 +540,33 @@ describe('IosSystemRunner restart (Phase 6.12)', () => {
     // The tap may have happened before the runner died: not repeated.
     const tap = stubbed([reset, { ok: true }]);
     await expect(tap.runner.tap(1, 2)).rejects.toMatchObject({ errorName: 'DEVICE_ERROR', message: expect.stringContaining('ended while answering (ECONNRESET); it was restarted') });
+    expect(tap.counts).toEqual({ start: 2, stop: 1, requests: 1 });
+  });
+});
+
+describe('a runner that does not answer', () => {
+  function stubbed(answers: (unknown | Error)[]) {
+    const runner = new IosSystemRunner({ udid: 'U', exec: async () => ({ stdout: Buffer.from(''), stderr: '' }), logger: silentLogger });
+    const counts = { start: 0, stop: 0, requests: 0 };
+    const r = runner as unknown as { start(): Promise<void>; stop(): Promise<void>; request(m: string, p: string): Promise<unknown> };
+    r.start = async () => void counts.start++;
+    r.stop = async () => void counts.stop++;
+    r.request = async () => {
+      const a = answers[counts.requests++];
+      if (a instanceof Error) throw a;
+      return a;
+    };
+    return { runner, counts };
+  }
+
+  it('is restarted like one that is gone: a read is sent again, a tap fails naming the request', async () => {
+    expect(isRunnerGone(new RunnerTimeout('/elements', 30_000))).toBe(true);
+    const screen = { alerts: [], others: [] };
+    const read = stubbed([new RunnerTimeout('/screen', 30_000), screen]);
+    await expect(read.runner.screen()).resolves.toEqual(screen);
+    expect(read.counts).toEqual({ start: 2, stop: 1, requests: 2 });
+    const tap = stubbed([new RunnerTimeout('/tap', 30_000), { ok: true }]);
+    await expect(tap.runner.tap(1, 2)).rejects.toMatchObject({ errorName: 'DEVICE_ERROR', message: expect.stringContaining('did not answer (no answer to /tap within 30000ms); it was restarted') });
     expect(tap.counts).toEqual({ start: 2, stop: 1, requests: 1 });
   });
 });

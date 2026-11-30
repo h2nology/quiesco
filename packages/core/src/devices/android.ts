@@ -1109,17 +1109,30 @@ export class AndroidProvider implements DeviceProvider {
     rec.remotes.push(remote);
     const child = (this.options.spawnProcess ?? spawnProcess)(this.adb, ['-s', this.requireSerial(), 'shell', 'screenrecord', '--bit-rate', '4000000', '--time-limit', String(SCREENRECORD_LIMIT_S), remote]);
     rec.child = child;
-    // The time limit ended this segment while the scenario goes on: record the next one.
+    let running = false;
+    // The time limit ended this segment while the scenario goes on: record the next one. Not after a
+    // segment that never ran (the screen is locked, another recording is running): the next would end the
+    // same way, again and again for the rest of the scenario.
     child.once('exit', () => {
-      if (!rec.stopping && this.recording === rec) void this.recordSegment(rec).catch((e: unknown) => this.logger.warn(`screenrecord: ${(e as Error).message}`));
+      if (running && !rec.stopping && this.recording === rec) void this.recordSegment(rec).catch((e: unknown) => this.logger.warn(`screenrecord: ${(e as Error).message}`));
     });
     // It prints nothing when it starts (findings 6.9): wait until its process is there.
     const deadline = Date.now() + 5_000;
     while (Date.now() < deadline && child.exitCode === null) {
-      if ((await this.shell('pidof screenrecord').catch(() => '')).trim() !== '') return;
+      if ((await this.shell('pidof screenrecord').catch(() => '')).trim() !== '') {
+        running = true;
+        return;
+      }
       await new Promise((r) => setTimeout(r, 50));
     }
-    if (child.exitCode !== null) throw new QuiescoError('DEVICE_ERROR', 'screenrecord exited at once (is the screen locked or another recording running?)');
+    if (child.exitCode !== null) {
+      // Nothing records: forget it, so the scenario's end does not wait for it or pull a file that is not there.
+      rec.remotes.pop();
+      if (this.recording === rec && rec.remotes.length === 0) this.recording = null;
+      throw new QuiescoError('DEVICE_ERROR', 'screenrecord exited at once (is the screen locked or another recording running?)');
+    }
+    // Still starting after 5 s: it counts as running (as before).
+    running = true;
   }
 
   /** SIGINT ends screenrecord (the file is complete when it exits), then the segments are pulled. */
