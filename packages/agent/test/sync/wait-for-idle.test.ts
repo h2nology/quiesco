@@ -306,3 +306,34 @@ describe('SyncEngine.setBackground (6.7 batch C: Android pauses JS timers behind
     expect(done).toBe(false); // waits for the confirmation timer
   });
 });
+
+describe('SyncEngine.wake from a tracker', () => {
+  beforeEach(() => vi.useFakeTimers({ now: 0 }));
+  afterEach(() => vi.useRealTimers());
+
+  it('checks at once instead of at the next poll, and still confirms in a later macrotask', async () => {
+    let idle = false;
+    const checks: number[] = [];
+    const t = tracker('frame-stable', () => {
+      checks.push(Date.now());
+      return idle;
+    });
+    const engine = new SyncEngine([t], clock);
+    let done = false;
+    const p = engine.waitForIdle({ pollIntervalMs: 100 }).then((r) => {
+      done = true;
+      return r;
+    });
+    await vi.advanceTimersByTimeAsync(30);
+    expect(checks).toEqual([0]);
+    // The frame that makes the tree stable (FrameStableTracker's onStable).
+    idle = true;
+    engine.wake();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(checks).toEqual([0, 30]);
+    expect(done).toBe(false); // the confirmation waits for the next macrotask
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await p).end.checks).toEqual(['+0ms busy: frame-stable', '+30ms idle', '+30ms idle (confirmed)']);
+  });
+});

@@ -1227,6 +1227,8 @@ export class AgentRuntime {
         const roots = this.adapter.getHostRoots();
         return structureLines(roots, this.ignoredForFrames(roots));
       },
+      // Called while a wait is pending (the tracker samples only then); the engine exists by then.
+      onStable: () => this.engine.wake(),
     });
     return [
       this.network,

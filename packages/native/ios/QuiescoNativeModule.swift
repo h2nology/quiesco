@@ -75,12 +75,17 @@ public class QuiescoNativeModule: Module {
 
     /**
      * Synchronous (JS thread): whether native UI is still settling — a view controller transition in
-     * a window (navigation push / pop, Modal presentation) or the keyboard moving / just used. Sampled
-     * on the main thread every frame; read by the agent's `native` idle tracker.
+     * a window (navigation push / pop, Modal presentation) or the keyboard moving. Sampled on the main
+     * thread every frame; read by the agent's `native` idle tracker.
+     *
+     * `touchReasons`: what makes iOS drop a touch although the app is settled (the keyboard was just
+     * used, KeyboardMotion.quietSeconds). Only touches wait for it: a touch at an element through
+     * `locate` (`settling`), one at a point through this. Typing, assertions and the wait after an
+     * action do not.
      */
     Function("idleState") { () -> [String: Any] in
-      let s = NativeSettleMonitor.shared.snapshot()
-      return ["settling": !s.isEmpty, "reasons": s]
+      let (s, touch) = NativeSettleMonitor.shared.snapshot()
+      return ["settling": !s.isEmpty, "reasons": s, "touchReasons": touch]
     }
 
     // docs/spikes/05: `xcrun simctl launch <udid> <bundle> -quiescoPort <p> -quiescoSession <id>`;
@@ -847,7 +852,8 @@ final class KeyboardMotion {
   /**
    * iOS ignores touches outside the keyboard shortly after keyboard activity (typing, the keyboard
    * appearing or changing): measured on iOS 27, a tap 0 ms after typing is dropped, 300 ms later it
-   * is delivered. Taps wait until the keyboard has been quiet for this long.
+   * is delivered. Touches wait until the keyboard has been quiet for this long; nothing else does (a
+   * `type` returns without it, an assertion after it does not wait for it).
    */
   static let quietSeconds: CFTimeInterval = 0.4
   private var lastActivity: CFTimeInterval = 0
@@ -894,6 +900,8 @@ final class NativeSettleMonitor: NSObject {
   private var link: CADisplayLink?
   private let lock = NSLock()
   private var reasons: [String] = []
+  /** Reasons that hold back touches only (see `idleState`). */
+  private var touchReasons: [String] = []
 
   /** Main thread. */
   func start() {
@@ -909,16 +917,18 @@ final class NativeSettleMonitor: NSObject {
     for w in QSTouchInjector.windows() where QuiescoNativeModule.isTransitioning(w) {
       r.append("view controller transition in \(String(describing: type(of: w)))")
     }
-    if KeyboardMotion.shared.moving { r.append(KeyboardMotion.shared.movingReason) } else if KeyboardMotion.shared.recentlyActive { r.append("keyboard just used") }
+    var t: [String] = []
+    if KeyboardMotion.shared.moving { r.append(KeyboardMotion.shared.movingReason) } else if KeyboardMotion.shared.recentlyActive { t.append("keyboard just used") }
     lock.lock()
     reasons = r
+    touchReasons = t
     lock.unlock()
   }
 
-  /** Any thread. Empty when settled. */
-  func snapshot() -> [String] {
+  /** Any thread. `settling` is empty when the app is settled; `touch` is empty when a touch would be delivered too. */
+  func snapshot() -> (settling: [String], touch: [String]) {
     lock.lock()
     defer { lock.unlock() }
-    return reasons
+    return (reasons, touchReasons)
   }
 }

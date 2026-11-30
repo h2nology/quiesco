@@ -54,7 +54,7 @@ export interface NativeBridge {
   /** Present when the module can open a URL inside the app (iOS: no system confirmation alert). */
   openUrl?(url: string): Promise<{ opened: boolean }>;
   /** iOS: native UI settling, sampled every frame (see sync/native-settle.ts). */
-  idleState?(): { settling: boolean; reasons: string[] };
+  idleState?(): { settling: boolean; reasons: string[]; touchReasons?: string[] };
   /** Slider geometry (window x of the thumb at min / max, current thumb). Absent before Phase 6.3. */
   sliderInfo?(tag: number): Promise<{ found: boolean; minX?: number; maxX?: number; thumbX?: number; y?: number; value?: number; minimum?: number; maximum?: number }>;
   /** iOS only: wheel picker state (columns, selection, date). Absent before Phase 6.3 and on Android. */
@@ -240,6 +240,17 @@ export function nativePerformer(ctx: NativeContext): ActionPerformer {
   };
 
   /**
+   * Before a touch at a point (no element, so no `locate`): wait while iOS would drop it although the app
+   * is idle (`touchReasons`: the keyboard was just used). Touches at an element wait for the same in
+   * `ready` (`settling`). Like there, the touch is made anyway once the call's time is up.
+   */
+  const touchReady = async (): Promise<void> => {
+    const state = ctx.bridge.idleState?.bind(ctx.bridge);
+    if (state === undefined) return;
+    while ((state().touchReasons?.length ?? 0) > 0 && clock.now() < ctx.deadline) await sleep(STABLE_POLL_MS);
+  };
+
+  /**
    * Whether the native hit (iOS `hitTags`, from the hit view up) lands in `node`'s React subtree: the
    * first tag that belongs to a React host must be the node or one of its descendants. Fabric mounts
    * some React children outside their React parent's native view, so native ancestry alone is wrong.
@@ -337,6 +348,7 @@ export function nativePerformer(ctx: NativeContext): ActionPerformer {
       await playFingers(tag, [rotateGesture(rect, radians, speed, slop)]);
     },
     async multiTouch(node, fingers) {
+      if (node === null) await touchReady();
       const tag = node === null ? -1 : (await ready(node)).tag;
       await playFingers(tag, [fingers]);
     },
@@ -403,6 +415,7 @@ export function nativePerformer(ctx: NativeContext): ActionPerformer {
       ]);
     },
     async tapAt(point, holdMs) {
+      await touchReady();
       await bridge.tap(-1, point.x, point.y, holdMs ?? TAP_HOLD_MS, 1);
     },
 

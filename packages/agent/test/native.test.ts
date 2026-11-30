@@ -244,3 +244,26 @@ describe('nativePerformer', () => {
     await expect(p.tap(roots[0]!)).rejects.toMatchObject({ errorName: 'ACTION_NOT_SUPPORTED' });
   });
 });
+
+describe('touches at a point wait for the keyboard quiet period (touchReasons)', () => {
+  it('tapAt and a multi-touch without a target wait while iOS would drop the touch', async () => {
+    const b = bridge();
+    let reads = 0;
+    const idleState = vi.fn(() => ({ settling: false, reasons: [], touchReasons: reads++ < 3 ? ['keyboard just used'] : [] }));
+    const p = nativePerformer({ bridge: { ...b, idleState }, clock, roots: () => [], viewport: () => ({ width: 400, height: 800 }), action: 'tapAt', matcher: {}, deadline: Date.now() + 5000 });
+    await p.tapAt({ x: 10, y: 20 });
+    expect(idleState).toHaveBeenCalledTimes(4);
+    expect(b.tap).toHaveBeenCalledWith(-1, 10, 20, 50, 1);
+  });
+
+  it('does not wait without idleState (Android, older builds) and gives up waiting at the deadline', async () => {
+    const b = bridge();
+    const without = nativePerformer({ bridge: b, clock, roots: () => [], viewport: () => ({ width: 400, height: 800 }), action: 'tapAt', matcher: {}, deadline: Date.now() + 5000 });
+    await without.tapAt({ x: 1, y: 2 });
+    expect(b.tap).toHaveBeenCalledTimes(1);
+    const idleState = vi.fn(() => ({ settling: false, reasons: [], touchReasons: ['keyboard just used'] }));
+    const late = nativePerformer({ bridge: { ...b, idleState }, clock, roots: () => [], viewport: () => ({ width: 400, height: 800 }), action: 'tapAt', matcher: {}, deadline: Date.now() + 60 });
+    await late.tapAt({ x: 1, y: 2 });
+    expect(b.tap).toHaveBeenCalledTimes(2);
+  });
+});

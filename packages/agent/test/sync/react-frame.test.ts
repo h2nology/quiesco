@@ -183,3 +183,46 @@ describe('FrameStableTracker', () => {
     t.endWait();
   });
 });
+
+describe('FrameStableTracker onStable', () => {
+  it('tells the engine in the frame that makes the tree stable, once per run of equal frames', () => {
+    const f = frames();
+    let h = 'a';
+    let stable = 0;
+    const t = new FrameStableTracker({ snapshot: () => [h], frames: 2, onStable: () => stable++, ...f });
+    t.beginWait();
+    f.tick(); // a (1/2)
+    expect(stable).toBe(0);
+    f.tick(); // a (2/2)
+    expect(stable).toBe(1);
+    f.tick(); // a (3/2): no second call
+    expect(stable).toBe(1);
+    h = 'b';
+    f.tick(); // b (1/2)
+    f.tick(); // b (2/2)
+    expect(stable).toBe(2);
+    t.endWait();
+  });
+
+  it('with stableFrames 1, every changed frame is stable at once; a listener that throws does not stop the sampling', () => {
+    const f = frames();
+    let calls = 0;
+    const t = new FrameStableTracker({
+      snapshot: () => ['same'],
+      frames: 1,
+      onStable: () => {
+        calls++;
+        throw new Error('listener');
+      },
+      ...f,
+    });
+    t.beginWait();
+    f.tick();
+    expect(calls).toBe(1);
+    expect(t.isIdle()).toBe(true);
+    f.tick();
+    expect(calls).toBe(1);
+    expect(f.pending()).toBe(1);
+    t.endWait();
+  });
+});
