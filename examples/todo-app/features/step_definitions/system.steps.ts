@@ -185,3 +185,12 @@ Then('系统集成页显示输入的内容 {string}', async function (this: Quie
   await this.app.expectText('note-value', text);
 });
 
+
+// The app's own alert (Alert.alert, issue #128): its buttons are pressed with system.tap.
+When('点击放弃草稿', async function (this: QuiescoWorld) {
+  await this.app.tap('discard-draft');
+});
+
+Then('系统集成页显示提示框结果 {string}', async function (this: QuiescoWorld, result: string) {
+  await this.app.expectText('alert-result', result);
+});

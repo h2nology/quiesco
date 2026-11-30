@@ -3,14 +3,15 @@
  * (Phase 6.7): biometric authentication (expo-local-authentication), notifications the app received or
  * the user tapped (expo-notifications), the notification permission request and shakes (react-native-shake);
  * on the web the browser's JS dialogs (alert / confirm). UI that is not React (issues #49–#51): a web login in
- * an auth session, the share sheet, and on iOS an inline date picker (UIKit).
+ * an auth session, the share sheet, the app's own alert (Alert.alert, issue #128), and on iOS an inline date
+ * picker (UIKit).
  */
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as Notifications from 'expo-notifications';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import RNShake from 'react-native-shake';
 
 import { apiBase } from '../api';
@@ -33,6 +34,7 @@ export default function System() {
   const [authResult, setAuthResult] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
+  const [alertResult, setAlertResult] = useState('');
 
   const noteField = (
     <View style={styles.noteDialog}>
@@ -140,6 +142,18 @@ export default function System() {
               {button('sign-in-web', '网页登录', () => void signInWeb())}
               <Text testID="web-auth-result">{authResult}</Text>
               {button('share', '分享', () => void Share.share({ message: 'Quiesco' }))}
+            </View>
+          )}
+          {/* The app's own alert (UIAlertController / AlertDialog): its buttons are pressed with system.tap (issue #128). */}
+          {Platform.OS !== 'web' && (
+            <View style={styles.row}>
+              {button('discard-draft', '放弃草稿', () =>
+                Alert.alert('放弃草稿?', '此操作无法撤销。', [
+                  { text: '保留', style: 'cancel', onPress: () => setAlertResult('已保留') },
+                  { text: '放弃', style: 'destructive', onPress: () => setAlertResult('已放弃') },
+                ]),
+              )}
+              <Text testID="alert-result">{alertResult}</Text>
             </View>
           )}
           {Platform.OS === 'ios' && (

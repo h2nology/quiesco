@@ -401,7 +401,8 @@ not React:
   await app.device.system.tap({ id: 'android:id/button1' });
   ```
 
-- **iOS**: the app's UIKit views (an inline `DateTimePicker`'s days, the keyboard's keys, the share sheet),
+- **iOS**: the app's UIKit views (an inline `DateTimePicker`'s days, the keyboard's keys, the share sheet,
+  the buttons of an `Alert.alert`),
   and the web page of an authentication session (`expo-web-browser`'s `openAuthSessionAsync`,
   SafariViewService) or Safari when they are in front: type with [`system.type`](#system-type), tap with
   [`system.tap`](#system-tap). The app's React views are in that tree as well; tapping them is a real touch

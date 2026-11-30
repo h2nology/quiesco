@@ -218,8 +218,15 @@ export class IosSystemRunner {
     return this.call(() => this.request<RunnerScreen>('GET', '/screen'), true);
   }
 
-  async tap(x: number, y: number): Promise<void> {
-    await this.call(() => this.request('POST', `/tap?x=${x.toFixed(1)}&y=${y.toFixed(1)}`));
+  /**
+   * Tap at a point of the screen. `through.app`: the app showing what is tapped; XCTest then taps through
+   * that app. Through SpringBoard (the default) it takes an alert of the app in front for an interruption
+   * and presses its cancel button before the tap (issue #128). `through.alertOf`: a point rather than an
+   * element (system.tapAt); through that app only while it shows an alert.
+   */
+  async tap(x: number, y: number, through: { app?: string | undefined; alertOf?: string | undefined } = {}): Promise<void> {
+    const target = through.app !== undefined ? `&bundleId=${encodeURIComponent(through.app)}` : through.alertOf !== undefined ? `&alertOf=${encodeURIComponent(through.alertOf)}` : '';
+    await this.call(() => this.request('POST', `/tap?x=${x.toFixed(1)}&y=${y.toFixed(1)}${target}`));
   }
 
   /** The navigation bars of the app `bundleId` (issue #4). */

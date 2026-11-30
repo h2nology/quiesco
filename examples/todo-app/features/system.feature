@@ -109,6 +109,19 @@ Feature: 系统集成（系统集成页）
     When 点击系统界面上的 "OK"
     Then 系统集成页显示对话框结果 "提示已关闭"
 
+  # App 自己的提示框（Alert.alert）也不是 React 界面：按按钮上的文字点。iOS 上要点中指定的按钮，
+  # 而不是被 XCTest 当作「打断测试的弹窗」按掉取消按钮（issue #128）。
+  Scenario: 点击 App 提示框里的指定按钮
+    When 点击放弃草稿
+    Then 系统界面显示 "放弃草稿?"
+    When 点击系统界面上的 "放弃"
+    Then 系统集成页显示提示框结果 "已放弃"
+
+  Scenario: 点击 App 提示框里的取消按钮
+    When 点击放弃草稿
+    And 点击系统界面上的 "保留"
+    Then 系统集成页显示提示框结果 "已保留"
+
   # 系统界面也包括其他 App（网页登录）和 App 自己的非 React 界面（issues #49–#51）。
   # Android 模拟器（AOSP 镜像）没有支持 Custom Tabs 的浏览器，网页登录只在 iOS 上跑。
   @ios

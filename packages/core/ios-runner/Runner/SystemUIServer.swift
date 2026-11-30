@@ -3,7 +3,8 @@
 // retry alert, notification banners). Started by @quiesco/core (src/devices/ios-runner.ts) with
 // `xcodebuild test-without-building`; the port comes from TEST_RUNNER_QUIESCO_PORT.
 //   GET  /screen                 → { alerts: [{ label, id, frame, texts, buttons }], others: [{ label, id, frame }] }
-//   POST /tap?x=…&y=…            → tap at a point of the screen (points)
+//   POST /tap?x=…&y=…            → tap at a point of the screen (points) through SpringBoard; &bundleId=… through
+//                                  that app; &alertOf=… through that app while it shows an alert (issue #128)
 //   POST /notificationCenter     → swipe the Notification Center down from the top edge
 //   GET  /navigationBar?bundleId=… → the app's navigation bars: { bars: [{ frame, buttons: [{ label, id, frame, hittable }] }] }
 //   POST /edgeSwipeBack          → drag from the left edge of the screen (the interactive pop gesture)
@@ -59,7 +60,18 @@ final class SystemUIServer: XCTestCase {
       return ("200 OK", screen())
     case "/tap":
       guard let x = Double(q["x"] ?? ""), let y = Double(q["y"] ?? "") else { return ("400 Bad Request", ["error": "x and y"]) }
-      springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+      // Through the app that shows the element when the host names it (issue #128): tapped through SpringBoard,
+      // XCTest takes an alert of the app in front for an interruption and presses its cancel button first.
+      // `alertOf`: a point, not an element (system.tapAt). Through that app only while it shows an alert: with
+      // a notification banner up, a tap through the app would take the banner for the interruption.
+      var target = springboard
+      if let id = q["bundleId"], !id.isEmpty {
+        target = XCUIApplication(bundleIdentifier: id)
+      } else if let id = q["alertOf"], !id.isEmpty {
+        let app = XCUIApplication(bundleIdentifier: id)
+        if app.state == .runningForeground && app.alerts.firstMatch.exists { target = app }
+      }
+      target.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
       return ("200 OK", ["ok": true])
     case "/notificationCenter":
       let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.0))

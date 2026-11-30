@@ -357,7 +357,7 @@ await app.device.setPermission(Permission.notifications, PermissionState.reset);
   await app.device.system.tap({ id: 'android:id/button1' });
   ```
 
-- **iOS**：App 的 UIKit 视图（内嵌 `DateTimePicker` 的日期、键盘的按键、分享面板），以及位于前台的认证会话网页（`expo-web-browser` 的 `openAuthSessionAsync`，SafariViewService）或 Safari：用 [`system.type`](#system-type) 输入，用 [`system.tap`](#system-tap) 点击。App 的 React 视图也在这棵树里；点击它们同样是真实触摸。分享面板可以用 [`system.tapAt`](#system-tapat) 点击它的上方来关掉。同一会话中第二次显示的 React Native `Modal` 可能不在 XCUITest 返回的树里；它的视图用 `app.*` 可以操作。
+- **iOS**：App 的 UIKit 视图（内嵌 `DateTimePicker` 的日期、键盘的按键、分享面板、`Alert.alert` 的按钮），以及位于前台的认证会话网页（`expo-web-browser` 的 `openAuthSessionAsync`，SafariViewService）或 Safari：用 [`system.type`](#system-type) 输入，用 [`system.tap`](#system-tap) 点击。App 的 React 视图也在这棵树里；点击它们同样是真实触摸。分享面板可以用 [`system.tapAt`](#system-tapat) 点击它的上方来关掉。同一会话中第二次显示的 React Native `Modal` 可能不在 XCUITest 返回的树里；它的视图用 `app.*` 可以操作。
 
 在 Android 模拟器上，`openAuthSessionAsync` 需要支持 Custom Tabs 的浏览器（带 Google Play 的镜像）；AOSP 镜像里没有。
 

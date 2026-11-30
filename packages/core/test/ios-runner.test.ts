@@ -103,6 +103,33 @@ describe('IosProvider system UI (6.7 batch C)', () => {
     expect(calls).toEqual(['tap 275,528']);
   });
 
+  it('taps a node of an app through that app, a point through the app only while it shows an alert (#128)', async () => {
+    const taps: unknown[][] = [];
+    const elements = [{ type: 9, label: 'Discard', id: '', value: '', frame: [200, 470, 135, 44] }];
+    const { runner } = fakeRunner([{ alerts: [NOTIFICATION_ALERT], others: [] }], 0, {
+      tap: async (...args) => void taps.push(args),
+      elements: async (id) => (id === 'com.example.todo' ? { state: 4, elements } : { state: 1, elements: [] }),
+    });
+    const p = make(runner);
+    const nodes = await p.systemNodes();
+    // Through SpringBoard, XCTest presses the cancel button of the app's alert before the tap.
+    await p.tapSystemNode(nodes.find((n) => n.text === 'Discard')!);
+    await p.tapSystemNode(nodes.find((n) => n.id === p.permissionDialog.allow[0])!);
+    await p.tapSystemPoint(10, 20);
+    expect(taps).toEqual([[267.5, 492, { app: 'com.example.todo' }], [275, 528, { app: undefined }], [10, 20, { alertOf: 'com.example.todo' }]]);
+
+    // What the runner is asked: bundleId for an app's node, alertOf for a point, neither for SpringBoard's.
+    const real = new IosSystemRunner({ udid: 'U', exec: async () => ({ stdout: Buffer.from(''), stderr: '' }), logger: silentLogger });
+    const paths: string[] = [];
+    const r = real as unknown as { start(): Promise<void>; request(m: string, p: string): Promise<unknown> };
+    r.start = async () => {};
+    r.request = async (_m, path) => void paths.push(path);
+    await real.tap(267.5, 492, { app: 'com.example.todo' });
+    await real.tap(275, 528, { app: undefined });
+    await real.tap(10, 20, { alertOf: 'com.example.todo' });
+    expect(paths).toEqual(['/tap?x=267.5&y=492.0&bundleId=com.example.todo', '/tap?x=275.0&y=528.0', '/tap?x=10.0&y=20.0&alertOf=com.example.todo']);
+  });
+
   it('opens a notification from its banner, else from Notification Center', async () => {
     const banner = fakeRunner([{ alerts: [], others: [{ label: '今, Reminder, body', id: 'ShortLook.Platter.Content.Seamless', frame: [8, 58, 386, 66] }] }]);
     await make(banner.runner).openNotification('Reminder', 10_000);

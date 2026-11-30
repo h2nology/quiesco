@@ -880,7 +880,8 @@ export class IosProvider implements DeviceProvider {
 
   async tapSystemNode(node: SystemNode): Promise<void> {
     this.recordUse();
-    await this.runner.tap((node.bounds.x1 + node.bounds.x2) / 2, (node.bounds.y1 + node.bounds.y2) / 2);
+    // A node of an app's tree is tapped through that app (issue #128); SpringBoard's own through SpringBoard.
+    await this.runner.tap((node.bounds.x1 + node.bounds.x2) / 2, (node.bounds.y1 + node.bounds.y2) / 2, { app: node.app });
   }
 
   /**
@@ -915,7 +916,8 @@ export class IosProvider implements DeviceProvider {
 
   async tapSystemPoint(x: number, y: number): Promise<void> {
     this.recordUse();
-    await this.runner.tap(x, y);
+    // Through the app while it shows an alert of its own (issue #128), else through SpringBoard.
+    await this.runner.tap(x, y, { alertOf: this.bundleId });
   }
 
   /**
