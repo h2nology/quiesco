@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { addEvidence, fullName, quiesco, tagLevelsOf, vitestWorker } from '../src/index';
+import { addEvidence, beforeTest, fullName, quiesco, tagLevelsOf, vitestWorker } from '../src/index';
 
 describe('tagLevelsOf', () => {
   it('groups title tags and own { tags } by level, outermost first', () => {
@@ -59,5 +59,40 @@ describe('vitestWorker', () => {
     expect(vitestWorker({}, {})).toEqual({ index: 0, count: 1 });
     g.__vitest_worker__ = { config: { maxWorkers: 2, fileParallelism: true } };
     expect(vitestWorker({ VITEST_POOL_ID: '2' })).toEqual({ index: 1, count: 2 });
+  });
+});
+
+describe('beforeTest', () => {
+  const task = { name: 'adds a todo @ios', suite: { name: 'todos' } };
+
+  it('returns what Lifecycle.before returns and does not end a test that started', async () => {
+    const calls: string[] = [];
+    const lifecycle = {
+      before: async () => (calls.push('before'), 'skipped' as const),
+      after: async () => (calls.push('after'), { attachments: [], files: [] }),
+    };
+    expect(await beforeTest(lifecycle, task)).toBe('skipped');
+    expect(calls).toEqual(['before']);
+  });
+
+  it('ends the test when the reset fails: evidence on the error, the failure passed on for bailOnRepeatedFailure', async () => {
+    const failure = new Error('Soft reset failed at remount');
+    const results: unknown[] = [];
+    const sent: (readonly string[])[] = [];
+    const lifecycle = {
+      before: async () => Promise.reject(failure),
+      after: async (r: unknown) => (results.push(r), { attachments: [], files: ['/a/failure.png'] }),
+    };
+    await expect(beforeTest(lifecycle, task, (f) => sent.push(f))).rejects.toBe(failure);
+    expect(results).toEqual([{ tags: ['@ios'], failed: true, error: failure }]);
+    expect(failure.message).toBe('Soft reset failed at remount\n\nQuiesco evidence:\n  /a/failure.png');
+    expect(sent).toEqual([['/a/failure.png']]);
+  });
+
+  it('still fails with the reset error when collecting the evidence fails', async () => {
+    const failure = new Error('CONNECT_TIMEOUT');
+    const lifecycle = { before: async () => Promise.reject(failure), after: async () => Promise.reject(new Error('no device')) };
+    await expect(beforeTest(lifecycle, task)).rejects.toBe(failure);
+    expect(failure.message).toBe('CONNECT_TIMEOUT');
   });
 });

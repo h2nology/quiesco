@@ -58,6 +58,29 @@ export function addEvidence(task: FailedTask, files: readonly string[]): void {
   if (typeof err.stack === 'string') err.stack = err.stack.replace(/\n|$/, `${note}\n`);
 }
 
+/**
+ * `Lifecycle.before` for a test. When it fails (the reset, `reset.expectVisible`, a lost connection), the
+ * test ends here, as Jest and Cucumber end it: the evidence is collected and added to the error, and the
+ * failure counts towards `bailOnRepeatedFailure` (issue #9). Without this the scenario's artifacts stayed
+ * open and a broken reset failed every remaining test one by one.
+ */
+export async function beforeTest(lifecycle: Pick<Lifecycle, 'before' | 'after'>, task: TaskLike, onEvidence?: (files: readonly string[]) => void): Promise<'skipped' | undefined> {
+  try {
+    return await lifecycle.before(tagLevelsOf(task), fullName(task));
+  } catch (e) {
+    // Best effort: the failure to report is the reset's, not one of collecting its evidence.
+    const files = await lifecycle.after({ tags: tagLevelsOf(task).flat(), failed: true, error: e }).then(
+      (r) => r.files,
+      () => [] as string[],
+    );
+    if (files.length > 0) {
+      if (e instanceof Error) addEvidence({ name: task.name, result: { errors: [e] } }, files);
+      onEvidence?.(files);
+    }
+    throw e;
+  }
+}
+
 /** A session that failed to start fails the remaining tests at once instead of starting again for each. */
 let startFailure: unknown = null;
 
@@ -92,17 +115,18 @@ export const test = base.extend<{
   ],
   session: async ({ quiesco, task, skip }, use) => {
     const t = task as unknown as FailedTask;
-    if ((await quiesco.before(tagLevelsOf(t), fullName(t))) === 'skipped') skip(quiesco.bailedOut ?? 'tagged for another platform');
+    const sendEvidence = (files: readonly string[]): void => {
+      events ??= connectRunEvents({ runner: 'vitest' });
+      events.send({ type: 'test:evidence', testId: task.id, files: [...files] });
+    };
+    if ((await beforeTest(quiesco, t, sendEvidence)) === 'skipped') skip(quiesco.bailedOut ?? 'tagged for another platform');
     try {
       await use(quiesco.current);
     } finally {
       const failed = t.result?.state === 'fail';
       const { files } = await quiesco.after({ tags: tagLevelsOf(t).flat(), failed, error: t.result?.errors?.[0] });
       if (failed) addEvidence(t, files);
-      if (files.length > 0) {
-        events ??= connectRunEvents({ runner: 'vitest' });
-        events.send({ type: 'test:evidence', testId: task.id, files });
-      }
+      if (files.length > 0) sendEvidence(files);
     }
   },
   app: async ({ session }, use) => {
