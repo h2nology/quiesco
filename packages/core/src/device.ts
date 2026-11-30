@@ -74,6 +74,8 @@ export interface DeviceHost {
   getClipboardInApp(): Promise<{ supported: boolean; text?: string }>;
   setClipboardInApp(text: string): Promise<{ supported: boolean }>;
   postNotificationInApp(n: NotificationSpec): Promise<{ supported: boolean; enabled?: boolean }>;
+  /** iOS: whether UIKit views of the app cover its React window; an agent without the call counts as unsupported. */
+  nativeCoverInApp?(): Promise<{ supported: boolean; covered?: boolean }>;
   /** Simulated offline mode in the agent (Phase 6.6): sent now when running, and with every later hello. */
   setOffline(offline: boolean): Promise<void>;
   /** Re-send the current agent config (after the app was in the background). */
@@ -229,6 +231,8 @@ export class DeviceApi {
         if (this.host.appState === 'terminated') throw notRunning('sendNotification');
         return this.host.postNotificationInApp(n);
       },
+      // Not while the app is down or in the background: nothing of it covers the next scenario then.
+      nativeCover: async () => (this.host.appState === 'running' && this.host.nativeCoverInApp !== undefined ? this.host.nativeCoverInApp().catch(() => ({ supported: false })) : { supported: false }),
     };
   }
 

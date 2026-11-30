@@ -44,6 +44,8 @@ export interface InAppControls {
   setClipboard(text: string): Promise<{ supported: boolean }>;
   /** Post a notification as the app (Android @quiesco/native; Phase 6.7); works while it is in the background. */
   postNotification(n: NotificationSpec): Promise<{ supported: boolean; enabled?: boolean }>;
+  /** iOS: whether UIKit views of the app (an alert, an action sheet) cover its React window (issue #128); `supported: false` when it cannot tell. */
+  nativeCover?(): Promise<{ supported: boolean; covered?: boolean }>;
 }
 
 /** A notification for `app.device.sendNotification()` (Phase 6.7). */

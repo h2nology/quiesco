@@ -577,12 +577,15 @@ public class QuiescoNativeModule: Module {
     let transitioning = isTransitioning(window)
     let animating = hasRunningAnimation(view)
     let keyboardMoving = KeyboardMotion.shared.moving || KeyboardMotion.shared.recentlyActive
+    let scrolling = isScrolling(view)
     return [
       // UIKit ignores touches during a view controller transition (e.g. a Modal fading in), and a
       // Core Animation on the view or an ancestor changes what is on screen without a layout change.
       // The software keyboard slides in / out in its own window, which can cover the view mid-way, and
       // iOS drops touches right after keyboard activity (KeyboardMotion.quietSeconds).
-      "settling": transitioning || animating || keyboardMoving,
+      // A scroll view still moving after a swipe takes the next touch to stop itself and does not deliver it.
+      "settling": transitioning || animating || keyboardMoving || scrolling,
+      "scrolling": scrolling,
       "keyboardMoving": keyboardMoving,
       "animatingLayers": runningAnimations(view),
       "transitioning": transitioning,
@@ -660,6 +663,19 @@ public class QuiescoNativeModule: Module {
     var v: UIView? = view
     while let cur = v {
       if let keys = cur.layer.animationKeys(), !keys.isEmpty { return true }
+      v = cur.superview
+    }
+    return false
+  }
+
+  /**
+   * A scroll view the view is in is being dragged or still decelerating (the momentum after a swipe, the
+   * bounce at an end): no Core Animation, so hasRunningAnimation does not see it.
+   */
+  static func isScrolling(_ view: UIView) -> Bool {
+    var v: UIView? = view
+    while let cur = v {
+      if let sv = cur as? UIScrollView, sv.isDragging || sv.isDecelerating { return true }
       v = cur.superview
     }
     return false

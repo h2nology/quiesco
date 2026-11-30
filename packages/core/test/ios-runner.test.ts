@@ -468,10 +468,31 @@ describe('IosProvider system UI (6.7 batch C)', () => {
     await p.resetDeviceState({} as never);
     expect(taps).toEqual([[275, 487, 'com.example.todo']]);
     expect(reads.every((id) => id === 'com.example.todo')).toBe(true);
+    // No runner yet in the session: the app says whether UIKit views cover it, and the runner is started for that only.
+    let starts = 0;
+    let leftover = [left];
+    const idle = fakeRunner([{ alerts: [], others: [] }], 0, {
+      running: false,
+      start: async () => void starts++,
+      alerts: async () => leftover,
+      tap: async (...args) => {
+        taps.push(args);
+        leftover = [];
+      },
+    });
+    const fresh = make(idle.runner);
+    await fresh.resetDeviceState({ nativeCover: async () => ({ supported: true, covered: false }) } as never);
+    await fresh.resetDeviceState({ nativeCover: async () => ({ supported: false }) } as never);
+    await fresh.resetDeviceState({} as never);
+    expect(starts).toBe(0);
+    up = [];
+    await fresh.resetDeviceState({ nativeCover: async () => ({ supported: true, covered: true }) } as never);
+    expect(starts).toBe(1);
+    expect(taps).toHaveLength(2);
     // Nothing left: one look, no tap. Within a scenario (an action's retry) the app's alert stays.
     up = [left];
     expect(await p.dismissSystemAlerts()).toEqual([]);
-    expect(taps).toHaveLength(1);
+    expect(taps).toHaveLength(2);
   });
 
   it('lists a system alert when no notification shows up (#85)', async () => {

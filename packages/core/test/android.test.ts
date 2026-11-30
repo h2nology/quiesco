@@ -267,6 +267,14 @@ describe('AndroidProvider', () => {
       expect(calls).toEqual(['ime?', 'ime?', BACK]);
     });
 
+    it('does not press back for a keyboard the agent closed already, though the system still reports it shown', async () => {
+      const { p, calls } = withKeyboard(['mInputShown=true\nmImeShowing=true\n', 'mInputShown=false\nmImeShowing=true\n', 'mInputShown=false\nmImeShowing=false\n']);
+      await p.boot();
+      calls.length = 0;
+      await p.injectInput({ kind: 'goBack', keyboardDismissed: true });
+      expect(calls).toEqual(['ime?', 'ime?', 'ime?', BACK]);
+    });
+
     it('leaves pressBack alone: it is the raw key', async () => {
       const { p, calls } = withKeyboard(['mInputShown=true\nmImeShowing=true\n']);
       await p.boot();

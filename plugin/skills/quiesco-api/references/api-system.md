@@ -409,9 +409,8 @@ not React:
   [`system.tap`](#system-tap). The app's React views are in that tree as well; tapping them is a real touch
   all the same. Close the share sheet with [`system.tapAt`](#system-tapat) above it. A React Native `Modal`
   shown a second time in a session can be missing from the tree XCUITest reports; `app.*` reaches its
-  views. An `Alert.alert` or action sheet a test leaves open is dismissed before the next test (its cancel button,
-  else its first one), with a warning, once the run has used `system.*` or `openNotification` (Quiesco's XCUITest
-  runner is then running).
+  views. An `Alert.alert` or action sheet a test leaves open is dismissed before the next test (its cancel
+  button, else its first one), with a warning.
 
 On the Android emulator, `openAuthSessionAsync` needs a browser with Custom Tabs (an image with Google
 Play); the AOSP images have none.

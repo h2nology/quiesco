@@ -1109,8 +1109,16 @@ export class IosProvider implements DeviceProvider {
    * Not a permission alert (issue #86): either answer sticks (a denied notification permission only goes
    * away with a reinstall), so the scenario fails, saying which alert is up.
    */
-  private async dismissLeftoverAlerts(): Promise<void> {
-    if (this.runnerInstance?.running !== true) return;
+  private async dismissLeftoverAlerts(app: InAppControls): Promise<void> {
+    if (this.runnerInstance?.running !== true) {
+      // No runner yet in this session: SpringBoard's alerts are found when an action is covered
+      // (dismissSystemAlerts). An alert of the app is not closed there, so the app is asked (cheap), and
+      // the runner started for it.
+      const cover = await app.nativeCover?.().catch(() => undefined);
+      if (cover?.covered !== true) return;
+      this.logger.debug('UIKit views of the app cover it (an alert left by the previous scenario?); starting the iOS system UI runner to look');
+      await this.startRunner();
+    }
     // SpringBoard's first: a tap through the app with one of them up would be taken for an interruption.
     await this.dismissLeftoverSystemAlerts();
     await this.dismissLeftoverAppAlerts();
@@ -1204,7 +1212,7 @@ export class IosProvider implements DeviceProvider {
   }
 
   async resetDeviceState(app: InAppControls): Promise<StateChange> {
-    await this.dismissLeftoverAlerts();
+    await this.dismissLeftoverAlerts(app);
     for (const [what, value] of this.changed) {
       switch (what) {
         case 'orientation':

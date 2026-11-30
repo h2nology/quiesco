@@ -81,6 +81,12 @@ export interface AgentMethods {
   /** Leave for the home screen from inside the app (iOS @quiesco/native); `false` when not available. */
   suspend: { params: Record<string, never>; result: { suspended: boolean } };
   /**
+   * iOS: whether UIKit views in another window of the app cover the middle of its React window right now
+   * (issue #128): an alert or action sheet (Alert.alert, ActionSheetIOS), the share sheet. Not a Modal (it
+   * has React views). `supported: false` without @quiesco/native, and on Android.
+   */
+  nativeCover: { params: Record<string, never>; result: { supported: boolean; covered?: boolean } };
+  /**
    * Rotate the app's window from inside the app (iOS @quiesco/native; Phase 6.6). `supported: false`
    * when the app cannot (no native module, other platforms); `error` when iOS refused the request.
    */

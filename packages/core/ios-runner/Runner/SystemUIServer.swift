@@ -63,6 +63,7 @@ final class SystemUIServer: XCTestCase {
       return ("200 OK", screen())
     case "/tap":
       guard let x = Double(q["x"] ?? ""), let y = Double(q["y"] ?? "") else { return ("400 Bad Request", ["error": "x and y"]) }
+      if synthesizeTap(CGPoint(x: x, y: y)) { return ("200 OK", ["ok": true, "synthesized": true]) }
       let target = touchTarget(q)
       target.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
       return ("200 OK", ["ok": true])
@@ -163,6 +164,56 @@ final class SystemUIServer: XCTestCase {
     default:
       return ("404 Not Found", ["error": "unknown \(path)"])
     }
+  }
+
+  /**
+   * A tap as a bare touch event, not through an application (issue #128): XCTest then resolves no
+   * "interruption" first, whatever alert or banner is up. XCTest's event synthesizer is not public API
+   * (WebDriverAgent taps with it): every class and selector is looked up, and false (the caller then taps
+   * through an application) when one is missing, the device is not in portrait (the points would need
+   * converting) or the event is not delivered.
+   */
+  private func synthesizeTap(_ point: CGPoint) -> Bool {
+    guard XCUIDevice.shared.orientation == .portrait || XCUIDevice.shared.orientation == .unknown || XCUIDevice.shared.orientation == .faceUp else { return false }
+    let initPath = NSSelectorFromString("initForTouchAtPoint:offset:")
+    let liftUp = NSSelectorFromString("liftUpAtOffset:")
+    let initRecord = NSSelectorFromString("initWithName:interfaceOrientation:")
+    let addPath = NSSelectorFromString("addPointerEventPath:")
+    let synthesize = NSSelectorFromString("synthesizeEvent:completion:")
+    guard let pathClass = NSClassFromString("XCPointerEventPath") as? NSObject.Type,
+      let recordClass = NSClassFromString("XCSynthesizedEventRecord") as? NSObject.Type,
+      pathClass.instancesRespond(to: initPath), pathClass.instancesRespond(to: liftUp),
+      recordClass.instancesRespond(to: initRecord), recordClass.instancesRespond(to: addPath),
+      let initPathImp = class_getMethodImplementation(pathClass, initPath),
+      let liftUpImp = class_getMethodImplementation(pathClass, liftUp),
+      let initRecordImp = class_getMethodImplementation(recordClass, initRecord),
+      XCUIDevice.shared.responds(to: NSSelectorFromString("eventSynthesizer")),
+      let synthesizer = XCUIDevice.shared.value(forKey: "eventSynthesizer") as? NSObject,
+      synthesizer.responds(to: synthesize),
+      let synthesizeImp = synthesizer.method(for: synthesize)
+    else { return false }
+    typealias InitPath = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Unmanaged<AnyObject>
+    typealias LiftUp = @convention(c) (AnyObject, Selector, Double) -> Void
+    typealias InitRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> Unmanaged<AnyObject>
+    typealias Synthesize = @convention(c) (AnyObject, Selector, AnyObject, @escaping @convention(block) (Bool, NSError?) -> Void) -> Unmanaged<AnyObject>?
+    guard let pathAlloc = (pathClass as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue(),
+      let recordAlloc = (recordClass as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue()
+    else { return false }
+    let path = unsafeBitCast(initPathImp, to: InitPath.self)(pathAlloc, initPath, point, 0).takeUnretainedValue()
+    unsafeBitCast(liftUpImp, to: LiftUp.self)(path, liftUp, 0.05)
+    let record = unsafeBitCast(initRecordImp, to: InitRecord.self)(recordAlloc, initRecord, "tap", UIInterfaceOrientation.portrait.rawValue).takeUnretainedValue()
+    _ = record.perform(addPath, with: path)
+    // The completion comes on another queue.
+    final class Outcome { var finished = false; var delivered = false }
+    let outcome = Outcome()
+    let done: @convention(block) (Bool, NSError?) -> Void = { ok, _ in
+      outcome.delivered = ok
+      outcome.finished = true
+    }
+    _ = unsafeBitCast(synthesizeImp, to: Synthesize.self)(synthesizer, synthesize, record, done)
+    let until = Date().addingTimeInterval(5)
+    while !outcome.finished && Date() < until { Thread.sleep(forTimeInterval: 0.005) }
+    return outcome.finished && outcome.delivered
   }
 
   /**

@@ -661,10 +661,17 @@ describe('AgentRuntime', () => {
     let keyboard: { x: number; y: number; width: number; height: number } | null = { x: 0, y: 500, width: 400, height: 300 };
     const { deps, call } = setup({ keyboard: () => keyboard });
     vi.mocked(deps.dismissKeyboard).mockImplementation(() => void (keyboard = null));
-    await expect(drive(call('action', { action: { type: 'goBack' }, mode: 'native' }))).resolves.toMatchObject({ hostInput: { kind: 'goBack' } });
+    // Says so: the host must not press back for the keyboard as well (the system reports it shown a moment longer).
+    await expect(drive(call('action', { action: { type: 'goBack' }, mode: 'native' }))).resolves.toMatchObject({ hostInput: { kind: 'goBack', keyboardDismissed: true } });
     expect(deps.dismissKeyboard).toHaveBeenCalledTimes(1);
-    await expect(drive(call('action', { action: { type: 'goBack' }, mode: 'native' }))).resolves.toMatchObject({ hostInput: { kind: 'goBack' } });
+    const again = await drive(call('action', { action: { type: 'goBack' }, mode: 'native' }));
+    expect(again).toMatchObject({ hostInput: { kind: 'goBack' } });
+    expect((again as { hostInput: { keyboardDismissed?: boolean } }).hostInput.keyboardDismissed).toBeUndefined();
     expect(deps.dismissKeyboard).toHaveBeenCalledTimes(1);
+  });
+
+  it('nativeCover: UIKit views of another window over the app, not a Modal; unsupported without the native module (#128)', async () => {
+    expect(await setup().call('nativeCover', {})).toEqual({ supported: false });
   });
 
   it('route is null and reset has no navigation step without Expo Router', async () => {

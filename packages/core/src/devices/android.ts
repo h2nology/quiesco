@@ -1090,7 +1090,7 @@ export class AndroidProvider implements DeviceProvider {
         await this.shell('input keyevent KEYCODE_BACK');
         return;
       case 'goBack':
-        await this.closeKeyboard();
+        await this.closeKeyboard(input.keyboardDismissed === true);
         await this.shell('input keyevent KEYCODE_BACK');
         return;
       case 'navigate':
@@ -1110,12 +1110,14 @@ export class AndroidProvider implements DeviceProvider {
    * press only closes it; the agent closes it first only when React Native already reported it, and does
    * not wait for its hide animation. So ask the system: close a shown keyboard as a user would (one back
    * press), and wait until it has left the screen. A hardware keyboard has no keyboard window on screen,
-   * so nothing changes there.
+   * so nothing changes there. `dismissedInApp`: the agent closed it on the way; only the wait is left.
    */
-  private async closeKeyboard(): Promise<void> {
+  private async closeKeyboard(dismissedInApp: boolean): Promise<void> {
     let ime = await this.imeState();
     if (!ime.onScreen) return;
-    if (ime.shown) await this.shell('input keyevent KEYCODE_BACK');
+    // Not when the agent closed it already: `mInputShown` is still true for a moment after that (measured:
+    // up to 0.2 s), and the back press would go to the screen, the one for the screen then leave the app.
+    if (ime.shown && !dismissedInApp) await this.shell('input keyevent KEYCODE_BACK');
     const deadline = Date.now() + KEYBOARD_GONE_TIMEOUT_MS;
     while (Date.now() < deadline) {
       await this.sleep(KEYBOARD_POLL_MS);
