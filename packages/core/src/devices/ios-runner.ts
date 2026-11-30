@@ -284,7 +284,8 @@ export class IosSystemRunner {
       await this.stop();
       await this.start();
       if (!readOnly && !isConnectionRefused(e)) {
-        throw new QuiescoError('DEVICE_ERROR', `the iOS system UI runner ended while answering (${describeNetworkError(e)}); it was restarted. Its last output:\n${output}`);
+        const what = e instanceof RunnerTimeout ? `did not answer (${e.message})` : `ended while answering (${describeNetworkError(e)})`;
+        throw new QuiescoError('DEVICE_ERROR', `the iOS system UI runner ${what}; it was restarted. Its last output:\n${output}`);
       }
       try {
         return await request();
@@ -347,10 +348,25 @@ export class IosSystemRunner {
   }
 
   private async request<T>(method: 'GET' | 'POST', p: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
-    const r = await fetch(`http://127.0.0.1:${this.port}${p}`, { method, signal: AbortSignal.timeout(timeoutMs) });
+    const r = await fetch(`http://127.0.0.1:${this.port}${p}`, { method, signal: AbortSignal.timeout(timeoutMs) }).catch((e: unknown) => {
+      // AbortSignal.timeout: "The operation was aborted due to timeout", which names neither the request nor the time.
+      if ((e as Error | null)?.name === 'TimeoutError') throw new RunnerTimeout(p.split('?')[0] as string, timeoutMs);
+      throw e;
+    });
     const body = (await r.json()) as T & { error?: string };
     if (!r.ok) throw new QuiescoError('DEVICE_ERROR', `iOS system UI runner: ${p}: ${body.error ?? r.status}`);
     return body;
+  }
+}
+
+/**
+ * The runner did not answer a request in time: its test hangs (e.g. XCUITest waiting for an app that never
+ * goes idle). Like a runner that is gone, it is restarted: every later request would wait as long again.
+ */
+export class RunnerTimeout extends Error {
+  constructor(readonly request: string, readonly timeoutMs: number) {
+    super(`no answer to ${request} within ${timeoutMs}ms`);
+    this.name = 'RunnerTimeout';
   }
 }
 
@@ -369,7 +385,7 @@ function describeNetworkError(e: unknown): string {
  * (ECONNRESET, a closed socket; issue #65).
  */
 export function isRunnerGone(e: unknown): boolean {
-  if (isConnectionRefused(e)) return true;
+  if (isConnectionRefused(e) || e instanceof RunnerTimeout) return true;
   const code = networkCode(e);
   if (code === 'ECONNRESET' || code === 'EPIPE' || code === 'UND_ERR_SOCKET' || code === 'UND_ERR_CLOSED') return true;
   return /ECONNRESET|socket hang up|other side closed/.test(String((e as Error | null)?.message ?? ''));

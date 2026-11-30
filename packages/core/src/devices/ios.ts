@@ -34,6 +34,9 @@ import type { Logger } from '../logger.js';
 import { silentLogger } from '../logger.js';
 import type { Exec } from './exec.js';
 import { execCommand } from './exec.js';
+
+/** How long `simctl io recordVideo` gets to report that it records. */
+export const RECORD_START_TIMEOUT_MS = 10_000;
 import { LogBuffer, exited, spawnProcess } from './streams.js';
 import type { ChildLike, SpawnProcess } from './streams.js';
 import { plistDict, writeBplist } from './bplist.js';
@@ -1354,7 +1357,12 @@ export class IosProvider implements DeviceProvider {
     const child = (this.options.spawnProcess ?? spawnProcess)('xcrun', ['simctl', 'io', this.udid, 'recordVideo', '--codec=h264', '--force', file]);
     let err = '';
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`recordVideo did not start within 10 s: ${err.slice(-300)}`)), 10_000);
+      const timer = setTimeout(() => {
+        // Rejected first: stopping it emits `exit`, which would report "exited" instead.
+        reject(new Error(`recordVideo did not start within ${RECORD_START_TIMEOUT_MS / 1000} s: ${err.slice(-300)}`));
+        // Not tracked as the recorder: stop it here, or it records until the test process ends.
+        if (child.exitCode === null) child.kill('SIGKILL');
+      }, RECORD_START_TIMEOUT_MS);
       child.stderr?.on('data', (d) => {
         err += d.toString();
         if (/Recording started/i.test(err)) {

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Exec } from '../src/devices/exec';
 import { fakeSpawner } from './helpers/fake-child';
@@ -454,6 +454,23 @@ describe('IosProvider artifacts (Phase 6.9)', () => {
     const { p } = provider([], { device: { device: 'iPhone 17', os: '27.0' }, spawnProcess: s.spawn });
     await p.boot();
     await expect(p.startVideo('/tmp/v')).rejects.toThrow(/recordVideo exited \(1\): No booted device/);
+  });
+
+  it('stops a recorder that never reports that it records', async () => {
+    const s = fakeSpawner();
+    const { p } = provider([], { device: { device: 'iPhone 17', os: '27.0' }, spawnProcess: s.spawn });
+    await p.boot();
+    vi.useFakeTimers();
+    try {
+      const started = p.startVideo('/tmp/v');
+      const failed = expect(started).rejects.toThrow(/recordVideo did not start within 10 s/);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await failed;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(s.children[0]?.signals).toEqual(['SIGKILL']);
+    expect(await p.stopVideo()).toEqual([]);
   });
 
   it('streams the app process log (its executable from simctl appinfo), without the header lines', async () => {
