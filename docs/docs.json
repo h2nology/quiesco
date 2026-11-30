@@ -16,7 +16,13 @@
   "navbar": {
     "links": [
       {
+        "label": "Home",
+        "icon": "house",
+        "href": "https://quiesco.dev"
+      },
+      {
         "label": "npm",
+        "icon": "box",
         "href": "https://www.npmjs.com/package/quiesco"
       }
     ],
