@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { AndroidProvider, DEV_MENU_PREFS, DEV_MENU_PREFS_FILE, emulatorGpu, hasDialogWindow, parseUiNodes, primaryButton } from '../src/devices/android';
 import type { AndroidProviderOptions } from '../src/devices/android';
 import type { Exec } from '../src/devices/exec';
+import { silentLogger } from '../src/logger';
 import { fakeSpawner } from './helpers/fake-child';
 import { shq } from '../src/devices/exec';
 
@@ -742,6 +743,40 @@ describe('AndroidProvider system integration (Phase 6.7)', () => {
     '<node text="OK" resource-id="android:id/button1" package="com.example.todo" enabled="true" bounds="[718,1663][886,1805]" />',
     '</hierarchy>',
   ].join('');
+
+  it('dismisses an AlertDialog of the app the previous scenario left: negative button, else neutral, else positive (#128)', async () => {
+    const button = (id: string, text: string, x: number) => `<node text="${text}" resource-id="android:id/${id}" package="com.example.todo" clickable="true" enabled="true" bounds="[${x},1233][${x + 168},1375]" />`;
+    const run = async (xml: string) => {
+      let up = true;
+      const adb = fakeAdb(BOOTED);
+      const warnings: string[] = [];
+      const exec: Exec = async (file, args) => {
+        const line = args.join(' ');
+        if (line.includes('dumpsys window windows')) return (adb.calls.push(`${file} ${line}`), { stdout: Buffer.from(up ? `${DIALOG_WINDOW}\n${MAIN}` : MAIN), stderr: '' });
+        if (line.includes('cat /sdcard/quiesco-ui.xml')) return { stdout: Buffer.from(xml), stderr: '' };
+        if (line.includes('input tap')) up = false;
+        return adb.exec(file, args);
+      };
+      const { p } = provider([], { exec, logger: { ...silentLogger, warn: (m: string) => void warnings.push(m) } });
+      await p.boot();
+      await p.resetDeviceState();
+      return { taps: adb.calls.filter((c) => c.includes('input tap')).map((c) => c.replace(/^.*input tap /, '')), dumps: adb.calls.filter((c) => c.includes('uiautomator dump')).length, warnings };
+    };
+    const two = await run(`<hierarchy>${button('button2', 'Keep', 642)}${button('button1', 'Discard', 810)}</hierarchy>`);
+    expect(two.taps).toEqual(['726 1304']);
+    expect(two.warnings[0]).toMatch(/dismissing a dialog of the app left by the previous scenario; tapping "Keep"/);
+    expect((await run(`<hierarchy>${button('button3', 'Later', 100)}${button('button1', 'OK', 810)}</hierarchy>`)).taps).toEqual(['184 1304']);
+    expect((await run(`<hierarchy>${button('button1', 'OK', 810)}</hierarchy>`)).taps).toEqual(['894 1304']);
+    // Another dialog of the app (a Modal): none of an AlertDialog's buttons, left as it is.
+    expect((await run('<hierarchy><node text="Done" resource-id="" package="com.example.todo" clickable="true" enabled="true" bounds="[100,100][200,200]" /></hierarchy>')).taps).toEqual([]);
+  });
+
+  it('looks for a leftover dialog of the app with the window check alone when none is up (#128)', async () => {
+    const { p, calls } = provider([...BOOTED, [/dumpsys window windows/, MAIN]]);
+    await p.boot();
+    await p.resetDeviceState();
+    expect(calls.some((c) => c.includes('uiautomator'))).toBe(false);
+  });
 
   it('includes the app\'s own dialog windows (a date dialog), not its main window (#49)', async () => {
     const withDialog = provider([...BOOTED, [/cat \/sdcard\/quiesco-ui.xml/, DATE_DIALOG], [/dumpsys window windows/, `${DIALOG_WINDOW}\n${MAIN}`]]);

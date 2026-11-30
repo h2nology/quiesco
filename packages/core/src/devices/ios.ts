@@ -42,7 +42,7 @@ import type { ChildLike, SpawnProcess } from './streams.js';
 import { plistDict, writeBplist } from './bplist.js';
 import { IOS_NOTIFICATION_SETTINGS_FILE, withNotificationAuthorization } from './ios-notifications.js';
 import type { NotificationAuthorization } from './ios-notifications.js';
-import { DEFAULT_RUNNER_CACHE, IosSystemRunner, recordSystemUiUse, usedSystemUiRecently, PERMISSION_ALLOW, PERMISSION_DENY, backButton, describeAlert, dismissButton, isNotificationPermissionAlert, isPermissionAlert, screenNodes } from './ios-runner.js';
+import { DEFAULT_RUNNER_CACHE, IosSystemRunner, appAlertDismissButton, recordSystemUiUse, usedSystemUiRecently, PERMISSION_ALLOW, PERMISSION_DENY, backButton, describeAlert, dismissButton, isNotificationPermissionAlert, isPermissionAlert, screenNodes } from './ios-runner.js';
 import type { RunnerScreen } from './ios-runner.js';
 import type { Permission } from './permissions.js';
 import { SERIAL_WORKER } from './provider.js';
@@ -156,7 +156,7 @@ export interface IosProviderOptions {
 }
 
 /** What IosProvider uses of IosSystemRunner. */
-export type SystemRunnerLike = Pick<IosSystemRunner, 'running' | 'screen' | 'tap' | 'openNotificationCenter' | 'stop'> & Partial<Pick<IosSystemRunner, 'navigationBar' | 'edgeSwipeBack' | 'elements' | 'typeText' | 'appState' | 'start' | 'built' | 'open'>>;
+export type SystemRunnerLike = Pick<IosSystemRunner, 'running' | 'screen' | 'tap' | 'openNotificationCenter' | 'stop'> & Partial<Pick<IosSystemRunner, 'navigationBar' | 'edgeSwipeBack' | 'elements' | 'typeText' | 'appState' | 'start' | 'built' | 'open' | 'alerts'>>;
 
 /** `27.0` / `iOS 27.0` / `27` → does the runtime identifier match? */
 export function runtimeMatches(runtime: string, version: string): boolean {
@@ -265,6 +265,8 @@ const BIOMETRIC_ENROLLMENT = 'com.apple.BiometricKit.enrollmentChanged';
  */
 const BANNER_WAIT_MS = 5_000;
 const NOTIFICATION_POLL_MS = 250;
+/** How long an alert of the app may take to go away once its button is tapped. */
+const APP_ALERT_GONE_MS = 2_000;
 /** System UI slides in for ~430–615 ms: two reads this far apart must agree before a touch (issue #87). */
 const SYSTEM_UI_SETTLE_MS = 250;
 /** How long SpringBoard may take to come back and settle after it is restarted (issue #113). */
@@ -1108,6 +1110,35 @@ export class IosProvider implements DeviceProvider {
    */
   private async dismissLeftoverAlerts(): Promise<void> {
     if (this.runnerInstance?.running !== true) return;
+    // SpringBoard's first: a tap through the app with one of them up would be taken for an interruption.
+    await this.dismissLeftoverSystemAlerts();
+    await this.dismissLeftoverAppAlerts();
+  }
+
+  /**
+   * An alert of the app itself (Alert.alert) the previous scenario left open covers the app in the next
+   * one (issue #128): its cancel button, else its first one, tapped through the app. Only between
+   * scenarios: within one, an alert of the app covering what the test taps is the test's finding.
+   */
+  private async dismissLeftoverAppAlerts(): Promise<void> {
+    const read = this.runner.alerts?.bind(this.runner);
+    if (read === undefined) return;
+    for (let i = 0; i < 3; i++) {
+      const alert = (await read(this.bundleId).catch(() => []))[0];
+      const button = alert === undefined ? undefined : appAlertDismissButton(alert);
+      if (alert === undefined || button === undefined) return;
+      this.logger.warn(`dismissing an alert of the app left by the previous scenario: ${describeAlert(alert)}; tapping ${JSON.stringify(button.label)}`);
+      const [x = 0, y = 0, w = 0, h = 0] = button.frame;
+      await this.runner.tap(x + w / 2, y + h / 2, { app: this.bundleId }).catch(() => undefined);
+      // It fades out: gone before the next look (another alert may be under it).
+      const deadline = Date.now() + APP_ALERT_GONE_MS;
+      while (Date.now() < deadline && (await read(this.bundleId).catch(() => [])).some((a) => a.label === alert.label && JSON.stringify(a.frame) === JSON.stringify(alert.frame))) {
+        await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS));
+      }
+    }
+  }
+
+  private async dismissLeftoverSystemAlerts(): Promise<void> {
     for (let i = 0; i < 3; i++) {
       const alert = (await this.runner.screen().catch(() => null))?.alerts[0];
       if (alert === undefined) return;

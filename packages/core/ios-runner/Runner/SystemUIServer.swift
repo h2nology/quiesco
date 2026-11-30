@@ -5,6 +5,8 @@
 //   GET  /screen                 → { alerts: [{ label, id, frame, texts, buttons }], others: [{ label, id, frame }] }
 //   POST /tap?x=…&y=…            → tap at a point of the screen (points) through SpringBoard; &bundleId=… through
 //                                  that app; &alertOf=… through that app while it shows an alert (issue #128)
+//   GET  /alerts?bundleId=…      → the alerts that app shows itself (UIAlertController): { alerts: [as in /screen] };
+//                                  a button has `cancel: true` when it is the alert's cancel button
 //   POST /notificationCenter     → swipe the Notification Center down from the top edge
 //   GET  /navigationBar?bundleId=… → the app's navigation bars: { bars: [{ frame, buttons: [{ label, id, frame, hittable }] }] }
 //   POST /edgeSwipeBack          → drag from the left edge of the screen (the interactive pop gesture)
@@ -73,6 +75,20 @@ final class SystemUIServer: XCTestCase {
       }
       target.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
       return ("200 OK", ["ok": true])
+    case "/alerts":
+      guard let id = q["bundleId"], !id.isEmpty else { return ("400 Bad Request", ["error": "bundleId"]) }
+      let app = XCUIApplication(bundleIdentifier: id)
+      guard app.state == .runningForeground else { return ("200 OK", ["alerts": []]) }
+      // An alert that goes away between the query and its snapshot is left out.
+      // The cancel button (UIAlertAction.Style.cancel) by the attribute XCTest itself goes by when it resolves
+      // an interrupting alert; the snapshot does not carry it.
+      let isCancel = NSPredicate(format: "userTestingAttributes CONTAINS %@", "cancel-button")
+      let alerts = app.alerts.allElementsBoundByIndex.compactMap { a -> [String: Any]? in
+        guard let snap = try? a.snapshot() else { return nil }
+        let button = a.buttons.matching(isCancel).firstMatch
+        return alert(snap, cancel: button.exists ? button.frame : nil)
+      }
+      return ("200 OK", ["alerts": alerts])
     case "/notificationCenter":
       let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.0))
       top.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)))
@@ -148,6 +164,21 @@ final class SystemUIServer: XCTestCase {
     return [f.minX, f.minY, f.width, f.height].map { Double($0) }
   }
 
+  private func rect(_ f: CGRect) -> [Double] { [f.minX, f.minY, f.width, f.height].map { Double($0) } }
+
+  private func descendants(_ e: XCUIElementSnapshot, _ type: XCUIElement.ElementType) -> [XCUIElementSnapshot] {
+    e.children.flatMap { c in (c.elementType == type ? [c] : []) + descendants(c, type) }
+  }
+
+  /** `cancel`: the frame of the alert's cancel button, when it has one. */
+  private func alert(_ e: XCUIElementSnapshot, cancel: CGRect? = nil) -> [String: Any] {
+    let texts = descendants(e, .staticText).map { ["label": $0.label, "frame": rect($0.frame)] as [String: Any] }
+    let buttons = descendants(e, .button).map { b -> [String: Any] in
+      ["label": b.label, "id": b.identifier, "frame": rect(b.frame), "cancel": cancel.map { $0.equalTo(b.frame) } ?? false]
+    }
+    return ["label": e.label, "id": e.identifier, "frame": rect(e.frame), "texts": texts, "buttons": buttons]
+  }
+
   /**
    * SpringBoard's alerts and its other labelled buttons (banners, Notification Center cells), from one
    * snapshot (issue #65): reading the elements one by one by index fails, and ends this test, when the list
@@ -157,18 +188,12 @@ final class SystemUIServer: XCTestCase {
   private func screen() -> [String: Any] {
     guard let root = try? springboard.snapshot() else { return ["alerts": [], "others": []] }
     let screenFrame = root.frame
-    func rect(_ f: CGRect) -> [Double] { [f.minX, f.minY, f.width, f.height].map { Double($0) } }
     func onScreen(_ f: CGRect) -> Bool { f.width > 0 && f.height > 0 && (screenFrame.isEmpty || screenFrame.intersects(f)) }
-    func descendants(_ e: XCUIElementSnapshot, _ type: XCUIElement.ElementType) -> [XCUIElementSnapshot] {
-      e.children.flatMap { c in (c.elementType == type ? [c] : []) + descendants(c, type) }
-    }
     var alerts: [[String: Any]] = []
     var others: [[String: Any]] = []
     func walk(_ e: XCUIElementSnapshot) {
       if e.elementType == .alert {
-        let texts = descendants(e, .staticText).map { ["label": $0.label, "frame": rect($0.frame)] as [String: Any] }
-        let buttons = descendants(e, .button).map { ["label": $0.label, "id": $0.identifier, "frame": rect($0.frame)] as [String: Any] }
-        alerts.append(["label": e.label, "id": e.identifier, "frame": rect(e.frame), "texts": texts, "buttons": buttons])
+        alerts.append(alert(e))
         return
       }
       if e.elementType == .button && !e.label.isEmpty && onScreen(e.frame) {

@@ -974,9 +974,15 @@ export class AndroidProvider implements DeviceProvider {
    * up, the dialog's buttons are read (uiautomator) and "Wait" is tapped.
    */
   async dismissSystemAlerts(): Promise<string[]> {
+    return (await this.dismissAnrDialogs()).closed;
+  }
+
+  /** dismissSystemAlerts, and the window list it last read (resetDeviceState goes on with it). */
+  private async dismissAnrDialogs(): Promise<{ closed: string[]; windows: string }> {
     const closed: string[] = [];
+    let windows = '';
     for (let round = 0; round < 3; round++) {
-      const windows = await this.shell('dumpsys window windows').catch(() => '');
+      windows = await this.shell('dumpsys window windows').catch(() => '');
       const anr = /Application Not Responding: ([\w.]+)/.exec(windows);
       if (anr === null) break;
       if (anr[1] === this.pkg) {
@@ -996,11 +1002,36 @@ export class AndroidProvider implements DeviceProvider {
           `The machine is overloaded (load average ${os.loadavg().map((l) => l.toFixed(1)).join(' / ')}, ${os.cpus().length} CPUs): run fewer parallel workers.`,
       );
     }
-    return closed;
+    return { closed, windows };
+  }
+
+  /**
+   * An AlertDialog of the app itself (Alert.alert) the previous scenario left open covers the app in the
+   * next one (issue #128). A cheap window check first; with a dialog window up, its buttons are read
+   * (uiautomator) and the negative one is tapped, else the neutral, else the positive one. Another dialog
+   * of the app (a Modal) has none of these buttons and stays. Only between scenarios: within one, a dialog
+   * of the app covering what the test taps is the test's finding.
+   */
+  private async dismissLeftoverAppDialogs(windows: string): Promise<void> {
+    const up = async () => hasDialogWindow(await this.shell('dumpsys window windows').catch(() => ''), this.pkg);
+    for (let round = 0; round < 3; round++) {
+      // The first look: the window list the ANR check just read.
+      if (!(round === 0 ? hasDialogWindow(windows, this.pkg) : await up())) return;
+      const nodes = parseUiNodes(await this.uiDump().catch(() => '')).filter((n) => n.package === this.pkg && n.clickable);
+      const button = ALERT_DIALOG_BUTTONS.map((id) => nodes.find((n) => n.resourceId === id)).find((n) => n !== undefined);
+      if (button === undefined) return;
+      this.logger.warn(`${this.serial}: dismissing a dialog of the app left by the previous scenario; tapping ${JSON.stringify(button.text)}`);
+      const { x1, y1, x2, y2 } = button.bounds;
+      await this.shell(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`);
+      const deadline = Date.now() + APP_DIALOG_GONE_MS;
+      while (Date.now() < deadline && (await up())) await new Promise((r) => setTimeout(r, APP_DIALOG_POLL_MS));
+    }
   }
 
   async resetDeviceState(): Promise<StateChange> {
-    await this.dismissSystemAlerts();
+    const { closed, windows } = await this.dismissAnrDialogs();
+    // An ANR dialog was just closed: the list is from before that.
+    await this.dismissLeftoverAppDialogs(closed.length > 0 ? await this.shell('dumpsys window windows').catch(() => '') : windows);
     // Restoring the font scale or the language recreates the activity again (see setFontScale).
     const relaunch = this.restore.has('fontScale') || this.restore.has('locale');
     for (const cmds of this.restore.values()) for (const c of cmds) await this.shell(c).catch(() => undefined);
@@ -1241,6 +1272,12 @@ export interface UiNode {
   contentDesc: string;
   hint: string;
 }
+
+/** An AlertDialog's buttons, least effect first: negative, neutral, positive. */
+const ALERT_DIALOG_BUTTONS = ['android:id/button2', 'android:id/button3', 'android:id/button1'];
+/** How long a dialog of the app may take to go away once its button is tapped. */
+const APP_DIALOG_GONE_MS = 2_000;
+const APP_DIALOG_POLL_MS = 100;
 
 /**
  * Whether `dumpsys window windows` shows a visible window of `pkg` other than its activity's main window

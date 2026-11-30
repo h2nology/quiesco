@@ -7,7 +7,7 @@ import type { Exec } from '../src/devices/exec';
 import { silentLogger } from '../src/logger';
 import { IosProvider, uikitNodes } from '../src/devices/ios';
 import type { SystemRunnerLike } from '../src/devices/ios';
-import { isNotificationPermissionAlert, IosSystemRunner, RunnerTimeout, recordSystemUiUse, usedSystemUiRecently, backButton, PERMISSION_ALLOW, isConnectionRefused, isRunnerGone, PERMISSION_ALLOW_ONCE, PERMISSION_DENY, dismissButton, runnerCacheKey, screenNodes } from '../src/devices/ios-runner';
+import { appAlertDismissButton, isNotificationPermissionAlert, IosSystemRunner, RunnerTimeout, recordSystemUiUse, usedSystemUiRecently, backButton, PERMISSION_ALLOW, isConnectionRefused, isRunnerGone, PERMISSION_ALLOW_ONCE, PERMISSION_DENY, dismissButton, runnerCacheKey, screenNodes } from '../src/devices/ios-runner';
 import type { RunnerElements, RunnerScreen } from '../src/devices/ios-runner';
 
 const f = (y: number) => [57, y, 140, 48];
@@ -434,6 +434,32 @@ describe('IosProvider system UI (6.7 batch C)', () => {
     expect(await p.dismissSystemAlerts()).toEqual([]);
     expect(await p.unansweredSystemAlert()).toMatch(/^A system permission alert is up over the app: ".+" \[.+\]/);
     expect(calls).toEqual([]);
+  });
+
+  it('dismisses an alert of the app the previous scenario left, by its cancel button, through the app (#128)', async () => {
+    const button = (label: string, x: number, cancel: boolean) => ({ label, id: '', frame: [x, 463, 140, 48], cancel });
+    const left = { label: 'Discard draft?', id: '', frame: [45, 350, 312, 170], texts: [], buttons: [button('Discard', 57, false), button('Keep', 205, true)] };
+    expect(appAlertDismissButton(left)?.label).toBe('Keep');
+    expect(appAlertDismissButton({ ...left, buttons: [button('OK', 57, false)] })?.label).toBe('OK');
+    const taps: unknown[][] = [];
+    const reads: string[] = [];
+    let up = [left];
+    const { runner } = fakeRunner([{ alerts: [], others: [] }], 0, {
+      alerts: async (id) => (reads.push(id), up),
+      tap: async (...args) => {
+        taps.push(args);
+        up = [];
+      },
+    });
+    const p = make(runner);
+    await p.systemNodes(); // the runner is in use
+    await p.resetDeviceState({} as never);
+    expect(taps).toEqual([[275, 487, { app: 'com.example.todo' }]]);
+    expect(reads.every((id) => id === 'com.example.todo')).toBe(true);
+    // Nothing left: one look, no tap. Within a scenario (an action's retry) the app's alert stays.
+    up = [left];
+    expect(await p.dismissSystemAlerts()).toEqual([]);
+    expect(taps).toHaveLength(1);
   });
 
   it('lists a system alert when no notification shows up (#85)', async () => {

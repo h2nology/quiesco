@@ -22,7 +22,7 @@ import type { SystemNode } from './provider.js';
 
 /** What the runner reports (Runner/SystemUIServer.swift). Frames are [x, y, width, height] in points. */
 export interface RunnerScreen {
-  alerts: { label: string; id: string; frame: number[]; texts: { label: string; frame: number[] }[]; buttons: { label: string; id: string; frame: number[] }[] }[];
+  alerts: { label: string; id: string; frame: number[]; texts: { label: string; frame: number[] }[]; buttons: { label: string; id: string; frame: number[]; cancel?: boolean }[] }[];
   others: { label: string; id: string; frame: number[] }[];
 }
 
@@ -109,6 +109,14 @@ export function dismissButton(alert: RunnerScreen['alerts'][number]): { frame: n
   if (isPermissionAlert(alert)) return undefined;
   const cancel = alert.buttons.find((b) => /cancel/i.test(b.id));
   return cancel ?? alert.buttons[0];
+}
+
+/**
+ * The button that dismisses an alert of the app itself (a UIAlertController, issue #128) with the least
+ * effect: its cancel button, else the first one.
+ */
+export function appAlertDismissButton(alert: RunnerScreen['alerts'][number]): { frame: number[]; label: string } | undefined {
+  return alert.buttons.find((b) => b.cancel === true) ?? alert.buttons[0];
 }
 
 /** Where the runner sources are: <package>/ios-runner (from dist/devices or src/devices). */
@@ -227,6 +235,11 @@ export class IosSystemRunner {
   async tap(x: number, y: number, through: { app?: string | undefined; alertOf?: string | undefined } = {}): Promise<void> {
     const target = through.app !== undefined ? `&bundleId=${encodeURIComponent(through.app)}` : through.alertOf !== undefined ? `&alertOf=${encodeURIComponent(through.alertOf)}` : '';
     await this.call(() => this.request('POST', `/tap?x=${x.toFixed(1)}&y=${y.toFixed(1)}${target}`));
+  }
+
+  /** The alerts the app `bundleId` shows itself (UIAlertController), as in `screen()`; none when it is not in front. */
+  async alerts(bundleId: string): Promise<RunnerScreen['alerts']> {
+    return (await this.call(() => this.request<Pick<RunnerScreen, 'alerts'>>('GET', `/alerts?bundleId=${encodeURIComponent(bundleId)}`), true)).alerts;
   }
 
   /** The navigation bars of the app `bundleId` (issue #4). */

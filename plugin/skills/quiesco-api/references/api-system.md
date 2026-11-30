@@ -391,7 +391,8 @@ Besides the system's own UI (SpringBoard on iOS, other packages on Android), `sy
 not React:
 
 - **Android**: the app's own dialog windows, e.g. the date dialog of `DateTimePickerAndroid`. A React
-  Native `Modal` is such a window too.
+  Native `Modal` is such a window too. An `Alert.alert` a test leaves open is dismissed before the next
+  test (its negative button, else the neutral, else the positive one), with a warning.
 
   ```ts
   await app.tap('pick-date');
@@ -408,7 +409,9 @@ not React:
   [`system.tap`](#system-tap). The app's React views are in that tree as well; tapping them is a real touch
   all the same. Close the share sheet with [`system.tapAt`](#system-tapat) above it. A React Native `Modal`
   shown a second time in a session can be missing from the tree XCUITest reports; `app.*` reaches its
-  views.
+  views. An `Alert.alert` a test leaves open is dismissed before the next test (its cancel button, else its
+  first one), with a warning, once the run has used `system.*` or `openNotification` (Quiesco's XCUITest
+  runner is then running).
 
 On the Android emulator, `openAuthSessionAsync` needs a browser with Custom Tabs (an image with Google
 Play); the AOSP images have none.
