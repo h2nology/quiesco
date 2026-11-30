@@ -146,10 +146,12 @@ export interface QuiescoNativeModule {
    */
   openUrl?(url: string): Promise<{ opened: boolean }>;
   /**
-   * iOS only, synchronous: native UI still settling (view controller transition, keyboard moving or
-   * just used), sampled every frame. Used by the agent's `native` idle tracker.
+   * iOS only, synchronous: native UI still settling (view controller transition, keyboard moving),
+   * sampled every frame. Used by the agent's `native` idle tracker. `touchReasons`: what would make iOS
+   * drop a touch now although the app is settled (the keyboard was just used); absent in older builds,
+   * which report it in `reasons`.
    */
-  idleState?(): { settling: boolean; reasons: string[] };
+  idleState?(): { settling: boolean; reasons: string[]; touchReasons?: string[] };
   /** Slider geometry (iOS UISlider, Android SeekBar) inside `tag`'s view. Absent in apps built before Phase 6.3. */
   sliderInfo?(tag: number): Promise<SliderInfo>;
   /** iOS only: the wheel picker (UIPickerView / UIDatePicker wheels) inside `tag`'s view. Absent before Phase 6.3. */

@@ -28,6 +28,12 @@ export interface FrameStableTrackerOptions {
   cancelFrame?: (id: unknown) => void;
   /** Clock for the diagnostics. Default: `Date.now`. */
   now?: () => number;
+  /**
+   * Called in the frame that makes the tree stable (once per run of equal frames): the engine checks its
+   * waits then, instead of at its next poll. React Native's timers fire with the frames, so a 16 ms poll
+   * comes one to two frames later.
+   */
+  onStable?: () => void;
 }
 
 const MAX_LINE = 120;
@@ -210,11 +216,22 @@ export class FrameStableTracker implements IdleTracker {
     this.sampled++;
     if (this.last !== null && sameLines(snap, this.last)) {
       this.same++;
+      if (this.same === this.frames) this.notifyStable();
     } else {
       if (this.last !== null) this.noteChange(this.last, snap);
       this.same = 1;
     }
     this.last = snap;
+    // `frames` of 1: the first sample is stable already.
+    if (this.same === 1 && this.frames === 1) this.notifyStable();
+  }
+
+  private notifyStable(): void {
+    try {
+      this.options.onStable?.();
+    } catch {
+      // The sampling goes on whatever the listener does.
+    }
   }
 
   private noteChange(before: readonly string[], after: readonly string[]): void {
