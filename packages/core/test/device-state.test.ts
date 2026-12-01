@@ -123,6 +123,8 @@ class StateProvider extends FakeProvider {
   async openUrlFromOutside(url: string) {
     this.calls.push(`openUrlFromOutside:${url}`);
   }
+  /** What the agent's `native` tracker is busy with on each getIdleState (then idle). */
+  nativeBusy: string[][] = [];
   /** What systemNodes() returns on each call (the last one repeats). */
   screens: SystemNode[][] = [[]];
   async systemNodes() {
@@ -181,6 +183,10 @@ async function start(extra: Partial<QuiescoConfig> = {}, logger: Logger = silent
             return { supported: true };
           }
           if (m === 'reset') return { durationMs: 1 };
+          if (m === 'getIdleState') {
+            const busy = provider.nativeBusy.shift() ?? [];
+            return { trackers: [{ name: 'native', idle: busy.length === 0, busy }] };
+          }
           return {};
         },
       }),
@@ -512,6 +518,48 @@ describe('app.device state (Phase 6.6)', () => {
     provider.screens = [at(900), at(515), at(515)];
     await device.system.tapAt({ x: 50, y: 535 });
     expect(provider.calls.filter((c) => /system/.test(c))).toEqual(['systemNodes', 'systemNodes', 'systemNodes', 'systemTapAt:50,535']);
+  });
+
+  it('system UI that animates in: a touch waits for the native UI of the app to settle, for 2 s at most (#130)', async () => {
+    const warnings: string[] = [];
+    const { provider, agents } = await start({}, { ...silentLogger, warn: (m) => void warnings.push(m) });
+    const device = session!.driver.device;
+    (provider as { systemUiSettleMs?: number }).systemUiSettleMs = 10;
+    const copy: SystemNode = { text: 'Copy', id: 'copy', bounds: { x1: 0, y1: 500, x2: 100, y2: 540 }, field: true };
+    provider.screens = [[copy]];
+    const presenting = ['view controller transition in UIWindow'];
+    // The share sheet is still being presented for the first two looks of each touch.
+    const touches: string[] = [];
+    for (const touch of ['tapSystemNode', 'tapSystemPoint', 'typeSystemNode'] as const) {
+      const original = provider[touch].bind(provider) as (...args: unknown[]) => Promise<void>;
+      (provider as unknown as Record<string, unknown>)[touch] = async (...args: unknown[]) => {
+        touches.push(`${touch} after ${methods(agents[0]).join(',')}`);
+        await original(...args);
+      };
+    }
+    for (const act of [() => device.system.tap({ text: 'Copy' }), () => device.system.tapAt({ x: 200, y: 390 }), () => device.system.type({ text: 'Copy' }, 'a')]) {
+      provider.nativeBusy = [presenting, presenting];
+      agents[0]!.requests.length = 0;
+      await act();
+      // Only the native tracker is asked before the touch; the wait for the whole app comes after it.
+      expect(methods(agents[0])).toEqual(['getIdleState', 'getIdleState', 'getIdleState', 'waitForIdle']);
+    }
+    expect(touches).toEqual(['tapSystemNode', 'tapSystemPoint', 'typeSystemNode'].map((t) => `${t} after getIdleState,getIdleState,getIdleState`));
+    expect(warnings).toEqual([]);
+    // Never settled: touched after 2 s, with a warning naming what is going on.
+    provider.nativeBusy = Array.from({ length: 200 }, () => presenting);
+    const started = Date.now();
+    await device.system.tapAt({ x: 200, y: 390 });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1900);
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect(warnings).toEqual([expect.stringMatching(/system\.tapAt: the app's native UI was still settling after 2000ms \(view controller transition in UIWindow\)/)]);
+    expect(touches).toHaveLength(4);
+    // An app in the background is not asked.
+    provider.nativeBusy = [];
+    (session as unknown as { appState: string }).appState = 'background';
+    agents[0]!.requests.length = 0;
+    await device.system.tapAt({ x: 200, y: 390 });
+    expect(methods(agents[0])).toEqual([]);
   });
 
   it('permission dialogs: the preferred button by id, then waits until the app is in front and idle', async () => {

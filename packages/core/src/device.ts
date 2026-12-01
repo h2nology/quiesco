@@ -81,6 +81,8 @@ export interface DeviceHost {
   /** Re-send the current agent config (after the app was in the background). */
   reapplyConfig(): Promise<void>;
   waitForIdle(): Promise<void>;
+  /** What the app's native UI is still settling with (the agent's `native` tracker: a view controller transition, the keyboard moving); none when it is settled, not tracked or switched off. */
+  nativeSettling(): Promise<string[]>;
   elementRect(target: MatcherInput): Promise<Rect>;
   /** The scroll view containing `matcher` (default: the largest on screen), scrolled to `to` first (Phase 6.9). */
   scrollView(matcher: Matcher | undefined, to?: { x: number; y: number }, indicators?: boolean): Promise<ScrollViewInfo>;
@@ -95,6 +97,9 @@ const STATE_WAIT_MS = 5_000;
 const STATE_POLL_MS = 100;
 /** system.tapAt waits at most this long for the system UI to stop moving (issue #87). */
 const SYSTEM_SETTLE_MAX_MS = 2_000;
+/** How long a system-level touch waits for the app's native UI to settle (a presentation takes about 0.5 s), and how often it looks. */
+const APP_SETTLE_MAX_MS = 2_000;
+const APP_SETTLE_POLL_MS = 30;
 const sameBounds = (a: SystemNode, b: SystemNode): boolean => a.bounds.x1 === b.bounds.x1 && a.bounds.y1 === b.bounds.y1 && a.bounds.x2 === b.bounds.x2 && a.bounds.y2 === b.bounds.y2;
 
 /** How long a device-state change may take to reach the app (it is read back from the app). */
@@ -137,12 +142,13 @@ export class DeviceApi {
   /**
    * System UI outside the app (Phase 6.7 batch C): permission dialogs, the biometric prompt. Each call
    * waits for the UI to show up (or go away) within `timeoutMs` (default 10 s). Taps wait for the app to
-   * be idle afterwards.
+   * be idle afterwards; on iOS they first wait for the app's native UI to settle (appSettled).
    */
   readonly system = {
     tap: async (query: SystemQuery, opts: SystemWaitOptions = {}): Promise<void> => {
       checkSystemQuery('system.tap', query);
       const node = await this.findSystemNode('system.tap', describeSystemQuery(query), (nodes) => nodes.find((n) => matchesSystemQuery(n, query)), opts);
+      await this.appSettled('system.tap');
       await this.systemProvider('system.tap').tapSystemNode(node);
       if (this.host.appState === 'running') await this.host.waitForIdle();
     },
@@ -179,6 +185,7 @@ export class DeviceApi {
       if (p.typeSystemNode === undefined) throw notSupported('system.type', p.platform, SYSTEM_UI_HINT[p.platform]);
       // A field before a label with the same text ("Email" labels its input).
       const node = await this.findSystemNode('system.type', describeSystemQuery(query), (nodes) => nodes.find((n) => n.field === true && matchesSystemQuery(n, query)) ?? nodes.find((n) => matchesSystemQuery(n, query)), opts);
+      await this.appSettled('system.type');
       await p.typeSystemNode(node, text, this.inApp);
       if (this.host.appState === 'running') await this.host.waitForIdle();
     },
@@ -191,6 +198,7 @@ export class DeviceApi {
       const p = this.host.provider;
       if (p.tapSystemPoint === undefined) throw notSupported('system.tapAt', p.platform, SYSTEM_UI_HINT[p.platform]);
       await this.systemUiSettled(point);
+      await this.appSettled('system.tapAt');
       await p.tapSystemPoint(point.x, point.y);
       if (this.host.appState === 'running') await this.host.waitForIdle();
     },
@@ -696,6 +704,34 @@ export class DeviceApi {
     }
   }
 
+  /**
+   * Before a system-level touch, on a platform that loses one sent during an animation (iOS): until the
+   * app's native UI is settled. A view controller of the app still being presented (the share sheet, issue
+   * #130) is system UI the system's own listing already shows, and UIKit drops a touch during the
+   * presentation. Only the agent's `native` tracker, for APP_SETTLE_MAX_MS at most: an app that is busy
+   * otherwise (a request, a timer) takes the touch all the same, and often is busy because the system UI is
+   * up. After that the touch is made with a warning.
+   */
+  private async appSettled(action: string): Promise<void> {
+    if (this.host.provider.systemUiSettleMs === undefined || this.host.appState !== 'running') return;
+    const until = Date.now() + APP_SETTLE_MAX_MS;
+    for (;;) {
+      let busy: string[];
+      try {
+        busy = await this.host.nativeSettling();
+      } catch (e) {
+        this.host.logger.debug(`${action}: cannot tell whether the app's native UI is settled (${(e as Error).message}); touching now`);
+        return;
+      }
+      if (busy.length === 0) return;
+      if (Date.now() >= until) {
+        this.host.logger.warn(`${action}: the app's native UI was still settling after ${APP_SETTLE_MAX_MS}ms (${busy.join('; ')}); touching all the same, iOS may drop the touch`);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, APP_SETTLE_POLL_MS));
+    }
+  }
+
   /** Poll the system UI until a node matches (each listing may take a while: uiautomator dumps take ~2 s). */
   private async findSystemNode(action: string, what: string, pick: (nodes: SystemNode[]) => SystemNode | undefined, opts: SystemWaitOptions): Promise<SystemNode> {
     const p = this.systemProvider(action);
@@ -740,6 +776,7 @@ export class DeviceApi {
     const rank = (n: SystemNode) => ids.indexOf(n.id);
     // Several may be on screen (location: "while using the app" and "only this time"): the preferred one.
     const node = await this.findSystemNode(action, `the permission dialog's ${allow ? 'allow' : 'deny'} button (${ids.join(' / ')})`, (nodes) => nodes.filter((n) => rank(n) >= 0).sort((a, b) => rank(a) - rank(b))[0], opts);
+    await this.appSettled(action);
     await this.systemProvider(action).tapSystemNode(node);
     if (this.host.appState !== 'running') return;
     await this.waitForAppState((s) => s === 'active', true);

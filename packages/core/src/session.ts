@@ -557,6 +557,11 @@ export class Session {
       waitForIdle: async () => {
         await this.driver.waitForIdle();
       },
+      // A tracker switched off (app.sync) or skipped is not in the list.
+      nativeSettling: async () => {
+        const native = ((await this.driver.getIdleState()) ?? []).find((t) => t.name === 'native');
+        return native === undefined || native.idle ? [] : native.busy.length > 0 ? native.busy : ['native UI settling'];
+      },
       elementRect: async (target) => {
         const el = await this.driver.attributes(target);
         if (el.rect === null || el.rect.width <= 0 || el.rect.height <= 0) {
