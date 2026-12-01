@@ -772,14 +772,40 @@ describe('IosProvider: UIKit UI of the app and of other apps (issues #49–#51)'
       await typed(bundleId, text);
     };
     await p.typeSystemNode({ text: 'Email', id: '', bounds: { x1: 20, y1: 300, x2: 380, y2: 344 }, app: 'dev.quiesco.todo', field: true }, 'ab');
-    expect(calls).toEqual(['tap 200,322', 'type com.apple.SafariViewService a', 'type com.apple.SafariViewService b']);
+    // Another app's keyboard: the text in one request (a key per request can get lost in a web page).
+    expect(calls).toEqual(['tap 200,322', 'type com.apple.SafariViewService ab']);
   });
 
   it('types into a field of its app after tapping it; taps a screen point', async () => {
     const { p, calls } = runnerWith({});
-    await p.typeSystemNode({ text: 'Email', id: '', bounds: { x1: 20, y1: 300, x2: 380, y2: 344 }, app: 'com.apple.SafariViewService' }, 'ann 你👍🏽');
+    await p.typeSystemNode({ text: '备注', id: '', bounds: { x1: 20, y1: 300, x2: 380, y2: 344 }, app: 'dev.quiesco.todo' }, 'ann 你👍🏽');
     await p.tapSystemPoint(200, 90);
     // A character per request (a controlled input keeps up with them).
-    expect(calls).toEqual(['tap 200,322', ...['a', 'n', 'n', ' ', '你', '👍🏽'].map((c) => `type com.apple.SafariViewService ${c}`), 'tap 200,90']);
+    expect(calls).toEqual(['tap 200,322', ...['a', 'n', 'n', ' ', '你', '👍🏽'].map((c) => `type dev.quiesco.todo ${c}`), 'tap 200,90']);
+  });
+
+  it('types the text in one request when UIKit views cover the React window: a web page seen through the tree of the app', async () => {
+    const node = { text: 'Email', id: '', bounds: { x1: 20, y1: 300, x2: 380, y2: 344 }, app: 'dev.quiesco.todo', field: true };
+    const { p, calls } = runnerWith({});
+    await p.typeSystemNode(node, 'a-b', { nativeCover: async () => ({ supported: true, covered: true }) } as never);
+    expect(calls).toEqual(['tap 200,322', 'type dev.quiesco.todo a-b']);
+    // Not covered (it can be a React Native input), or the app cannot tell: a character per request.
+    for (const cover of [{ supported: true, covered: false }, { supported: false }]) {
+      calls.length = 0;
+      await p.typeSystemNode(node, 'ab', { nativeCover: async () => cover } as never);
+      expect(calls).toEqual(['tap 200,322', 'type dev.quiesco.todo a', 'type dev.quiesco.todo b']);
+    }
+  });
+
+  it('does not start again with another app when the keyboard goes away after some of the text', async () => {
+    const { p, calls } = runnerWith({});
+    const runner = (p as unknown as { options: { systemRunner: SystemRunnerLike } }).options.systemRunner;
+    const typed = runner.typeText!;
+    runner.typeText = async (bundleId, text) => {
+      if (text === 'b') throw new Error('iOS system UI runner: /typeText: no keyboard: the field did not take the focus');
+      await typed(bundleId, text);
+    };
+    await expect(p.typeSystemNode({ text: '备注', id: '', bounds: { x1: 20, y1: 300, x2: 380, y2: 344 }, app: 'dev.quiesco.todo' }, 'ab')).rejects.toThrow(/no keyboard/);
+    expect(calls).toEqual(['tap 200,322', 'type dev.quiesco.todo a']);
   });
 });

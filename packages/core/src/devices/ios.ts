@@ -888,33 +888,39 @@ export class IosProvider implements DeviceProvider {
   }
 
   /**
-   * Tap the field, then type with its app's keyboard (XCUITest typeText: any text, as keys), a character
-   * per request: typed at once, a React Native controlled input loses repeated letters ("ann" → "an").
+   * Tap the field, then type with its app's keyboard (XCUITest typeText: any text, as keys).
+   *
+   * The text goes in one request when the field cannot be a React Native input: another app has the
+   * keyboard, or UIKit views cover the app's React window (the web page of an auth session, an alert).
+   * The simulator takes the keys for a hardware keyboard: after a request the software keyboard slides
+   * away and comes back a second or so later, or stays away. With a character per request a key was lost
+   * in a web page ("oauth-user" arrived as "oauh-uer"), or the keyboard was waited for until the step
+   * timed out.
+   *
+   * A field that can be a React Native input gets a character per request: typed at once, a controlled
+   * input loses repeated letters ("ann" → "an"). So does every field of the app without @quiesco/native,
+   * which cannot say what covers it.
    */
-  async typeSystemNode(node: SystemNode, text: string): Promise<void> {
+  async typeSystemNode(node: SystemNode, text: string, inApp?: InAppControls): Promise<void> {
     this.recordUse();
     const runner = this.runner;
     if (runner.typeText === undefined) throw new Error('the iOS system UI runner cannot type');
+    // Asked before the tap: the keyboard is a window too.
+    const covered = (await inApp?.nativeCover?.().catch(() => undefined))?.covered === true;
     await this.tapSystemNode(node);
     // The keyboard belongs to the app showing the field. A web page in front of the app can show up in the
     // app's own element tree too (a remote view): then it is another app's keyboard.
     const apps = [...new Set([node.app ?? 'com.apple.springboard', ...OTHER_APPS, this.bundleId])];
-    let target: string | null = null;
-    const segments = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((s) => s.segment);
-    for (const [n, segment] of segments.entries()) {
-      const last = n === segments.length - 1;
-      if (target !== null) {
-        await runner.typeText(target, segment, last);
-        continue;
-      }
-      for (const [i, app] of apps.entries()) {
-        try {
-          await runner.typeText(app, segment, last);
-          target = app;
-          break;
-        } catch (e) {
-          if (i === apps.length - 1 || !/no keyboard/.test((e as Error).message)) throw e;
-        }
+    const characters = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((s) => s.segment);
+    for (const [i, app] of apps.entries()) {
+      const pieces = app === this.bundleId && !covered ? characters : [text];
+      let typed = 0;
+      try {
+        for (; typed < pieces.length; typed++) await runner.typeText(app, pieces[typed] as string, typed === pieces.length - 1);
+        return;
+      } catch (e) {
+        // "no keyboard" before anything is typed: the field is another app's.
+        if (typed > 0 || i === apps.length - 1 || !/no keyboard/.test((e as Error).message)) throw e;
       }
     }
   }
