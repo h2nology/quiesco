@@ -139,7 +139,7 @@ final class SystemUIServer: XCTestCase {
       guard let id = q["bundleId"], !id.isEmpty, let text = q["text"] else { return ("400 Bad Request", ["error": "bundleId and text"]) }
       let app = XCUIApplication(bundleIdentifier: id)
       // typeText without a focused field records a test failure (the runner would stop): check first.
-      guard app.keyboards.firstMatch.waitForExistence(timeout: 5) else { return ("409 Conflict", ["error": "no keyboard: the field did not take the focus"]) }
+      guard keyboardShown(app) else { return ("409 Conflict", ["error": "no keyboard: the field did not take the focus"]) }
       app.typeText(text)
       if q["settle"] == "1" && app.alerts.firstMatch.exists {
         // On the simulator the software keyboard can slide away as the keys arrive and come back about half a
@@ -239,6 +239,20 @@ final class SystemUIServer: XCTestCase {
       let orientation = app.value(forKey: "interfaceOrientation") as? Int
     else { return true }
     return orientation == UIInterfaceOrientation.portrait.rawValue || orientation == UIInterfaceOrientation.unknown.rawValue
+  }
+
+  /**
+   * Whether that app shows a keyboard, waiting up to 5 s for one. Asked every 0.1 s: waitForExistence makes
+   * its first check a second after the call, also with the keyboard up, which was a second per typeText
+   * request (and system.type makes one per character in a React Native field).
+   */
+  private func keyboardShown(_ app: XCUIApplication) -> Bool {
+    let until = Date().addingTimeInterval(5)
+    while true {
+      if app.keyboards.firstMatch.exists { return true }
+      if Date() >= until { return false }
+      Thread.sleep(forTimeInterval: 0.1)
+    }
   }
 
   /**
