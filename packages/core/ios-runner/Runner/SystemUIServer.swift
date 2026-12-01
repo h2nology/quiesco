@@ -3,9 +3,11 @@
 // retry alert, notification banners). Started by @quiesco/core (src/devices/ios-runner.ts) with
 // `xcodebuild test-without-building`; the port comes from TEST_RUNNER_QUIESCO_PORT.
 //   GET  /screen                 → { alerts: [{ label, id, frame, texts, buttons }], others: [{ label, id, frame }] }
-//   POST /tap?x=…&y=…[&bundleId=…] → tap at a point of the screen (points), once SpringBoard and the app bundleId (the
-//                                  one in front) are idle (issue #130). When the tap has to go through an application:
-//                                  through that app while it shows an alert of its own, see touchTarget (issue #128)
+//   POST /tap?x=…&y=…[&bundleId=…][&appPoints=1] → tap at a point of the screen (points), once SpringBoard and the app
+//                                  bundleId (the one in front) are idle (issue #130). appPoints: the point is one of
+//                                  that app's interface, not of /screen (they differ in landscape, see inPortrait).
+//                                  When the tap has to go through an application: through that app while it shows
+//                                  an alert of its own, see touchTarget (issue #128)
 //   GET  /alerts?bundleId=…      → the alerts and action sheets that app shows itself (UIAlertController): { alerts: [as in /screen] };
 //                                  a button has `cancel: true` when it is the alert's cancel button
 //   POST /notificationCenter[?bundleId=…] → swipe the Notification Center down from the top edge
@@ -64,7 +66,7 @@ final class SystemUIServer: XCTestCase {
       return ("200 OK", screen())
     case "/tap":
       guard let x = Double(q["x"] ?? ""), let y = Double(q["y"] ?? "") else { return ("400 Bad Request", ["error": "x and y"]) }
-      if synthesizeTap(CGPoint(x: x, y: y), frontApp: q["bundleId"]) { return ("200 OK", ["ok": true, "synthesized": true]) }
+      if synthesizeTap(CGPoint(x: x, y: y), frontApp: q["bundleId"], appPoints: q["appPoints"] == "1") { return ("200 OK", ["ok": true, "synthesized": true]) }
       let target = touchTarget(q)
       target.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
       return ("200 OK", ["ok": true])
@@ -171,14 +173,16 @@ final class SystemUIServer: XCTestCase {
    * A tap as a bare touch event, not through an application (issue #128): XCTest then resolves no
    * "interruption" first, whatever alert or banner is up. XCTest's event synthesizer is not public API
    * (WebDriverAgent taps with it): every class and selector is looked up, and false (the caller then taps
-   * through an application) when one is missing, the device is not in portrait (the points would need
-   * converting) or the event is not delivered.
+   * through an application) when one is missing, the device or the app in front is not in portrait (the
+   * points would need converting, see inPortrait) or the event is not delivered.
    *
    * A bare event is sent at once, where a tap through an application first waits for that application to be
    * idle. So SpringBoard and the app in front (`frontApp`) are waited for here: see waitForIdle.
    */
-  private func synthesizeTap(_ point: CGPoint, frontApp: String?) -> Bool {
+  private func synthesizeTap(_ point: CGPoint, frontApp: String?, appPoints: Bool) -> Bool {
     guard XCUIDevice.shared.orientation == .portrait || XCUIDevice.shared.orientation == .unknown || XCUIDevice.shared.orientation == .faceUp else { return false }
+    // The device's orientation stays as it was when only the app's window scene is rotated (setOrientation).
+    if appPoints, let id = frontApp, !id.isEmpty, !inPortrait(XCUIApplication(bundleIdentifier: id)) { return false }
     let initPath = NSSelectorFromString("initForTouchAtPoint:offset:")
     let liftUp = NSSelectorFromString("liftUpAtOffset:")
     let initRecord = NSSelectorFromString("initWithName:interfaceOrientation:")
@@ -220,6 +224,21 @@ final class SystemUIServer: XCTestCase {
     let until = Date().addingTimeInterval(5)
     while !outcome.finished && Date() < until { Thread.sleep(forTimeInterval: 0.005) }
     return outcome.finished && outcome.delivered
+  }
+
+  /**
+   * Whether an application in front lays its interface out in portrait. A bare event is sent in portrait
+   * points; an app in landscape reports its elements in landscape points (874×402 on an iPhone 17), where a
+   * button at x 511 is off the portrait screen and the tap did nothing. Such a point (`appPoints`) is tapped
+   * through an application then. SpringBoard's elements (/screen) stay in portrait points: its permission
+   * alert over an app in landscape is hit by the bare event, and missed through SpringBoard. Not public
+   * API: an application that does not say counts as in portrait.
+   */
+  private func inPortrait(_ app: XCUIApplication) -> Bool {
+    guard app.state == .runningForeground, app.responds(to: NSSelectorFromString("interfaceOrientation")),
+      let orientation = app.value(forKey: "interfaceOrientation") as? Int
+    else { return true }
+    return orientation == UIInterfaceOrientation.portrait.rawValue || orientation == UIInterfaceOrientation.unknown.rawValue
   }
 
   /**

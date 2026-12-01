@@ -883,7 +883,8 @@ export class IosProvider implements DeviceProvider {
   async tapSystemNode(node: SystemNode): Promise<void> {
     this.recordUse();
     // The runner taps through the app in front while it shows an alert of its own (issue #128).
-    await this.runner.tap((node.bounds.x1 + node.bounds.x2) / 2, (node.bounds.y1 + node.bounds.y2) / 2, node.app ?? this.bundleId);
+    // A node of an app's tree is in that app's points, one of SpringBoard's screen is not (landscape).
+    await this.runner.tap((node.bounds.x1 + node.bounds.x2) / 2, (node.bounds.y1 + node.bounds.y2) / 2, node.app ?? this.bundleId, node.app !== undefined);
   }
 
   /**
@@ -920,7 +921,7 @@ export class IosProvider implements DeviceProvider {
 
   async tapSystemPoint(x: number, y: number): Promise<void> {
     this.recordUse();
-    await this.runner.tap(x, y, this.bundleId);
+    await this.runner.tap(x, y, this.bundleId, true);
   }
 
   /**
@@ -964,7 +965,7 @@ export class IosProvider implements DeviceProvider {
     const back = backButton(await runner.navigationBar(this.bundleId));
     if (back !== null) {
       const [x = 0, y = 0, w = 0, h = 0] = back.frame;
-      await runner.tap(x + w / 2, y + h / 2, this.bundleId);
+      await runner.tap(x + w / 2, y + h / 2, this.bundleId, true);
       return;
     }
     await runner.edgeSwipeBack(this.bundleId);
@@ -1138,7 +1139,7 @@ export class IosProvider implements DeviceProvider {
       if (alert === undefined || button === undefined) return;
       this.logger.warn(`dismissing an alert of the app left by the previous scenario: ${describeAlert(alert)}; tapping ${JSON.stringify(button.label)}`);
       const [x = 0, y = 0, w = 0, h = 0] = button.frame;
-      await this.runner.tap(x + w / 2, y + h / 2, this.bundleId).catch(() => undefined);
+      await this.runner.tap(x + w / 2, y + h / 2, this.bundleId, true).catch(() => undefined);
       // It fades out: gone before the next look (another alert may be under it).
       const deadline = Date.now() + APP_ALERT_GONE_MS;
       while (Date.now() < deadline && (await read(this.bundleId).catch(() => [])).some((a) => a.label === alert.label && JSON.stringify(a.frame) === JSON.stringify(alert.frame))) {

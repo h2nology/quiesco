@@ -118,7 +118,9 @@ describe('IosProvider system UI (6.7 batch C)', () => {
     await p.tapSystemNode(nodes.find((n) => n.id === p.permissionDialog.allow[0])!);
     await p.tapSystemPoint(10, 20);
     await p.goBack();
-    expect(calls).toEqual([['tap', 267.5, 492, 'com.apple.SafariViewService'], ['tap', 275, 528, 'com.example.todo'], ['tap', 10, 20, 'com.example.todo'], ['swipe', 'com.example.todo']]);
+    // The last argument: a point of an app's own interface (an element of its tree, a point the test gave),
+    // not one of SpringBoard's screen. In landscape only SpringBoard's stay portrait points.
+    expect(calls).toEqual([['tap', 267.5, 492, 'com.apple.SafariViewService', true], ['tap', 275, 528, 'com.example.todo', false], ['tap', 10, 20, 'com.example.todo', true], ['swipe', 'com.example.todo']]);
 
     // What the runner is asked.
     const real = new IosSystemRunner({ udid: 'U', exec: async () => ({ stdout: Buffer.from(''), stderr: '' }), logger: silentLogger });
@@ -128,6 +130,7 @@ describe('IosProvider system UI (6.7 batch C)', () => {
     r.request = async (_m, path) => (paths.push(path), { alerts: [] });
     await real.tap(267.5, 492, 'com.example.todo');
     await real.tap(275, 528);
+    await real.tap(10, 20, 'com.example.todo', true);
     await real.edgeSwipeBack('com.example.todo');
     await real.openNotificationCenter('com.example.todo');
     await real.typeText('com.example.todo', 'a');
@@ -135,6 +138,7 @@ describe('IosProvider system UI (6.7 batch C)', () => {
     expect(paths).toEqual([
       '/tap?x=267.5&y=492.0&bundleId=com.example.todo',
       '/tap?x=275.0&y=528.0',
+      '/tap?x=10.0&y=20.0&bundleId=com.example.todo&appPoints=1',
       '/edgeSwipeBack?bundleId=com.example.todo',
       '/notificationCenter?bundleId=com.example.todo',
       '/typeText?bundleId=com.example.todo&text=a',
@@ -466,7 +470,7 @@ describe('IosProvider system UI (6.7 batch C)', () => {
     const p = make(runner);
     await p.systemNodes(); // the runner is in use
     await p.resetDeviceState({} as never);
-    expect(taps).toEqual([[275, 487, 'com.example.todo']]);
+    expect(taps).toEqual([[275, 487, 'com.example.todo', true]]);
     expect(reads.every((id) => id === 'com.example.todo')).toBe(true);
     // No runner yet in the session: the app says whether UIKit views cover it, and the runner is started for that only.
     let starts = 0;

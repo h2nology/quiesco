@@ -230,9 +230,12 @@ export class IosSystemRunner {
    * Tap at a point of the screen. `frontApp`: the app in front. While it shows an alert of its own (and
    * SpringBoard none), the runner taps through that app: through SpringBoard, XCTest takes the app's alert
    * for an interruption and presses its cancel button before the tap (issue #128).
+   *
+   * `appPoints`: the point is one of that app's interface (an element of its tree, a point the test gave),
+   * not one of `screen()`. They differ while the app is in landscape: SpringBoard's stay portrait points.
    */
-  async tap(x: number, y: number, frontApp?: string): Promise<void> {
-    await this.call(() => this.request('POST', `/tap?x=${x.toFixed(1)}&y=${y.toFixed(1)}${frontApp === undefined ? '' : `&bundleId=${encodeURIComponent(frontApp)}`}`));
+  async tap(x: number, y: number, frontApp?: string, appPoints = false): Promise<void> {
+    await this.call(() => this.request('POST', `/tap?x=${x.toFixed(1)}&y=${y.toFixed(1)}${frontApp === undefined ? '' : `&bundleId=${encodeURIComponent(frontApp)}`}${appPoints ? '&appPoints=1' : ''}`));
   }
 
   /** The alerts the app `bundleId` shows itself (UIAlertController), as in `screen()`; none when it is not in front. */

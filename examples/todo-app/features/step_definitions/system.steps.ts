@@ -166,6 +166,10 @@ When('点击分享', async function (this: QuiescoWorld) {
   await this.app.tap('share');
 });
 
+When('把 {string} 滚动到屏幕上', async function (this: QuiescoWorld, id: string) {
+  await this.app.scrollTo('system-scroll', id);
+});
+
 When('把内嵌日历滚动到屏幕上', async function (this: QuiescoWorld) {
   await this.app.scrollTo('system-scroll', 'inline-date');
 });

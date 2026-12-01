@@ -245,3 +245,20 @@ Feature: 系统集成（系统集成页）
       | ASCII | ann@example.com 50%  |
       | 中文  | 你好，世界           |
 
+  # 横屏：App 自己的界面（提示框的按钮）报的是横屏坐标，系统的权限对话框报的仍是竖屏坐标，两种都要点中。
+  @ios
+  Scenario: 横屏下点 App 提示框的按钮
+    When 把设备转到横屏
+    And 把 "discard-draft" 滚动到屏幕上
+    And 点击放弃草稿
+    Then 系统界面显示 "放弃草稿?"
+    When 点击系统界面上的 "放弃"
+    Then 系统集成页显示提示框结果 "已放弃"
+
+  @ios
+  Scenario: 横屏下回答权限对话框
+    Given 通知权限尚未决定
+    When 把设备转到横屏
+    And 请求通知权限
+    And 在系统对话框中拒绝
+    Then 系统集成页显示通知权限 "denied"
