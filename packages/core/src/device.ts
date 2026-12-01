@@ -147,14 +147,14 @@ export class DeviceApi {
   readonly system = {
     tap: async (query: SystemQuery, opts: SystemWaitOptions = {}): Promise<void> => {
       checkSystemQuery('system.tap', query);
-      const node = await this.findSystemNode('system.tap', describeSystemQuery(query), (nodes) => nodes.find((n) => matchesSystemQuery(n, query)), opts);
+      const node = await this.findSystemNode('system.tap', describeSystemQuery(query), (nodes) => nodes.find((n) => matchesSystemQuery(n, query)), opts, (n) => matchesSystemQuery(n, query));
       await this.appSettled('system.tap');
       await this.systemProvider('system.tap').tapSystemNode(node);
       if (this.host.appState === 'running') await this.host.waitForIdle();
     },
     expectVisible: async (query: SystemQuery, opts: SystemWaitOptions = {}): Promise<void> => {
       checkSystemQuery('system.expectVisible', query);
-      await this.findSystemNode('system.expectVisible', describeSystemQuery(query), (nodes) => nodes.find((n) => matchesSystemQuery(n, query)), opts);
+      await this.findSystemNode('system.expectVisible', describeSystemQuery(query), (nodes) => nodes.find((n) => matchesSystemQuery(n, query)), opts, (n) => matchesSystemQuery(n, query));
     },
     expectNotVisible: async (query: SystemQuery, opts: SystemWaitOptions = {}): Promise<void> => {
       checkSystemQuery('system.expectNotVisible', query);
@@ -184,7 +184,7 @@ export class DeviceApi {
       const p = this.host.provider;
       if (p.typeSystemNode === undefined) throw notSupported('system.type', p.platform, SYSTEM_UI_HINT[p.platform]);
       // A field before a label with the same text ("Email" labels its input).
-      const node = await this.findSystemNode('system.type', describeSystemQuery(query), (nodes) => nodes.find((n) => n.field === true && matchesSystemQuery(n, query)) ?? nodes.find((n) => matchesSystemQuery(n, query)), opts);
+      const node = await this.findSystemNode('system.type', describeSystemQuery(query), (nodes) => nodes.find((n) => n.field === true && matchesSystemQuery(n, query)) ?? nodes.find((n) => matchesSystemQuery(n, query)), opts, (n) => n.field === true && matchesSystemQuery(n, query));
       await this.appSettled('system.type');
       await p.typeSystemNode(node, text, this.inApp);
       if (this.host.appState === 'running') await this.host.waitForIdle();
@@ -677,7 +677,7 @@ export class DeviceApi {
   private systemProvider(action: string): Required<Pick<DeviceProvider, 'systemNodes' | 'tapSystemNode'>> {
     const p = this.host.provider;
     if (p.systemNodes === undefined || p.tapSystemNode === undefined) throw notSupported(action, p.platform, SYSTEM_UI_HINT[p.platform]);
-    return { systemNodes: () => p.systemNodes!(), tapSystemNode: (n) => p.tapSystemNode!(n) };
+    return { systemNodes: (enough) => p.systemNodes!(enough), tapSystemNode: (n) => p.tapSystemNode!(n) };
   }
 
   /**
@@ -732,8 +732,11 @@ export class DeviceApi {
     }
   }
 
-  /** Poll the system UI until a node matches (each listing may take a while: uiautomator dumps take ~2 s). */
-  private async findSystemNode(action: string, what: string, pick: (nodes: SystemNode[]) => SystemNode | undefined, opts: SystemWaitOptions): Promise<SystemNode> {
+  /**
+   * Poll the system UI until a node matches (each listing may take a while: uiautomator dumps take ~2 s).
+   * `first`: `pick` takes the first node that passes it, so a listing can stop where one is found.
+   */
+  private async findSystemNode(action: string, what: string, pick: (nodes: SystemNode[]) => SystemNode | undefined, opts: SystemWaitOptions, first?: (node: SystemNode) => boolean): Promise<SystemNode> {
     const p = this.systemProvider(action);
     const timeoutMs = opts.timeoutMs ?? SYSTEM_WAIT_MS;
     // Not counted: starting the system UI runner (issue #64).
@@ -741,7 +744,7 @@ export class DeviceApi {
     const deadline = Date.now() + timeoutMs;
     const settleMs = this.host.provider.systemUiSettleMs;
     for (;;) {
-      let nodes = await p.systemNodes();
+      let nodes = await p.systemNodes(first === undefined ? undefined : (read) => read.some(first));
       const node = pick(nodes);
       if (node !== undefined && settleMs === undefined) return node;
       if (node !== undefined) {

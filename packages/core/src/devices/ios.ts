@@ -851,12 +851,19 @@ export class IosProvider implements DeviceProvider {
 
   readonly systemUiSettleMs = SYSTEM_UI_SETTLE_MS;
 
-  async systemNodes(): Promise<SystemNode[]> {
+  /**
+   * SpringBoard's screen, then the element tree of each app in front, the app under test last. With
+   * `enough`, the trees after the one that has what the caller looks for are not read: under the web page
+   * of an auth session the app's own tree takes 2–4 s a read (18–21 s on a slower run), and the page's
+   * fields and buttons are in SafariViewService's tree before it.
+   */
+  async systemNodes(enough?: (nodes: SystemNode[]) => boolean): Promise<SystemNode[]> {
     this.recordUse();
     const runner = this.runner;
     const nodes = screenNodes(await runner.screen());
     if (runner.elements === undefined) return nodes;
     for (const bundleId of [...OTHER_APPS, this.bundleId]) {
+      if (enough?.(nodes) === true) break;
       const tree = await runner.elements(bundleId);
       if (tree.state === RUNNING_FOREGROUND) nodes.push(...uikitNodes(tree.elements, bundleId));
     }

@@ -747,6 +747,20 @@ describe('IosProvider: UIKit UI of the app and of other apps (issues #49–#51)'
     expect(calls).toEqual(['elements com.apple.SafariViewService', 'elements com.apple.mobilesafari', 'elements com.apple.LocalAuthenticationUIService', 'elements dev.quiesco.todo']);
   });
 
+  it('stops reading element trees once the caller has what it looks for: under a web page the tree of the app takes seconds', async () => {
+    const { p, calls } = runnerWith({
+      'com.apple.SafariViewService': app([{ type: 49, label: 'Email', id: '', value: '', frame: [20, 300, 360, 44] }]),
+      'dev.quiesco.todo': picker,
+    });
+    const nodes = await p.systemNodes((read) => read.some((n) => n.text === 'Email'));
+    expect(nodes.map((n) => n.text)).toEqual(['Banner', 'Email']);
+    expect(calls).toEqual(['elements com.apple.SafariViewService']);
+    // Not found before the last tree: all of them, as without it.
+    calls.length = 0;
+    await p.systemNodes((read) => read.some((n) => n.text === '25'));
+    expect(calls).toEqual(['elements com.apple.SafariViewService', 'elements com.apple.mobilesafari', 'elements com.apple.LocalAuthenticationUIService', 'elements dev.quiesco.todo']);
+  });
+
   it('finds the Face ID prompt that is only in LocalAuthenticationUIService\'s tree, and re-reads that tree for the settle check (#92)', async () => {
     const prompt = app([
       { type: 2, label: 'LocalAuthenticationUIService', id: '', value: '', frame: [0, 0, 402, 874] },

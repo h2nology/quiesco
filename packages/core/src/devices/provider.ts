@@ -203,8 +203,12 @@ export interface DeviceProvider {
    * start their clock after it (issue #64).
    */
   prepareSystemUi?(): Promise<void>;
-  /** System UI on screen now that does not belong to the app (dialogs, prompts), topmost window first. */
-  systemNodes?(): Promise<SystemNode[]>;
+  /**
+   * System UI on screen now that does not belong to the app (dialogs, prompts), topmost window first.
+   * `enough`: the caller needs no more once it holds for the nodes read so far, so a provider that reads
+   * them in parts (iOS: an element tree per app) may leave the rest out.
+   */
+  systemNodes?(enough?: (nodes: SystemNode[]) => boolean): Promise<SystemNode[]>;
   /**
    * System UI slides or fades in here and a touch during that animation is lost (iOS, issue #87): system
    * taps, types and expectVisible act on a match only once two reads this many ms apart agree on where it is.
