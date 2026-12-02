@@ -17,6 +17,7 @@ Feature: 能力一览
       | 生命周期 | lifecycle  | lifecycle    |
       | 设备状态 | device     | device       |
       | 系统集成 | system     | system       |
+      | 底部面板 | sheet      | sheet-screen |
       | WebView  | webview    | webview-page |
 
   @needs-touch

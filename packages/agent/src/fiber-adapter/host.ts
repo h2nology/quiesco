@@ -17,6 +17,8 @@ export interface HostPlatform {
   hiddenByStyle(fiber: Fiber, props: Record<string, unknown>): boolean;
   /** Whether the host clips its descendants (scroll views, `overflow` other than `visible`). */
   clipsContent(type: string, fiber: Fiber, props: Record<string, unknown>): boolean;
+  /** `zIndex` of the host, 0 without one. */
+  zIndex(fiber: Fiber, props: Record<string, unknown>): number;
   /**
    * Whether the host is a text run nested in another text (`<Text>a<Text>b</Text></Text>`): its text
    * continues its parent's text, while separate texts are separate blocks (display text, issue #33).
@@ -59,6 +61,7 @@ export interface ComputedStyleLike {
   opacity?: string;
   overflowX?: string;
   overflowY?: string;
+  zIndex?: string;
 }
 
 /** Native host types that scroll (and therefore clip) their content. RN 0.88 host names. */
@@ -86,6 +89,12 @@ function callRect(el: unknown): Rect | null {
   } catch {
     return null;
   }
+}
+
+/** A style's `zIndex` as a number (the web's computed style gives a string; `auto` → 0). */
+function zIndexOf(value: unknown): number {
+  const n = typeof value === 'string' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? n : 0;
 }
 
 /** Flatten an RN style prop (object, nested arrays, falsy entries). Registered numeric styles are ignored. */
@@ -134,6 +143,7 @@ export function nativePlatform(deps: PlatformDeps): HostPlatform {
       return hiddenStyle(s['display'], s['opacity']);
     },
     clipsContent: (type, _fiber, p) => NATIVE_SCROLL_HOSTS.has(type) || clips(flattenStyle(p['style'])['overflow']),
+    zIndex: (_fiber, p) => zIndexOf(flattenStyle(p['style'])['zIndex']),
     // <Text> inside a <Text> renders NativeVirtualText.
     inlineText: (type) => type === 'RCTVirtualText',
     isFocused(fiber) {
@@ -199,6 +209,11 @@ export function webPlatform(deps: PlatformDeps): HostPlatform {
       const computed = deps.getComputedStyle?.(fiber.stateNode) ?? null;
       if (computed !== null) return clips(computed.overflowX) || clips(computed.overflowY);
       return clips(flattenStyle(p['style'])['overflow']);
+    },
+    zIndex(fiber, p) {
+      // `auto` (no zIndex) is not a number: 0.
+      const computed = deps.getComputedStyle?.(fiber.stateNode) ?? null;
+      return zIndexOf(computed !== null ? computed.zIndex : flattenStyle(p['style'])['zIndex']);
     },
     isFocused(fiber) {
       const focused = focusedElement(deps);

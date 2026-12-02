@@ -2,6 +2,7 @@
 import type { Rect } from '@quiesco/protocol';
 
 import type { HostNode } from '../fiber-adapter';
+import { isModalHost } from '../query/visibility';
 
 export function center(r: Rect): { x: number; y: number } {
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -48,23 +49,43 @@ export function describeCover(top: HostNode, scoped: readonly HostNode[]): strin
   return `${describe(top)}, drawn over the app outside <QuiescoRoot>`;
 }
 
+/** Hosts in the order they are drawn: by `zIndex` among siblings, then by render order. */
+function drawOrder(hosts: readonly HostNode[]): readonly HostNode[] {
+  if (hosts.every((h) => (h.zIndex ?? 0) === 0)) return hosts;
+  return hosts
+    .map((h, i) => ({ h, i }))
+    .sort((a, b) => (a.h.zIndex ?? 0) - (b.h.zIndex ?? 0) || a.i - b.i)
+    .map((e) => e.h);
+}
+
 /**
- * Topmost host node whose rect contains `p` (later in render order = drawn on top; zIndex / elevation
- * are not considered). `pointerEvents: none` removes a subtree, `box-none` only the node itself. A host
- * that clips its content (scroll view, `overflow`) hides its descendants outside its rect (issue #45).
+ * Topmost host node whose rect contains `p`: later in render order = drawn on top, and a sibling with a
+ * higher `zIndex` over one with a lower (elevation is not considered). `pointerEvents: none` removes a
+ * subtree, `box-none` only the node itself. A host that clips its content (scroll view, `overflow`) hides
+ * its descendants outside its rect (issue #45).
+ *
+ * A React Native `<Modal>` is presented over the app (issue #131; see isModalHost): it is tested after
+ * everything outside it, wherever it is in the tree, and no ancestor of it clips or hides it.
  */
 export function hitTest(roots: readonly HostNode[], p: { x: number; y: number }): HostNode | null {
   let top: HostNode | null = null;
-  const visit = (n: HostNode): void => {
-    if (n.hiddenByStyle) return;
+  // Modals found on the way, in render order: a later one is presented over an earlier one.
+  const modals: HostNode[] = [];
+  /** `cut`: an ancestor clips, hides or disables this subtree at `p`; only the Modals in it are looked for. */
+  const test = (n: HostNode, cut: boolean): void => {
     const pe = n.props['pointerEvents'];
-    if (pe === 'none') return;
+    const off = cut || n.hiddenByStyle || pe === 'none';
     const r = n.measure();
     const inside = r !== null && r.width > 0 && r.height > 0 && contains(r, p);
-    if (pe !== 'box-none' && inside) top = n;
-    if (n.clipsContent && r !== null && !inside) return;
-    for (const c of n.children) visit(c);
+    if (!off && pe !== 'box-none' && inside) top = n;
+    const below = off || (n.clipsContent && r !== null && !inside);
+    for (const c of drawOrder(n.children)) visit(c, below);
   };
-  for (const r of roots) visit(r);
+  const visit = (n: HostNode, cut: boolean): void => {
+    if (isModalHost(n)) modals.push(n);
+    else test(n, cut);
+  };
+  for (const r of drawOrder(roots)) visit(r, false);
+  for (let i = 0; i < modals.length; i++) test(modals[i] as HostNode, false);
   return top;
 }

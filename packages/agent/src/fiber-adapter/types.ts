@@ -32,6 +32,16 @@ export interface HostNode {
    */
   readonly clipsContent: boolean;
   /**
+   * `zIndex` of this host (style on native, computed style on the web), 0 without one: among siblings a
+   * higher one is drawn over a lower one, whatever their order.
+   */
+  readonly zIndex: number;
+  /**
+   * True for the hosts a portal renders (`createPortal`; react-native-web's Modal): they are in a
+   * container of their own, not inside the parent host, which neither clips nor hides them.
+   */
+  readonly inPortal: boolean;
+  /**
    * True when no component (function / class / forwardRef / memo) sits between this host and its
    * parent host: it was created in the same render as the parent, e.g. the `<input>` inside
    * react-native-web's Switch root `<div>`. Structural, so it survives minification.

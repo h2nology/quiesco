@@ -1018,7 +1018,15 @@ export class AgentRuntime {
         const current = findAll(this.adapter.getHostRoots(), container)[0] ?? containerNode;
         let after: { x: number; y: number } | undefined;
         try {
-          await performerFor(stepDeadline).scroll(current, direction, vp == null ? undefined : (horizontal ? vp.width : vp.height) * SCROLL_TO_STEP, undefined, true);
+          const full = vp == null ? undefined : (horizontal ? vp.width : vp.height) * SCROLL_TO_STEP;
+          // Not past the end of the content: a drag past it leaves an edge effect behind (Android 12+: the
+          // stretch, which takes about half a second to recede), and a scroll view showing one takes the
+          // next touch for itself, so a tap right after the scroll would press nothing (issue #131).
+          // With no room left by the layout the step is made in full, as before: that is how the end is noticed,
+          // also when the layout is not what it seems.
+          const room = scrollable == null ? null : js.roomToScroll(scrollable, direction);
+          const distance = full === undefined || room === null || room < 1 ? full : Math.min(full, room);
+          await performerFor(stepDeadline).scroll(current, direction, distance, undefined, true);
           await this.syncIfNeeded(opts, Math.max(1, stepDeadline - this.clock.now()));
           after = scrollable?.offset();
           if (scrollable != null && before !== undefined && after !== undefined && Math.abs(after.x - before.x) < 1 && Math.abs(after.y - before.y) < 1 && !js.atEdge(scrollable, direction)) {

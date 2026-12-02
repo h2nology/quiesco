@@ -52,6 +52,55 @@ describe('hitTest', () => {
     const unclipped = tree({ testID: 'header', rect: { x: 0, y: 150, width: 300, height: 50 } }, { testID: 'box', rect: { x: 0, y: 200, width: 300, height: 400 }, children: [{ testID: 'row', rect: { x: 0, y: 154, width: 300, height: 52 } }] });
     expect(hitTest(unclipped, { x: 150, y: 180 })?.testID).toBe('row'); // overflow visible: drawn over the header
   });
+
+  it('tests the content of a Modal last, and outside the clip of what the Modal is rendered in (#131)', () => {
+    // A bottom sheet rendered inside the screen's scroll view; a menu pinned below that scroll view.
+    const screen = (hostType: string) =>
+      tree(
+        {
+          testID: 'home',
+          clips: true,
+          rect: { x: 0, y: 0, width: 402, height: 776 },
+          children: [
+            { type: hostType, rect: { x: 0, y: 0, width: 0, height: 0 }, children: [{ testID: 'sheet', rect: { x: 0, y: 617, width: 402, height: 257 }, children: [{ testID: 'item-2', rect: { x: 16, y: 778, width: 370, height: 72 } }] }] },
+            { testID: 'row', rect: { x: 0, y: 600, width: 402, height: 100 } },
+          ],
+        },
+        { testID: 'menu', rect: { x: 8, y: 776, width: 386, height: 56 } },
+      );
+    for (const type of ['ModalHostView', 'RCTModalHostView']) {
+      expect(hitTest(screen(type), { x: 200, y: 800 })?.testID).toBe('item-2'); // over the menu, below the scroll view
+      expect(hitTest(screen(type), { x: 200, y: 650 })?.testID).toBe('sheet'); // over a later sibling in the scroll view
+      expect(hitTest(screen(type), { x: 200, y: 300 })?.testID).toBe('home'); // nothing of the Modal there
+    }
+    expect(hitTest(screen('RCTView'), { x: 200, y: 800 })?.testID).toBe('menu'); // not a Modal: clipped by the scroll view
+  });
+
+  it('a Modal is over the app also when what it is rendered in is hidden or takes no touches (#131)', () => {
+    const under = (wrapper: object) =>
+      tree({ ...wrapper, rect: { x: 0, y: 0, width: 400, height: 4 }, children: [{ type: 'ModalHostView', children: [{ testID: 'ok', rect: { x: 0, y: 700, width: 400, height: 50 } }] }] }, { testID: 'menu', rect: { x: 0, y: 650, width: 400, height: 150 } });
+    expect(hitTest(under({ hidden: true }), { x: 200, y: 720 })?.testID).toBe('ok');
+    expect(hitTest(under({ props: { pointerEvents: 'none' } }), { x: 200, y: 720 })?.testID).toBe('ok');
+    // a later Modal is over an earlier one, also when it is rendered inside it
+    const nested = tree({ type: 'ModalHostView', children: [{ testID: 'first', rect: { x: 0, y: 0, width: 400, height: 800 }, children: [{ type: 'ModalHostView', children: [{ testID: 'second', rect: { x: 0, y: 0, width: 400, height: 100 } }] }, { testID: 'first-ok', rect: { x: 0, y: 0, width: 400, height: 100 } }] }] });
+    expect(hitTest(nested, { x: 200, y: 50 })?.testID).toBe('second');
+    expect(hitTest(nested, { x: 200, y: 500 })?.testID).toBe('first');
+    // on the web a portal renders the Modal: its first host is a view of the Modal itself
+    const web = tree({ testID: 'page', clips: true, rect: { x: 0, y: 0, width: 400, height: 600 }, children: [{ testID: 'dialog', inPortal: true, rect: { x: 0, y: 0, width: 400, height: 800 }, children: [{ testID: 'ok', rect: { x: 0, y: 700, width: 400, height: 50 } }] }] }, { testID: 'menu', rect: { x: 0, y: 650, width: 400, height: 150 } });
+    expect(hitTest(web, { x: 200, y: 720 })?.testID).toBe('ok');
+    expect(hitTest(web, { x: 200, y: 660 })?.testID).toBe('dialog');
+  });
+
+  it('a sibling with a higher zIndex is over a later one', () => {
+    const front = { testID: 'front', rect: { x: 20, y: 10, width: 80, height: 40 } };
+    const back = { testID: 'back', rect: { x: 0, y: 0, width: 200, height: 60 } };
+    const at = (zIndex?: number, backZ?: number) => hitTest(tree({ ...front, ...(zIndex === undefined ? {} : { zIndex }) }, { ...back, ...(backZ === undefined ? {} : { zIndex: backZ }) }), { x: 60, y: 30 })?.testID;
+    expect(at(1)).toBe('front');
+    expect(at(1, 1)).toBe('back'); // the same zIndex: render order
+    expect(at(1, 2)).toBe('back');
+    expect(at(undefined, -1)).toBe('front');
+    expect(at()).toBe('back');
+  });
 });
 
 describe('nativePerformer', () => {
