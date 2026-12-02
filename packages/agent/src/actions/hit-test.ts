@@ -2,6 +2,7 @@
 import type { Rect } from '@quiesco/protocol';
 
 import type { HostNode } from '../fiber-adapter';
+import { isModalHost } from '../query/visibility';
 
 export function center(r: Rect): { x: number; y: number } {
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -52,19 +53,30 @@ export function describeCover(top: HostNode, scoped: readonly HostNode[]): strin
  * Topmost host node whose rect contains `p` (later in render order = drawn on top; zIndex / elevation
  * are not considered). `pointerEvents: none` removes a subtree, `box-none` only the node itself. A host
  * that clips its content (scroll view, `overflow`) hides its descendants outside its rect (issue #45).
+ *
+ * A React Native `<Modal>` is presented in a window over the app (issue #131): its content is tested
+ * after everything outside it, wherever the Modal is in the tree, and no ancestor of the Modal clips it.
  */
 export function hitTest(roots: readonly HostNode[], p: { x: number; y: number }): HostNode | null {
   let top: HostNode | null = null;
-  const visit = (n: HostNode): void => {
+  // Modals found on the way, in render order: a later one is presented over an earlier one.
+  const modals: HostNode[] = [];
+  /** `clipped`: an ancestor cuts this subtree off at `p`; only the Modals in it are looked for. */
+  const visit = (n: HostNode, clipped: boolean): void => {
+    if (isModalHost(n)) {
+      modals.push(n);
+      return;
+    }
     if (n.hiddenByStyle) return;
     const pe = n.props['pointerEvents'];
     if (pe === 'none') return;
     const r = n.measure();
     const inside = r !== null && r.width > 0 && r.height > 0 && contains(r, p);
-    if (pe !== 'box-none' && inside) top = n;
-    if (n.clipsContent && r !== null && !inside) return;
-    for (const c of n.children) visit(c);
+    if (!clipped && pe !== 'box-none' && inside) top = n;
+    const cut = clipped || (n.clipsContent && r !== null && !inside);
+    for (const c of n.children) visit(c, cut);
   };
-  for (const r of roots) visit(r);
+  for (const r of roots) visit(r, false);
+  for (let i = 0; i < modals.length; i++) for (const c of (modals[i] as HostNode).children) visit(c, false);
   return top;
 }

@@ -52,6 +52,29 @@ describe('hitTest', () => {
     const unclipped = tree({ testID: 'header', rect: { x: 0, y: 150, width: 300, height: 50 } }, { testID: 'box', rect: { x: 0, y: 200, width: 300, height: 400 }, children: [{ testID: 'row', rect: { x: 0, y: 154, width: 300, height: 52 } }] });
     expect(hitTest(unclipped, { x: 150, y: 180 })?.testID).toBe('row'); // overflow visible: drawn over the header
   });
+
+  it('tests the content of a Modal last, and outside the clip of what the Modal is rendered in (#131)', () => {
+    // A bottom sheet rendered inside the screen's scroll view; a menu pinned below that scroll view.
+    const screen = (hostType: string) =>
+      tree(
+        {
+          testID: 'home',
+          clips: true,
+          rect: { x: 0, y: 0, width: 402, height: 776 },
+          children: [
+            { type: hostType, rect: { x: 0, y: 0, width: 0, height: 0 }, children: [{ testID: 'sheet', rect: { x: 0, y: 617, width: 402, height: 257 }, children: [{ testID: 'item-2', rect: { x: 16, y: 778, width: 370, height: 72 } }] }] },
+            { testID: 'row', rect: { x: 0, y: 600, width: 402, height: 100 } },
+          ],
+        },
+        { testID: 'menu', rect: { x: 8, y: 776, width: 386, height: 56 } },
+      );
+    for (const type of ['ModalHostView', 'RCTModalHostView']) {
+      expect(hitTest(screen(type), { x: 200, y: 800 })?.testID).toBe('item-2'); // over the menu, below the scroll view
+      expect(hitTest(screen(type), { x: 200, y: 650 })?.testID).toBe('sheet'); // over a later sibling in the scroll view
+      expect(hitTest(screen(type), { x: 200, y: 300 })?.testID).toBe('home'); // nothing of the Modal there
+    }
+    expect(hitTest(screen('RCTView'), { x: 200, y: 800 })?.testID).toBe('menu'); // not a Modal: clipped by the scroll view
+  });
 });
 
 describe('nativePerformer', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { HostNode } from '../src/fiber-adapter';
-import { invisibleReason } from '../src/query';
+import { invisibleReason, isVisible } from '../src/query';
 
 type Opts = { type?: string; testID?: string; props?: Record<string, unknown>; hidden?: boolean; clips?: boolean; rect?: { x: number; y: number; width: number; height: number } | null };
 
@@ -49,5 +49,20 @@ describe('invisibleReason', () => {
     const scroll = node({ type: 'RCTScrollView', clips: true, rect: { x: 0, y: 0, width: 100, height: 50 } });
     expect(invisibleReason(node({ rect: { x: 0, y: 80, width: 10, height: 10 } }, scroll), viewport)).toBe('it is clipped by a scroll view or an `overflow` ancestor: scroll to it');
     expect(invisibleReason(node({}), viewport)).toBeNull();
+  });
+
+  it('what a Modal is rendered in does not clip the content of the Modal (#131)', () => {
+    const scroll = node({ type: 'RCTScrollView', clips: true, rect: { x: 0, y: 0, width: 100, height: 50 } });
+    const rect = { x: 0, y: 80, width: 10, height: 10 };
+    for (const type of ['ModalHostView', 'RCTModalHostView']) {
+      const sheet = node({ testID: 'sheet' }, node({ type, rect: { x: 0, y: 0, width: 0, height: 0 } }, scroll));
+      expect(invisibleReason(node({ rect }, sheet), viewport)).toBeNull();
+      expect(isVisible(node({ rect }, sheet), viewport)).toBe(true);
+      // its own scroll view, and the window, still clip
+      const list = node({ type: 'RCTScrollView', clips: true, rect: { x: 0, y: 100, width: 100, height: 50 } }, sheet);
+      expect(isVisible(node({ rect }, list), viewport)).toBe(false);
+      expect(isVisible(node({ rect: { x: 0, y: 300, width: 10, height: 10 } }, sheet), viewport)).toBe(false);
+    }
+    expect(isVisible(node({ rect }, node({ testID: 'sheet' }, scroll)), viewport)).toBe(false);
   });
 });

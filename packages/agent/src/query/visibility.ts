@@ -12,6 +12,9 @@
  * detached from the window; a later screen in the same `RNSScreenStack` covers them, unless it is
  * presented transparently. Inactive screens of a ScreenContainer (tabs) have `activityState` 0.
  *
+ * A React Native `<Modal>` (iOS / Android) is presented in a window of its own, over the app: what is
+ * above its host in the React tree does not clip its content (issue #131).
+ *
  * Not considered (documented limitations): being covered by another element (actions check that
  * separately, ELEMENT_OBSCURED), and transforms not reflected in the measured rect.
  */
@@ -22,6 +25,14 @@ import type { HostNode, Viewport } from '../fiber-adapter';
 export function hiddenByAncestorStyle(node: HostNode): boolean {
   for (let n: HostNode | null = node; n !== null; n = n.parent) if (n.hiddenByStyle) return true;
   return false;
+}
+
+/**
+ * The host of a React Native `<Modal>` (`RCTModalHostView` before the new architecture). Its content is
+ * drawn in another window, at window coordinates, wherever the Modal is rendered in the tree.
+ */
+export function isModalHost(node: HostNode): boolean {
+  return node.type === 'ModalHostView' || node.type === 'RCTModalHostView';
 }
 
 /** Presentations that leave the screen below visible. */
@@ -55,12 +66,14 @@ export function intersectsViewport(rect: Rect, viewport: Viewport): boolean {
 
 /**
  * The part of `rect` not clipped by the viewport or by clipping ancestors of `node`, or null when
- * nothing is left. Ancestors that cannot be measured do not clip.
+ * nothing is left. Ancestors that cannot be measured do not clip, nor do those above a Modal the node
+ * is in (see isModalHost).
  */
 export function visiblePart(node: HostNode, viewport: Viewport | null, rect: Rect): Rect | null {
   let part: Rect | null = rect;
   if (viewport !== null) part = intersect(part, { x: 0, y: 0, width: viewport.width, height: viewport.height });
   for (let a = node.parent; a !== null && part !== null; a = a.parent) {
+    if (isModalHost(a)) break;
     if (!a.clipsContent) continue;
     const clip = a.measure();
     if (clip !== null) part = intersect(part, clip);
