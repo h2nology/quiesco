@@ -29,7 +29,7 @@ export const defaultPlatformDeps: PlatformDeps = {
     const w = win();
     if (w === null || typeof Element === 'undefined' || !(el instanceof Element)) return null;
     const s = w.getComputedStyle(el);
-    return { display: s.display, opacity: s.opacity, overflowX: s.overflowX, overflowY: s.overflowY };
+    return { display: s.display, opacity: s.opacity, overflowX: s.overflowX, overflowY: s.overflowY, zIndex: s.zIndex };
   },
 };
 

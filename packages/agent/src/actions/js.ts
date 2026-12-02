@@ -21,6 +21,7 @@ import type { Direction, Edge, KeyName, Point, Rect } from '@quiesco/protocol';
 
 import { QuiescoError } from '../errors';
 import type { HandlerRef, HostNode } from '../fiber-adapter';
+import { isModalHost } from '../query/visibility';
 import { hitTest } from './hit-test';
 
 export interface JsActionContext {
@@ -212,15 +213,37 @@ function isScrollWrapper(n: HostNode): boolean {
 /** How far apart a refresh wrapper's frame and its scroll view's may be (a border on each side). */
 const WRAPPER_SLACK = 4;
 
+/**
+ * The content container of a scroll view host: its child, or the largest one when it has more (iOS puts
+ * the refresh control in the scroll view, before the content and 0 high until it is pulled).
+ */
+function contentOf(scroll: HostNode): HostNode | null {
+  let best: HostNode | null = scroll.children[0] ?? null;
+  if (scroll.children.length < 2) return best;
+  let area = -1;
+  for (const c of scroll.children) {
+    const r = c.measure();
+    const a = r === null ? 0 : r.width * r.height;
+    if (a > area) {
+      best = c;
+      area = a;
+    }
+  }
+  return best;
+}
+
 /** The ScrollView that contains `node` (or is `node`), or null. */
 export function findScrollable(node: HostNode): Scrollable | null {
   const inst = node.findInstance('scrollTo');
   if (inst === null) return null;
+  // A scroll view outside the Modal the node is in is behind that Modal: a finger there cannot scroll it.
+  const outer = inst.hostNodes()[0] ?? null;
+  for (let n: HostNode | null = node; n !== null && outer !== null && !n.isSameElement(outer); n = n.parent) if (isModalHost(n)) return null;
   // ScrollView renders: [refresh wrapper →] native scroll view host → content container host → children.
   const host = (): { scroll: HostNode | null; content: HostNode | null } => {
     let scroll = inst.hostNodes()[0] ?? null;
     if (scroll !== null && isScrollWrapper(scroll)) scroll = scroll.children[0] ?? null;
-    return { scroll, content: scroll?.children[0] ?? null };
+    return { scroll, content: scroll === null ? null : contentOf(scroll) };
   };
   return {
     offset() {
@@ -262,6 +285,18 @@ export function atEdge(s: Scrollable, direction: Direction): boolean {
   if (direction === 'up') return y <= 1;
   if (direction === 'right') return x >= content.width - vp.width - 1;
   return x <= 1;
+}
+
+/** How far the content can still move in `direction` (`down` = towards its end), or null when it cannot be measured. */
+export function roomToScroll(s: Scrollable, direction: Direction): number | null {
+  const vp = s.viewport();
+  const content = s.content();
+  if (vp === null || content === null) return null;
+  const { x, y } = s.offset();
+  if (direction === 'down') return Math.max(0, content.height - vp.height - y);
+  if (direction === 'up') return Math.max(0, y);
+  if (direction === 'right') return Math.max(0, content.width - vp.width - x);
+  return Math.max(0, x);
 }
 
 /** Jump to an edge of the current content (a virtualized list may grow afterwards; callers repeat). */

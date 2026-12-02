@@ -75,6 +75,32 @@ describe('hitTest', () => {
     }
     expect(hitTest(screen('RCTView'), { x: 200, y: 800 })?.testID).toBe('menu'); // not a Modal: clipped by the scroll view
   });
+
+  it('a Modal is over the app also when what it is rendered in is hidden or takes no touches (#131)', () => {
+    const under = (wrapper: object) =>
+      tree({ ...wrapper, rect: { x: 0, y: 0, width: 400, height: 4 }, children: [{ type: 'ModalHostView', children: [{ testID: 'ok', rect: { x: 0, y: 700, width: 400, height: 50 } }] }] }, { testID: 'menu', rect: { x: 0, y: 650, width: 400, height: 150 } });
+    expect(hitTest(under({ hidden: true }), { x: 200, y: 720 })?.testID).toBe('ok');
+    expect(hitTest(under({ props: { pointerEvents: 'none' } }), { x: 200, y: 720 })?.testID).toBe('ok');
+    // a later Modal is over an earlier one, also when it is rendered inside it
+    const nested = tree({ type: 'ModalHostView', children: [{ testID: 'first', rect: { x: 0, y: 0, width: 400, height: 800 }, children: [{ type: 'ModalHostView', children: [{ testID: 'second', rect: { x: 0, y: 0, width: 400, height: 100 } }] }, { testID: 'first-ok', rect: { x: 0, y: 0, width: 400, height: 100 } }] }] });
+    expect(hitTest(nested, { x: 200, y: 50 })?.testID).toBe('second');
+    expect(hitTest(nested, { x: 200, y: 500 })?.testID).toBe('first');
+    // on the web a portal renders the Modal: its first host is a view of the Modal itself
+    const web = tree({ testID: 'page', clips: true, rect: { x: 0, y: 0, width: 400, height: 600 }, children: [{ testID: 'dialog', inPortal: true, rect: { x: 0, y: 0, width: 400, height: 800 }, children: [{ testID: 'ok', rect: { x: 0, y: 700, width: 400, height: 50 } }] }] }, { testID: 'menu', rect: { x: 0, y: 650, width: 400, height: 150 } });
+    expect(hitTest(web, { x: 200, y: 720 })?.testID).toBe('ok');
+    expect(hitTest(web, { x: 200, y: 660 })?.testID).toBe('dialog');
+  });
+
+  it('a sibling with a higher zIndex is over a later one', () => {
+    const front = { testID: 'front', rect: { x: 20, y: 10, width: 80, height: 40 } };
+    const back = { testID: 'back', rect: { x: 0, y: 0, width: 200, height: 60 } };
+    const at = (zIndex?: number, backZ?: number) => hitTest(tree({ ...front, ...(zIndex === undefined ? {} : { zIndex }) }, { ...back, ...(backZ === undefined ? {} : { zIndex: backZ }) }), { x: 60, y: 30 })?.testID;
+    expect(at(1)).toBe('front');
+    expect(at(1, 1)).toBe('back'); // the same zIndex: render order
+    expect(at(1, 2)).toBe('back');
+    expect(at(undefined, -1)).toBe('front');
+    expect(at()).toBe('back');
+  });
 });
 
 describe('nativePerformer', () => {

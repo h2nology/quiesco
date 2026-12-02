@@ -12,8 +12,9 @@
  * detached from the window; a later screen in the same `RNSScreenStack` covers them, unless it is
  * presented transparently. Inactive screens of a ScreenContainer (tabs) have `activityState` 0.
  *
- * A React Native `<Modal>` (iOS / Android) is presented in a window of its own, over the app: what is
- * above its host in the React tree does not clip its content (issue #131).
+ * A React Native `<Modal>` is presented in a window of its own over the app (on the web: rendered by a
+ * portal into the page's body): what is above it in the React tree does not clip or hide its content
+ * (issue #131).
  *
  * Not considered (documented limitations): being covered by another element (actions check that
  * separately, ELEMENT_OBSCURED), and transforms not reflected in the measured rect.
@@ -22,17 +23,25 @@ import type { Rect } from '@quiesco/protocol';
 
 import type { HostNode, Viewport } from '../fiber-adapter';
 
+/** Hidden by its own style or an ancestor's. What is above a Modal the node is in does not hide it (see isModalHost). */
 export function hiddenByAncestorStyle(node: HostNode): boolean {
-  for (let n: HostNode | null = node; n !== null; n = n.parent) if (n.hiddenByStyle) return true;
+  if (node.hiddenByStyle) return true;
+  for (const a of ancestorsDrawnIn(node)) if (a.hiddenByStyle) return true;
   return false;
 }
 
 /**
- * The host of a React Native `<Modal>` (`RCTModalHostView` before the new architecture). Its content is
- * drawn in another window, at window coordinates, wherever the Modal is rendered in the tree.
+ * A host presented apart from what it is rendered in: the host of a React Native `<Modal>`
+ * (`RCTModalHostView` before the new architecture), whose content is drawn in another window at window
+ * coordinates, and on the web what a portal renders (react-native-web's Modal is one).
  */
 export function isModalHost(node: HostNode): boolean {
-  return node.type === 'ModalHostView' || node.type === 'RCTModalHostView';
+  return node.inPortal === true || node.type === 'ModalHostView' || node.type === 'RCTModalHostView';
+}
+
+/** The ancestors of `node` it is drawn in, nearest first: those up to the Modal it is in (see isModalHost). */
+function* ancestorsDrawnIn(node: HostNode): Generator<HostNode> {
+  for (let n = node; !isModalHost(n) && n.parent !== null; n = n.parent) yield n.parent;
 }
 
 /** Presentations that leave the screen below visible. */
@@ -72,8 +81,8 @@ export function intersectsViewport(rect: Rect, viewport: Viewport): boolean {
 export function visiblePart(node: HostNode, viewport: Viewport | null, rect: Rect): Rect | null {
   let part: Rect | null = rect;
   if (viewport !== null) part = intersect(part, { x: 0, y: 0, width: viewport.width, height: viewport.height });
-  for (let a = node.parent; a !== null && part !== null; a = a.parent) {
-    if (isModalHost(a)) break;
+  for (const a of ancestorsDrawnIn(node)) {
+    if (part === null) break;
     if (!a.clipsContent) continue;
     const clip = a.measure();
     if (clip !== null) part = intersect(part, clip);
@@ -139,7 +148,7 @@ function describeHost(n: HostNode): string {
 export function invisibleReason(node: HostNode, viewport: Viewport | null, rect: Rect | null = node.measure()): string | null {
   if (screenNotOnTop(node) !== null) return 'it is on a screen that is not on top (another screen covers it)';
   if (node.hiddenByStyle) return 'it is hidden by its style (display: none or opacity: 0)';
-  for (let a = node.parent; a !== null; a = a.parent) {
+  for (const a of ancestorsDrawnIn(node)) {
     if (a.hiddenByStyle) return `an ancestor ${describeHost(a)} is hidden (display: none or opacity: 0), e.g. a screen that is not on top`;
   }
   if (rect === null) return 'it is not laid out (it cannot be measured)';

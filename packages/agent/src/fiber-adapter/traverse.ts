@@ -22,6 +22,7 @@ class Node implements HostNode {
   readonly role: string | undefined;
   readonly hiddenByStyle: boolean;
   readonly clipsContent: boolean;
+  readonly zIndex: number;
   readonly renderedWithParent: boolean;
   readonly children: Node[] = [];
   text = '';
@@ -33,6 +34,7 @@ class Node implements HostNode {
     private readonly platform: HostPlatform,
     readonly parent: Node | null,
     viaComponent: boolean,
+    readonly inPortal: boolean,
   ) {
     const props = isObject(fiber.memoizedProps) ? fiber.memoizedProps : {};
     this.type = typeof fiber.type === 'string' ? fiber.type : String(fiber.type);
@@ -42,6 +44,7 @@ class Node implements HostNode {
     this.role = platform.role(props);
     this.hiddenByStyle = platform.hiddenByStyle(fiber, props);
     this.clipsContent = platform.clipsContent(this.type, fiber, props);
+    this.zIndex = platform.zIndex(fiber, props);
     this.renderedWithParent = parent !== null && !viaComponent;
   }
 
@@ -245,13 +248,13 @@ function addDisplay(acc: TextAcc, piece: string, block: boolean): void {
 
 /**
  * Collect host nodes under `first` and its siblings into `out` (children of `parent`), adding their
- * text to `acc`. `viaComponent`: a component fiber lies between `parent` and `first`.
+ * text to `acc`. `viaComponent`: a component fiber lies between `parent` and `first`; `viaPortal`: a portal does.
  */
-function collect(first: Fiber | null, parent: Node | null, platform: HostPlatform, out: Node[], acc: TextAcc, viaComponent = false): void {
+function collect(first: Fiber | null, parent: Node | null, platform: HostPlatform, out: Node[], acc: TextAcc, viaComponent = false, viaPortal = false): void {
   for (let f = first; f !== null; f = f.sibling) {
     switch (f.tag) {
       case WorkTag.HostComponent: {
-        const node = new Node(f, platform, parent, viaComponent);
+        const node = new Node(f, platform, parent, viaComponent, viaPortal);
         const mine = stringChildren(f);
         const inner: TextAcc = { text: mine, own: mine, display: mine, lastBlock: false };
         collect(f.child, node, platform, node.children, inner);
@@ -274,7 +277,7 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
       case WorkTag.HostHoistable:
         break;
       default:
-        collect(f.child, parent, platform, out, acc, viaComponent || COMPONENT_TAGS.has(f.tag));
+        collect(f.child, parent, platform, out, acc, viaComponent || COMPONENT_TAGS.has(f.tag), viaPortal || f.tag === WorkTag.HostPortal);
     }
   }
 }

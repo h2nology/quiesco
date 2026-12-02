@@ -102,6 +102,42 @@ describe('js mode', () => {
     expect(calls).toEqual([{ x: 0, y: 7539 - 634, animated: false }]);
   });
 
+  it('roomToScroll: how far the content can still move each way; null when it cannot be measured (#131)', () => {
+    const list = node({ type: 'RCTScrollView', clips: true, rect: { x: 0, y: 100, width: 300, height: 216 }, children: [{ rect: { x: 0, y: -200, width: 300, height: 576 } }] });
+    (list.spec as { instance?: unknown }).instance = { call: () => undefined, hostNodes: () => [list], raw: () => ({}) };
+    const s = js.findScrollable(list)!;
+    expect(s.offset()).toEqual({ x: 0, y: 300 });
+    expect([js.roomToScroll(s, 'down'), js.roomToScroll(s, 'up'), js.roomToScroll(s, 'right'), js.roomToScroll(s, 'left')]).toEqual([60, 300, 0, 0]);
+    // iOS: the refresh control is the scroll view's first child, 0 high; the content is the other one
+    const ios = node({ type: 'RCTScrollView', clips: true, rect: { x: 16, y: 532, width: 370, height: 326 }, children: [{ type: 'PullToRefreshView', rect: { x: 17, y: 433, width: 368, height: 0 } }, { type: 'RCTScrollContentView', rect: { x: 17, y: 433, width: 368, height: 3608 } }] });
+    (ios.spec as { instance?: unknown }).instance = { call: () => undefined, hostNodes: () => [ios], raw: () => ({}) };
+    expect(js.findScrollable(ios)!.content()?.height).toBe(3608);
+    expect(js.roomToScroll(js.findScrollable(ios)!, 'down')).toBe(3608 - 326 - 99);
+    const bare = node({ type: 'RCTScrollView', clips: true, rect: { x: 0, y: 0, width: 300, height: 216 } });
+    (bare.spec as { instance?: unknown }).instance = { call: () => undefined, hostNodes: () => [bare], raw: () => ({}) };
+    expect(js.roomToScroll(js.findScrollable(bare)!, 'down')).toBeNull();
+  });
+
+  it('finds no scroll view for an element in a Modal when the scroll view is outside that Modal (#131)', () => {
+    const tree = (hostType: string) => {
+      const instance = { call: () => undefined, hostNodes: () => [screen], raw: () => ({}) };
+      const screen = node({
+        type: 'RCTScrollView',
+        testID: 'screen',
+        clips: true,
+        rect: { x: 0, y: 0, width: 400, height: 700 },
+        children: [{ rect: { x: 0, y: 0, width: 400, height: 1500 }, children: [{ type: hostType, children: [{ testID: 'title' }] }] }],
+        instance,
+      });
+      const title = screen.children[0]!.children[0]!.children[0]!;
+      (title.spec as { instance?: unknown }).instance = instance;
+      return title;
+    };
+    expect(js.findScrollable(tree('ModalHostView'))).toBeNull();
+    expect(js.findScrollable(tree('RCTModalHostView'))).toBeNull();
+    expect(js.findScrollable(tree('RCTView'))?.host()?.testID).toBe('screen');
+  });
+
   it('measures the scroll view inside react-native-web\'s refresh wrapper (a View with the scroll view\'s style and a border, #44)', () => {
     const instance = { call: () => undefined, hostNodes: () => [wrapper], raw: () => ({}) };
     const wrapper = node({

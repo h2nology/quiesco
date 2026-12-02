@@ -26,6 +26,9 @@ export interface NodeSpec {
   focused?: boolean;
   /** Clips its descendants (scroll view / overflow hidden). */
   clips?: boolean;
+  zIndex?: number;
+  /** Rendered by a portal (react-native-web's Modal). */
+  inPortal?: boolean;
   /** inputValue(): live text of a text input. */
   inputValue?: string;
   /** Created directly in the parent's render (no component in between). */
@@ -55,6 +58,8 @@ export function node(spec: NodeSpec, parent: MutableNode | null = null): Mutable
     role: spec.role,
     hiddenByStyle: spec.hidden ?? false,
     clipsContent: spec.clips ?? false,
+    zIndex: spec.zIndex ?? 0,
+    inPortal: spec.inPortal ?? false,
     renderedWithParent: spec.withParent ?? false,
     parent,
     children: [],
