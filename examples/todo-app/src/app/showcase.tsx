@@ -17,6 +17,7 @@ export const SHOWCASE_PAGES: { id: string; href: Href; title: string; covers: st
   { id: 'lifecycle', href: '/lifecycle', title: '生命周期', covers: '启动参数、深链接、前后台、运行时同步开关' },
   { id: 'device', href: '/device', title: '设备状态', covers: '横屏布局、深色、字号、语言、定位、离线、剪贴板' },
   { id: 'system', href: '/system', title: '系统集成', covers: '通知、生物识别、系统弹窗、权限' },
+  { id: 'sheet', href: '/sheet', title: '底部面板', covers: 'Modal 里的列表：可见性、滚动、点击' },
   { id: 'webview', href: '/webview', title: 'WebView', covers: '网页内查找、输入、点击' },
 ];
 

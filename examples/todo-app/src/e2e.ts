@@ -74,6 +74,11 @@ quiesco.backdoor('openWebView', () => {
   router.push('/webview');
 });
 
+// The hidden bottom-sheet page (src/app/sheet.tsx), used by features/sheet.feature.
+quiesco.backdoor('openSheet', () => {
+  router.push('/sheet');
+});
+
 // The capability index (src/app/showcase.tsx), used by features/showcase.feature.
 quiesco.backdoor('openShowcase', () => {
   router.push('/showcase');

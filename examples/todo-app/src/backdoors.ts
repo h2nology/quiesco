@@ -18,6 +18,7 @@ declare module '@quiesco/agent' {
     openDevice: () => void;
     openSystem: () => void;
     openWebView: () => void;
+    openSheet: () => void;
     openShowcase: () => void;
   }
 }
