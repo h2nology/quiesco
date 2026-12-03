@@ -88,6 +88,8 @@ console.log(JSON.stringify(tree, null, 2));
 | `role` | アクセシビリティロール |
 | `value` | 値：入力欄のテキスト、スイッチの状態、スライダーやピッカーの値、または`accessibilityValue` |
 | `checked` | スイッチ、チェックボックス、ラジオのチェック状態：`true`、`false`、`'mixed'`のいずれか |
+| `selected` | タブ、セグメント、メニュー項目の選択状態（`accessibilityState.selected`、`aria-selected`）。持っている場合のみ |
+| `alternative` | [`anyOf`](./api-matchers#anyof)を持つマッチャーの場合：要素がマッチした候補のインデックス |
 | `enabled` | 無効なら`false` |
 | `focused` | 入力フォーカスがあるかどうか |
 | `rect` | ウィンドウ座標・論理単位での`{ x, y, width, height }` |

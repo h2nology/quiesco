@@ -49,7 +49,7 @@ build tells the host when the app is idle, so every Driver call waits by itself.
   `pressBack` (not on iOS), `openUrl`, `dismissKeyboard`, `setValue` (slider, switch, picker, segmented control,
   date/time picker), `adjustSlider`, `accessibilityAction`, `pinch`, `rotate`, `multiTouch`.
 - **Assertions:** `expectVisible` / `expectNotVisible`, `expectExists` / `expectNotExists`, `expectText`,
-  `expectValue`, `expectLabel`, `expectFocused`, `expectEnabled` / `expectDisabled`, `expectChecked`,
+  `expectValue`, `expectLabel`, `expectFocused`, `expectEnabled` / `expectDisabled`, `expectChecked`, `expectSelected`,
   `expectProp`, `expectCount`; chained form `expect(target).not.toBeChecked()` etc.
 - **Queries:** `query`, `attributes`, `getTree`, `getIdleState`, `backdoor`, `reset`, `platform`.
 - **Runtime sync (`this.app.sync`), for the rest of one scenario:** `disableTracker('timer')`,

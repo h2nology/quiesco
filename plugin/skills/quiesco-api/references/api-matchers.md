@@ -92,6 +92,24 @@ Leaves out elements that match this matcher.
 await app.tap({ type: SemanticType.button, not: { id: 'cancel' } });
 ```
 
+### `anyOf` {#anyof}
+
+The element matches at least one of the alternatives, each a matcher or a testID: "the home screen or the
+login screen", "the list, the empty message or the error". Use it wherever a matcher goes; an assertion
+then waits for whichever comes, with no loop in the test.
+
+```ts
+// after sign-in: one of the two screens shows
+const [shown] = await app.expectVisible({ anyOf: ['home-screen', { text: 'Sign in' }] });
+if (shown.alternative === 1) {
+  // the login screen: `alternative` is the index of the alternative that matched
+}
+```
+
+The matcher's other fields apply as well (`{ type: SemanticType.button, anyOf: [...] }`: a button that is
+one of them), and `within` / `index` go on the matcher that has the `anyOf`, not on an alternative. An
+alternative with `text` gives the deepest element with that text, like [`text`](#text) does on its own.
+
 ### `within` {#within}
 
 The element is inside the single element matched by this matcher (Detox `withAncestor`).

@@ -37,6 +37,16 @@ describe('toMatcher() (Phase 6.1 fields)', () => {
       within: { type: 'list' },
     });
   });
+
+  it('anyOf: a list of alternatives, each a matcher or a testID (issue #134)', () => {
+    expect(toMatcher({ anyOf: ['home-screen', { text: /^Sign in$/ }], within: 'app' })).toEqual({
+      anyOf: [{ id: 'home-screen' }, { text: { regex: { source: '^Sign in$', flags: '' } } }],
+      within: { id: 'app' },
+    });
+    expect(() => toMatcher({ anyOf: [] })).toThrow(/at least one matcher/);
+    expect(() => toMatcher({ anyOf: [{ id: 'a', index: 0 }] })).toThrow(/no within \/ index/);
+    expect(() => toMatcher({ anyOf: [{ id: 'a', within: 'b' }] })).toThrow(/no within \/ index/);
+  });
 });
 
 describe('Driver state assertions', () => {
@@ -49,6 +59,8 @@ describe('Driver state assertions', () => {
     await driver.expectDisabled('a');
     await driver.expectChecked('a');
     await driver.expectNotChecked('a');
+    await driver.expectSelected('a');
+    await driver.expectNotSelected('a');
     await driver.expectValue('a', 0.5);
     await driver.expectValue('a', /^b/);
     await driver.expectValue('a', new Date(Date.UTC(2031, 11, 24, 20, 15)));
@@ -62,6 +74,8 @@ describe('Driver state assertions', () => {
       { type: 'disabled', matcher: m },
       { type: 'checked', matcher: m },
       { type: 'notChecked', matcher: m },
+      { type: 'selected', matcher: m },
+      { type: 'notSelected', matcher: m },
       { type: 'value', matcher: m, expected: 0.5 },
       { type: 'value', matcher: m, expected: { regex: { source: '^b', flags: '' } } },
       // a Date for a date / time picker (issue #18)
@@ -103,6 +117,8 @@ describe('chained expect()', () => {
     await e.not.toBeDisabled();
     await e.toBeChecked();
     await e.not.toBeChecked();
+    await e.toBeSelected();
+    await e.not.toBeSelected();
     await e.toHaveText(/milk/);
     await e.not.toHaveText('x');
     await e.not.toHaveValue(3);
@@ -125,6 +141,8 @@ describe('chained expect()', () => {
       { type: 'enabled', matcher: m },
       { type: 'checked', matcher: m },
       { type: 'notChecked', matcher: m },
+      { type: 'selected', matcher: m },
+      { type: 'notSelected', matcher: m },
       { type: 'text', matcher: m, expected: { regex: { source: 'milk', flags: '' } } },
       { type: 'text', matcher: m, expected: 'x', not: true },
       { type: 'value', matcher: m, expected: 3, not: true },

@@ -3,6 +3,8 @@ import { PROTOCOL_VERSION } from '@quiesco/protocol';
 import type { AgentConfig } from '@quiesco/protocol';
 import WebSocket from 'ws';
 
+import { HOST_VERSION } from '../../src/version';
+
 export type Handler = (method: string, params: Record<string, unknown>) => unknown;
 
 export interface FakeAgent {
@@ -36,7 +38,8 @@ export function connectAgent(
           sessionId: opts.sessionId === undefined ? null : opts.sessionId,
           platform: 'android',
           protocolVersion: opts.protocolVersion ?? PROTOCOL_VERSION,
-          agentVersion: '0.0.0',
+          // The host refuses an agent of another version (issue #133).
+          agentVersion: HOST_VERSION,
           nativeModule: opts.nativeModule ?? false,
           ...opts.hello,
         },

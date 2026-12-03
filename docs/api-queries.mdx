@@ -94,6 +94,8 @@ console.log(JSON.stringify(tree, null, 2));
 | `role` | The accessibility role |
 | `value` | The value: text of an input, state of a switch, value of a slider or picker, or `accessibilityValue` |
 | `checked` | The checked state of a switch, checkbox or radio: `true`, `false` or `'mixed'` |
+| `selected` | The selected state of a tab, segment or menu item (`accessibilityState.selected`, `aria-selected`), when it has one |
+| `alternative` | For a matcher with [`anyOf`](./api-matchers#anyof): the index of the alternative the element matched |
 | `enabled` | `false` when disabled |
 | `focused` | Whether it has the input focus |
 | `rect` | `{ x, y, width, height }` in window coordinates and logical units |

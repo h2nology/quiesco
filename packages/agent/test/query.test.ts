@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { QuiescoError } from '../src/errors';
-import { describeMatcher, findAll, getTree, isVisible, resolveOne, serializableProps, structureLines, summarize } from '../src/query';
+import { describeMatcher, findAll, getTree, isVisible, matchedAlternative, resolveOne, serializableProps, structureLines, summarize } from '../src/query';
 import { node, tree } from './helpers/nodes';
 
 const VIEWPORT = { width: 400, height: 800 };
@@ -37,6 +37,43 @@ describe('Matcher', () => {
     expect(findAll(roots, { text: { regex: { source: '^(buy|walk)', flags: 'i' } } }).map((n) => n.text)).toEqual(['Buy milk', 'Walk dog']);
     // combined with id, the container itself is the deepest node satisfying the whole matcher
     expect(findAll(roots, { id: 'submit', text: 'Login' }).map((n) => n.testID)).toEqual(['submit']);
+  });
+
+  describe('anyOf (issue #134)', () => {
+    it('matches an element that is one of the alternatives, in render order, and tells which', () => {
+      const roots = app();
+      const m = { anyOf: [{ id: 'list' }, { id: 'nope' }, { id: 'email' }] };
+      const found = findAll(roots, m);
+      expect(found.map((n) => n.testID)).toEqual(['email', 'list']);
+      expect(found.map((n) => matchedAlternative(n, m))).toEqual([2, 0]);
+      expect(findAll(roots, { anyOf: [{ id: 'nope' }, { text: 'nothing' }] })).toEqual([]);
+      // without anyOf there is no alternative to tell
+      expect(matchedAlternative(found[0]!, { id: 'email' })).toBeUndefined();
+    });
+
+    it('a text alternative returns the deepest match; an id alternative keeps its element whatever is inside', () => {
+      const roots = app();
+      // 'submit' holds the text "Login": both are results, each through its own alternative
+      const m = { anyOf: [{ id: 'submit' }, { text: 'Login' }] };
+      const found = findAll(roots, m);
+      expect(found.map((n) => n.testID ?? n.type)).toEqual(['submit', 'RCTText']);
+      expect(found.map((n) => matchedAlternative(n, m))).toEqual([0, 1]);
+      // text alone: the RCTText, not the views around it
+      expect(findAll(roots, { anyOf: [{ text: 'Login' }, { text: 'Buy milk' }] }).map((n) => n.text)).toEqual(['Login', 'Buy milk']);
+    });
+
+    it("combines with the matcher's other fields, within and index; works inside has and not", () => {
+      const roots = app();
+      expect(findAll(roots, { id: 'row', anyOf: [{ has: { text: 'Walk dog' } }, { id: 'submit' }] }).map((n) => n.text)).toEqual(['Walk dog']);
+      expect(findAll(roots, { within: { id: 'form' }, anyOf: [{ id: 'email' }, { id: 'row' }] }).map((n) => n.testID)).toEqual(['email']);
+      expect(findAll(roots, { anyOf: [{ id: 'email' }, { id: 'row' }], index: 2 }).map((n) => n.text)).toEqual(['Walk dog']);
+      expect(findAll(roots, { id: 'screen', has: { anyOf: [{ id: 'nope' }, { id: 'list' }] } })).toHaveLength(1);
+      expect(findAll(roots, { id: { regex: { source: '^(email|submit|list)$', flags: '' } }, not: { anyOf: [{ id: 'email' }, { id: 'list' }] } }).map((n) => n.testID)).toEqual(['submit']);
+    });
+
+    it('is described readably', () => {
+      expect(describeMatcher({ anyOf: [{ id: 'home' }, { text: 'Sign in' }], within: { id: 'app' } })).toBe('{ anyOf: [{ id: "home" }, { text: "Sign in" }], within: { id: "app" } }');
+    });
   });
 
   it('keeps a regex with the global flag stateless across nodes', () => {

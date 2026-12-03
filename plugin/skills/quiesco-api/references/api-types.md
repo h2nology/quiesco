@@ -38,6 +38,12 @@ interface ElementQuery {
   has?: ElementQuery | string;
   /** The element itself does not match. */
   not?: ElementQuery | string;
+  /**
+   * The element matches at least one of these (and this matcher's other fields): "the list, the empty
+   * message or the error". An alternative takes no `within` / `index`; the outer matcher does. The
+   * result's `alternative` is the index of the one that matched.
+   */
+  anyOf?: readonly (ElementQuery | string)[];
   /** Inside the single element matched by this matcher (Detox `withAncestor`). */
   within?: ElementQuery | string;
   /** n-th match (0-based) in render order, the same order on every platform. */
@@ -79,6 +85,10 @@ interface ElementSummary {
   enabled: boolean;
   /** Checked state of switches, checkboxes and radios (`accessibilityState.checked`, `aria-checked`, Switch `value`). */
   checked?: boolean | 'mixed';
+  /** Selected state of tabs, segments and menu items (`accessibilityState.selected`, `aria-selected`). */
+  selected?: boolean;
+  /** For a matcher with `anyOf`: the index of the first alternative this element matches. */
+  alternative?: number;
   /** Current value: TextInput text, Switch / Slider / Picker value, or `accessibilityValue`. */
   value?: JsonValue;
   /** Serializable subset of the element's props (functions and React elements are dropped). */
@@ -663,6 +673,8 @@ interface Evidence {
   /** The condensed element list and the route. */
   elements?: ResultOf<AgentMethods['listElements']>;
   idle?: TrackerState[];
+  /** The versions on both sides and where the app's JS comes from. */
+  environment?: { quiesco: string; agent: string; platform: Platform; nativeModule: boolean; bundle?: BundleInfo };
   /** Why a piece could not be collected. */
   errors: string[];
   /** The app crashed: element tree, list and idle state are not collected. */

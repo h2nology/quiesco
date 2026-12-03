@@ -1,6 +1,6 @@
 ---
 title: "断言"
-description: "检查屏幕上的内容：可见性、文本、值、标签、启用、选中、焦点、props 和数量，不断重试直到成立。"
+description: "检查屏幕上的内容：可见性、文本、值、标签、启用、选中、选定、焦点、props 和数量，不断重试直到成立。"
 ---
 
 断言检查屏幕，并**不断重试直到成立**，或直到调用的超时用完（见 [调用选项](./api#call-options)）。超时后以 `ASSERTION_FAILED` 失败，并给出期望值和实际值。因此测试在检查之前从不需要等待 App。
@@ -11,7 +11,7 @@ await app.tap('add-todo');
 await app.expectText({ id: 'todo-title', index: 0 }, 'Buy milk');
 ```
 
-每个断言 resolve 的值都是匹配元素的 [摘要](./api-queries#element-summary)。大多数关于单个元素的断言（文本、值、标签、焦点、启用、选中、props）需要**恰好一个**匹配；需要的断言会在下文注明。每个断言还有一种 [链式写法](#expect)：`app.expect(target).toBe…()`。
+每个断言 resolve 的值都是匹配元素的 [摘要](./api-queries#element-summary)。大多数关于单个元素的断言（文本、值、标签、焦点、启用、选中、选定、props）需要**恰好一个**匹配；需要的断言会在下文注明。每个断言还有一种 [链式写法](#expect)：`app.expect(target).toBe…()`。
 
 ## 可见与存在 {#visibility-and-presence}
 
@@ -162,6 +162,12 @@ await app.expectText('items-left', /^\d+ items? left$/);
 |---|---|---|
 | `timeoutMs` | `sync.timeoutMs`（10 秒） | 断言成立之前重试的最长时间 |
 | `sync` | `true` | `false`：这次调用前后不等待 App 空闲（[通用选项](./api#call-options)） |
+
+容器的文本是它内部所有文本按渲染顺序**直接相连**的结果，中间不加任何分隔，在 iOS、Android 和 Web 上都一样：`<View testID="row"><Text>Total</Text><Text>42</Text></View>` 的文本是 `Total42`。所以要断言「这一行同时显示了两者」，就匹配各个部分，并允许它们之间有任意内容。（[元素摘要](./api-queries#element-summary)里的 `text` 是同一段文本的易读形式，各段文本之间有一个空格：`Total 42`。）
+
+```ts
+await app.expectText('row', /Total[\s\S]*42/);
+```
 
 ### `expectValue(target, value, options?)` {#expectvalue}
 
@@ -342,6 +348,54 @@ await app.expectNotChecked({ type: SemanticType.checkbox, label: 'Remember me' }
 
 没有选中状态的元素，`expectChecked` 和 `expectNotChecked` 都不成立。
 
+### `expectSelected(target, options?)` {#expectselected}
+
+```ts
+expectSelected(
+  target: MatcherInput,
+  options?: CallOptions,
+): Promise<ElementSummary[]>
+```
+
+类型： [`MatcherInput`](./api-types#matcherinput) · [`CallOptions`](./api-types#calloptions) · [`ElementSummary`](./api-types#elementsummary)
+
+恰好一个元素匹配，且它处于选定状态时成立：带有 `accessibilityState.selected`（Web 上是 `aria-selected`）的标签页、分段或菜单项，这个状态可以写在元素上，也可以写在渲染它的组件上。
+
+```ts
+await app.tap('tab-settings');
+await app.expectSelected('tab-settings');
+await app.expectNotSelected('tab-home');
+```
+
+| 选项 | 默认值 | 含义 |
+|---|---|---|
+| `timeoutMs` | `sync.timeoutMs`（10 秒） | 断言成立之前重试的最长时间 |
+| `sync` | `true` | `false`：这次调用前后不等待 App 空闲（[通用选项](./api#call-options)） |
+
+### `expectNotSelected(target, options?)` {#expectnotselected}
+
+```ts
+expectNotSelected(
+  target: MatcherInput,
+  options?: CallOptions,
+): Promise<ElementSummary[]>
+```
+
+类型： [`MatcherInput`](./api-types#matcherinput) · [`CallOptions`](./api-types#calloptions) · [`ElementSummary`](./api-types#elementsummary)
+
+恰好一个元素匹配，且它表明自己未被选定时成立。
+
+```ts
+await app.expectNotSelected({ role: 'tab', text: 'Home' });
+```
+
+| 选项 | 默认值 | 含义 |
+|---|---|---|
+| `timeoutMs` | `sync.timeoutMs`（10 秒） | 断言成立之前重试的最长时间 |
+| `sync` | `true` | `false`：这次调用前后不等待 App 空闲（[通用选项](./api#call-options)） |
+
+没有声明选定状态的元素，`expectSelected` 和 `expectNotSelected` 都不成立：App 需要在标签页上设置 `accessibilityState={{ selected }}`（或 `aria-selected`），读屏软件播报的也是它。
+
 ### `expectFocused(target, options?)` {#expectfocused}
 
 ```ts
@@ -419,6 +473,7 @@ await app.expect({ id: 'todo-title', index: 0 }).not.toHaveValue('');
 | `toBeEnabled()` | `expectEnabled`（`.not`：`expectDisabled`） |
 | `toBeDisabled()` | `expectDisabled`（`.not`：`expectEnabled`） |
 | `toBeChecked()` | `expectChecked`（`.not`：`expectNotChecked`） |
+| `toBeSelected()` | `expectSelected`（`.not`：`expectNotSelected`） |
 | `toHaveText(text)` | `expectText` |
 | `toHaveValue(value)` | `expectValue`，不支持 `Date` 形式 |
 | `toHaveLabel(text)` | `expectLabel` |
@@ -427,3 +482,20 @@ await app.expect({ id: 'todo-title', index: 0 }).not.toHaveValue('');
 | `toHaveId(id)` | 有一个匹配元素带有这个 `testID`（字符串或正则表达式） |
 
 取反的单元素断言（`not.toHaveText`、`not.toHaveValue`……）仍然需要恰好一个匹配：没有匹配时会失败。
+
+## 没有合适的断言时 {#no-assertion-fits}
+
+测试里永远不需要「查询、睡眠、再查询」的循环：条件不可能成立时它会等满全部时间，而断言正是用来取代它的。把条件写进匹配器或期望值里：
+
+| 测试在等什么 | 写法 |
+|---|---|
+| 几样东西之一 | [`anyOf`](./api-matchers#anyof)：`expectVisible({ anyOf: ['list', 'empty-message', 'error-message'] })`；结果里的 `alternative` 说明是哪一个 |
+| 几个 testID 之一 | 同上，或用正则表达式：`expectVisible({ id: /^(home\|login)-screen$/ })` |
+| 某个标签页或分段成为选定的那个 | [`expectSelected`](#expectselected) |
+| 一行里显示了几段文本 | 对容器用带正则表达式的 [`expectText`](#expecttext) |
+| 内部含有某样东西的元素 | [`has`](./api-matchers#has)：`expectVisible({ id: 'todo-item', has: { text: 'Buy milk' } })` |
+| 元素的数量 | [`expectCount`](#expectcount) |
+| 元素的某个 prop | [`expectProp`](#expectprop) |
+| 只有 App 自己知道的东西（store、标志） | 一个返回它的[后门](./api-queries#backdoor)，放在针对屏幕上对应表现的断言之后 |
+
+先用断言确认屏幕已处于要读取的状态，之后读取一次并在测试里判断（[`query`](./api-queries#query)、[`attributes`](./api-queries#attributes)）是可以的。

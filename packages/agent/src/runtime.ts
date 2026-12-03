@@ -46,7 +46,7 @@ import { ResetManager } from './reset';
 import { appLogBox } from './reset/logbox';
 import type { LogBoxLike } from './reset/logbox';
 import { defaultStorageAdapters } from './reset/storage-defaults';
-import { describeMatcher, findAll, getTree, invisibleReason, isCenterVisible, isVisible, listElements, sizedAncestor, structureLines, summarize, toRegExp, visiblePart } from './query';
+import { describeMatcher, findAll, getTree, invisibleReason, isCenterVisible, isVisible, listElements, matchedAlternative, sizedAncestor, structureLines, summarize, toRegExp, visiblePart } from './query';
 import type { Clock, FetchFn, IdleTracker, TimerGlobals } from './sync';
 import { FrameStableTracker, IdleCallbackTracker, NativeModuleTracker, NetworkTracker, OfflineGate, ReactTracker, SyncEngine, TimerTracker, ownConnection, realClock } from './sync';
 import { AGENT_VERSION } from './version';
@@ -425,7 +425,12 @@ export class AgentRuntime {
       await this.syncIfNeeded(p);
       const roots = this.adapter.getHostRoots();
       const viewport = this.adapter.viewport();
-      return { elements: findAll(roots, p.matcher).map((n) => summarize(n, viewport)) };
+      return {
+        elements: findAll(roots, p.matcher).map((n) => {
+          const alternative = matchedAlternative(n, p.matcher);
+          return alternative === undefined ? summarize(n, viewport) : { ...summarize(n, viewport), alternative };
+        }),
+      };
     },
     waitForIdle: async (p) => ({ waitedMs: (await this.engine.waitForIdle({ timeoutMs: p.timeoutMs ?? this.config.sync.timeoutMs })).waitedMs }),
     getIdleState: async () => ({ trackers: this.engine.getIdleState() }),
@@ -806,14 +811,20 @@ export class AgentRuntime {
         break;
     }
 
+    // Issue #134: which alternative of an `anyOf` the element is.
+    const matcher = 'target' in spec ? spec.target : 'matcher' in spec ? spec.matcher : undefined;
+    const element = (n: HostNode): ElementSummary => {
+      const alternative = matcher === undefined ? undefined : matchedAlternative(n, matcher);
+      return alternative === undefined ? this.summarize(n) : { ...this.summarize(n), alternative };
+    };
     if (hostInput) {
       // The host injects it, then waits for idle itself (Driver).
-      return node === undefined ? { hostInput } : { element: this.summarize(node), hostInput };
+      return node === undefined ? { hostInput } : { element: element(node), hostInput };
     }
     // Multi-step scrolls give each step (and the final settle) the full timeout; others share one deadline.
     const multiStep = spec.type === 'scrollToEdge' || spec.type === 'scrollToIndex' || spec.type === 'scrollTo' || spec.type === 'scrollIntoView';
     await this.syncIfNeeded(opts, multiStep ? timeoutMs : Math.max(1, deadline - this.clock.now()));
-    return node === undefined ? {} : { element: this.summarize(node) };
+    return node === undefined ? {} : { element: element(node) };
   }
 
   /** The single element matching `matcher`, visible or not (keys go to a field, not to a point). */

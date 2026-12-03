@@ -225,6 +225,19 @@ function ownChecked(node: HostNode, type: SemanticType | undefined): boolean | '
   return undefined;
 }
 
+/**
+ * Selected state (issue #134): `accessibilityState.selected` / `aria-selected` of the element, or of a
+ * widget part. Undefined when the element says nothing about being selected.
+ */
+export function selectedState(node: HostNode, type: SemanticType | undefined = semanticType(node)): boolean | undefined {
+  for (const n of [node, ...widgetParts(node, type)]) {
+    const v = accessibilityState(n)['selected'] ?? propOf(n, 'aria-selected');
+    if (v === true || v === 'true') return true;
+    if (v === false || v === 'false') return false;
+  }
+  return undefined;
+}
+
 function jsonScalar(v: unknown): JsonValue | undefined {
   if (typeof v === 'string' || typeof v === 'boolean') return v;
   if (typeof v === 'number' && Number.isFinite(v)) return v;

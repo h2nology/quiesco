@@ -34,6 +34,8 @@ interface ElementQuery {
   has?: ElementQuery | string;
   /** 元素自身不匹配。 */
   not?: ElementQuery | string;
+  /** 元素与其中至少一个相符（同时满足该匹配器的其他字段）：「列表、空提示或错误提示」。备选里不能写 `within` / `index`，它们写在外层匹配器上。结果的 `alternative` 是相符的那个备选的序号。 */
+  anyOf?: readonly (ElementQuery | string)[];
   /** 位于该匹配器匹配到的唯一元素内部（Detox 的 `withAncestor`）。 */
   within?: ElementQuery | string;
   /** 第 n 个匹配（从 0 开始），按渲染顺序，在所有平台上顺序相同。 */
@@ -72,6 +74,10 @@ interface ElementSummary {
   enabled: boolean;
   /** 开关、复选框和单选框的选中状态（`accessibilityState.checked`、`aria-checked`、Switch 的 `value`）。 */
   checked?: boolean | 'mixed';
+  /** 标签页、分段和菜单项的选定状态（`accessibilityState.selected`、`aria-selected`）。 */
+  selected?: boolean;
+  /** 匹配器带 `anyOf` 时：该元素相符的第一个备选的序号。 */
+  alternative?: number;
   /** 当前值：TextInput 的文本、Switch / Slider / Picker 的值，或 `accessibilityValue`。 */
   value?: JsonValue;
   /** 元素 props 中可序列化的部分（函数和 React 元素会被去掉）。 */
@@ -632,6 +638,8 @@ interface Evidence {
   /** 精简的元素列表和路由。 */
   elements?: ResultOf<AgentMethods['listElements']>;
   idle?: TrackerState[];
+  /** 两边的版本，以及 App 的 JS 来自哪里。 */
+  environment?: { quiesco: string; agent: string; platform: Platform; nativeModule: boolean; bundle?: BundleInfo };
   /** 某一项无法收集的原因。 */
   errors: string[];
   /** App 崩溃了：不收集元素树、列表和空闲状态。 */

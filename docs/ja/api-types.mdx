@@ -34,6 +34,8 @@ interface ElementQuery {
   has?: ElementQuery | string;
   /** 要素自身は一致しない。 */
   not?: ElementQuery | string;
+  /** これらのうち少なくとも1つにマッチする要素（このマッチャーのほかのフィールドも満たす）：「リスト、空のメッセージ、エラーのいずれか」。候補には`within` / `index`を書けず、外側のマッチャーに書く。結果の`alternative`はマッチした候補のインデックス。 */
+  anyOf?: readonly (ElementQuery | string)[];
   /** このマッチャーに一致する唯一の要素の内側（Detoxの `withAncestor`）。 */
   within?: ElementQuery | string;
   /** n番目の一致（0始まり）。レンダリング順で、どのプラットフォームでも同じ順序。 */
@@ -72,6 +74,10 @@ interface ElementSummary {
   enabled: boolean;
   /** スイッチ、チェックボックス、ラジオの選択状態（`accessibilityState.checked`、`aria-checked`、Switchの `value`）。 */
   checked?: boolean | 'mixed';
+  /** タブ、セグメント、メニュー項目の選択状態（`accessibilityState.selected`、`aria-selected`）。 */
+  selected?: boolean;
+  /** `anyOf`を持つマッチャーの場合：この要素がマッチする最初の候補のインデックス。 */
+  alternative?: number;
   /** 現在の値：TextInputのテキスト、Switch / Slider / Pickerの値、または `accessibilityValue`。 */
   value?: JsonValue;
   /** 要素のpropsのうちシリアライズできる部分（関数とReact要素は除かれる）。 */
@@ -632,6 +638,8 @@ interface Evidence {
   /** 要約した要素リストとルート。 */
   elements?: ResultOf<AgentMethods['listElements']>;
   idle?: TrackerState[];
+  /** 両側のバージョンと、アプリのJSの出どころ。 */
+  environment?: { quiesco: string; agent: string; platform: Platform; nativeModule: boolean; bundle?: BundleInfo };
   /** 収集できなかった項目とその理由。 */
   errors: string[];
   /** アプリがクラッシュした：要素ツリー、リスト、アイドル状態は収集しない。 */
