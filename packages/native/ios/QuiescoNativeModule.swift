@@ -117,6 +117,21 @@ public class QuiescoNativeModule: Module {
       return -1
     }.runOnQueue(.main)
 
+    /**
+     * Where parts of the string of the text view `tag` are drawn (issue #136: a `<Text>` nested in another
+     * has no view of its own). `ranges`: flat [start, length, …] in UTF-16 units of the string without the
+     * placeholders of inline views. Returns flat [x, y, width, height, …] relative to the view's origin: the
+     * widest line of each range, width 0 for one that is not drawn (cut off by `numberOfLines`). Empty when
+     * the view is not React Native's paragraph view.
+     */
+    AsyncFunction("textRects") { (tag: Int, ranges: [Int], numberOfLines: Int, promise: Promise) in
+      guard let view = QSTouchInjector.view(withReactTag: tag) else {
+        promise.reject("E_NO_VIEW", "view \(tag) not found")
+        return
+      }
+      promise.resolve(Self.textRects(view, ranges, numberOfLines))
+    }.runOnQueue(.main)
+
     // ---- Phase 6.8 WebView (spike) ----
 
     /** The WKWebView inside the React view `tag` (react-native-webview): its rect in the window and load state. */
@@ -532,6 +547,74 @@ public class QuiescoNativeModule: Module {
       queue.append(contentsOf: v.subviews)
     }
     return nil
+  }
+
+  /**
+   * `textRects`: lay the paragraph's string out as React Native does (RCTTextLayoutManager: no line
+   * fragment padding, no font leading, truncation only with `numberOfLines`) in the frame it draws in
+   * (RCTParagraphTextView.drawingFrame).
+   */
+  static func textRects(_ view: UIView, _ ranges: [Int], _ numberOfLines: Int) -> [Double] {
+    guard view.responds(to: NSSelectorFromString("attributedText")),
+      let text = view.value(forKey: "attributedText") as? NSAttributedString
+    else { return [] }
+    var frame = view.bounds
+    if let drawn = view.subviews.first(where: { NSStringFromClass(type(of: $0)) == "RCTParagraphTextView" }),
+      drawn.responds(to: NSSelectorFromString("drawingFrame")),
+      let value = drawn.value(forKey: "drawingFrame") as? NSValue
+    {
+      frame = value.cgRectValue.offsetBy(dx: drawn.frame.minX, dy: drawn.frame.minY)
+    }
+    let storage = NSTextStorage(attributedString: text)
+    let layout = NSLayoutManager()
+    layout.usesFontLeading = false
+    let container = NSTextContainer(size: frame.size)
+    container.lineFragmentPadding = 0
+    container.maximumNumberOfLines = max(0, numberOfLines)
+    container.lineBreakMode = numberOfLines > 0 ? .byTruncatingTail : .byClipping
+    layout.addTextContainer(container)
+    storage.addLayoutManager(layout)
+    layout.ensureLayout(for: container)
+    let laidOut = layout.glyphRange(for: container)
+
+    // Offsets come without the placeholder character of inline views (U+FFFC).
+    let string = text.string as NSString
+    var index: [Int] = []
+    index.reserveCapacity(string.length + 1)
+    for i in 0..<string.length where string.character(at: i) != 0xFFFC { index.append(i) }
+    index.append(string.length)
+
+    var out: [Double] = []
+    out.reserveCapacity(ranges.count * 2)
+    var i = 0
+    while i + 1 < ranges.count {
+      let start = ranges[i]
+      let end = start + ranges[i + 1]
+      i += 2
+      var best = CGRect.zero
+      if start >= 0, end > start, end < index.count {
+        let chars = NSRange(location: index[start], length: index[end - 1] + 1 - index[start])
+        var glyphs = NSIntersectionRange(layout.glyphRange(forCharacterRange: chars, actualCharacterRange: nil), laidOut)
+        if glyphs.length > 0 {
+          // What the ellipsis of a truncated line stands for is not drawn (TextKit gives it the ellipsis' place).
+          let cut = layout.truncatedGlyphRange(inLineFragmentForGlyphAt: NSMaxRange(glyphs) - 1)
+          if cut.location != NSNotFound, NSMaxRange(glyphs) > cut.location {
+            glyphs.length = max(0, cut.location - glyphs.location)
+          }
+        }
+        if glyphs.length > 0 {
+          layout.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { rect, _ in
+            if rect.width > best.width { best = rect }
+          }
+        }
+      }
+      if best.width > 0 {
+        out.append(contentsOf: [Double(frame.minX + best.minX), Double(frame.minY + best.minY), Double(best.width), Double(best.height)])
+      } else {
+        out.append(contentsOf: [0, 0, 0, 0])
+      }
+    }
+    return out
   }
 
   static func target(tag: Int, x: Double, y: Double) -> (UIWindow, CGPoint)? {

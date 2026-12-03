@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Layout
+import android.text.Spanned
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -22,6 +24,7 @@ import android.view.inputmethod.EditorInfo
 import android.webkit.WebView
 import android.widget.AbsSeekBar
 import android.widget.EditText
+import android.widget.TextView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.facebook.react.uimanager.UIManagerHelper
@@ -102,6 +105,18 @@ class QuiescoNativeModule : Module() {
       view.isHorizontalScrollBarEnabled = visible
       view.invalidate()
       was
+    }.runOnQueue(Queues.MAIN)
+
+    /**
+     * Where parts of the string of the text view `tag` are drawn (issue #136: a `<Text>` nested in another
+     * has no view of its own). `ranges`: flat [start, length, …] in chars of the string without the
+     * placeholders of inline views. Returns flat [x, y, width, height, …] in dp relative to the view's
+     * origin: the widest line of each range, width 0 for one that is not drawn (cut off by
+     * `numberOfLines`). Empty when the view has no text layout.
+     */
+    AsyncFunction("textRects") { tag: Int, ranges: List<Int>, _: Int, promise: Promise ->
+      val view = findView(tag) ?: return@AsyncFunction promise.reject("E_NO_VIEW", "view $tag not found", null)
+      promise.resolve(textRects(view, ranges))
     }.runOnQueue(Queues.MAIN)
 
     // ---- Phase 6.8 WebView (spike) ----
@@ -447,6 +462,74 @@ class QuiescoNativeModule : Module() {
     } catch (e: Exception) {
       null
     }
+  }
+
+  /** The text layout a React Native text view draws, and where it draws it (px from the view's origin). */
+  private fun textLayout(view: View): Triple<Layout, Float, Float>? {
+    if (view is TextView) {
+      val layout = view.layout ?: return null
+      return Triple(layout, view.totalPaddingLeft.toFloat(), view.totalPaddingTop.toFloat())
+    }
+    // PreparedLayoutTextView (internal to React Native, behind a feature flag): `preparedLayout`.
+    return try {
+      val prepared = view.javaClass.getMethod("getPreparedLayout").invoke(view) ?: return null
+      val layout = prepared.javaClass.getMethod("getLayout").invoke(prepared) as? Layout ?: return null
+      val offset = (prepared.javaClass.getMethod("getVerticalOffset").invoke(prepared) as? Float) ?: 0f
+      Triple(layout, view.paddingLeft.toFloat(), view.paddingTop + offset)
+    } catch (e: Exception) {
+      null
+    }
+  }
+
+  private fun textRects(view: View, ranges: List<Int>): List<Double> {
+    val (layout, left, top) = textLayout(view) ?: return emptyList()
+    val text = layout.text
+    // Offsets come without the placeholder characters of inline views.
+    val placeholder = BooleanArray(text.length)
+    if (text is Spanned) {
+      for (span in text.getSpans(0, text.length, Any::class.java)) {
+        if (span.javaClass.simpleName != "TextInlineViewPlaceholderSpan") continue
+        for (i in text.getSpanStart(span) until text.getSpanEnd(span)) placeholder[i] = true
+      }
+    }
+    val index = ArrayList<Int>(text.length + 1)
+    for (i in 0 until text.length) if (!placeholder[i]) index.add(i)
+    index.add(text.length)
+
+    val d = density()
+    val out = ArrayList<Double>(ranges.size * 2)
+    var r = 0
+    while (r + 1 < ranges.size) {
+      val from = ranges[r]
+      val to = from + ranges[r + 1]
+      r += 2
+      var best: FloatArray? = null
+      if (from >= 0 && to > from && to < index.size && layout.lineCount > 0) {
+        val start = index[from]
+        val end = index[to - 1] + 1
+        for (line in layout.getLineForOffset(start)..layout.getLineForOffset(end - 1)) {
+          val lineStart = layout.getLineStart(line)
+          // What the line shows: up to its ellipsis, without the line break.
+          val shown = if (layout.getEllipsisCount(line) > 0) lineStart + layout.getEllipsisStart(line) else layout.getLineVisibleEnd(line)
+          val a = maxOf(start, lineStart)
+          val b = minOf(end, shown)
+          if (b <= a) continue
+          val xa = layout.getPrimaryHorizontal(a)
+          val xb = if (b >= layout.getLineVisibleEnd(line)) (if (layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT) layout.getLineLeft(line) else layout.getLineRight(line)) else layout.getPrimaryHorizontal(b)
+          val width = Math.abs(xb - xa)
+          if (best == null || width > best[2]) best = floatArrayOf(minOf(xa, xb), layout.getLineTop(line).toFloat(), width, (layout.getLineBottom(line) - layout.getLineTop(line)).toFloat())
+        }
+      }
+      if (best != null && best[2] > 0f) {
+        out.add(((left + best[0]) / d).toDouble())
+        out.add(((top + best[1]) / d).toDouble())
+        out.add((best[2] / d).toDouble())
+        out.add((best[3] / d).toDouble())
+      } else {
+        repeat(4) { out.add(0.0) }
+      }
+    }
+    return out
   }
 
   private fun findWebView(view: View): WebView? {

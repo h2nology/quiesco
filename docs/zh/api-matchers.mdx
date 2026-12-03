@@ -144,6 +144,8 @@ await app.expectChecked({ type: SemanticType.switch, label: 'Wi-Fi' });
 
 不在最上层的页面上的元素也不可见：在 iOS / Android 上，原生栈会保留下面的页面，并被后推入的页面覆盖（以透明模态方式呈现的除外），非活动标签页的页面也会被分离。
 
+另一个 `<Text>` 里的 `<Text>`（句子里的链接）在每个平台上都是一个独立的元素：它的 rect 是它的文字实际绘制的位置（换行时取最宽的一行），因此可以像其他元素一样断言、滚动到和点击。被 `numberOfLines` 截掉的没有尺寸，不可见。在 iOS / Android 上这需要 `@quiesco/native`（[平台差异](./platforms)）。
+
 被其他元素遮挡不属于可见性的范畴。操作会单独检查这一点，并以 `ELEMENT_OBSCURED` 失败（[查找元素](./api#finding-elements)）。
 
 ```ts

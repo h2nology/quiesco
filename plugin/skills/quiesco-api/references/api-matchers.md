@@ -158,6 +158,11 @@ An element on a screen that is not on top is not visible either: on iOS / Androi
 screens below in place, covered by the later one (unless it is presented as a transparent modal), and
 inactive tab screens are detached.
 
+A `<Text>` inside another `<Text>` (a link in a sentence) is an element of its own on every platform:
+its rect is where its characters are drawn (the widest line when they wrap), so it can be asserted,
+scrolled to and tapped like any other element. One cut off by `numberOfLines` has no size and is not
+visible. On iOS / Android this needs `@quiesco/native` ([platform differences](./platforms.md)).
+
 Being covered by another element is not part of visibility. Actions check that separately and fail with
 `ELEMENT_OBSCURED` ([finding elements](./api.md#finding-elements)).
 

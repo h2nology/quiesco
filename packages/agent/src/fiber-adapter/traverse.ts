@@ -12,7 +12,8 @@ import type { Rect } from '@quiesco/protocol';
 import type { Fiber } from './fiber';
 import { WorkTag, isObject, walkSiblings } from './fiber';
 import type { HostPlatform } from './host';
-import type { CompositeNode, HandlerRef, HostNode, InstanceRef, PropsRef, PropsTest } from './types';
+import { textRunKey } from './host';
+import type { CompositeNode, HandlerRef, HostNode, InstanceRef, PropsRef, PropsTest, TextRun } from './types';
 
 class Node implements HostNode {
   readonly type: string;
@@ -28,6 +29,12 @@ class Node implements HostNode {
   text = '';
   ownText = '';
   displayText = '';
+  /**
+   * Issue #136: where this host is in its parent host's string as the native text lays it out, in UTF-16
+   * units: a nested text counts with its characters, any other host (an inline view) as one.
+   */
+  runStart = 0;
+  runLength = 0;
 
   constructor(
     private readonly fiber: Fiber,
@@ -70,7 +77,38 @@ class Node implements HostNode {
   }
 
   measure(): Rect | null {
-    return this.platform.measure(this.fiber);
+    const own = this.platform.measure(this.fiber);
+    if (own !== null && own.width > 0 && own.height > 0) return own;
+    // Issue #136: a text nested in a text has no view, so no rect of its own.
+    const run = this.runInParagraph();
+    if (run === null) return own;
+    const at = run.paragraph.measure();
+    if (at === null || at.width <= 0 || at.height <= 0) return own;
+    const tag = run.paragraph.nativeTag();
+    const rel = tag === null ? undefined : this.platform.textRuns?.get(textRunKey(tag, run.start, run.length, at, run.paragraph.text));
+    // Not known (not asked yet, or the app's native part cannot tell): somewhere in its paragraph.
+    if (rel === undefined || rel.width < 0) return at;
+    // Not drawn at all (cut off by numberOfLines): no size, as before.
+    if (rel.width <= 0 || rel.height <= 0) return own;
+    return { x: at.x + rel.x, y: at.y + rel.y, width: rel.width, height: rel.height };
+  }
+
+  /** This nested text's characters in the outermost text (the one with a view); null for other hosts. */
+  private runInParagraph(): { paragraph: Node; start: number; length: number } | null {
+    if (this.platform.textRuns === undefined || !this.platform.inlineText(this.type)) return null;
+    let start = this.runStart;
+    let p = this.parent;
+    for (; p !== null && this.platform.inlineText(p.type); p = p.parent) start += p.runStart;
+    return p === null || this.runLength === 0 ? null : { paragraph: p, start, length: this.runLength };
+  }
+
+  textRun(): TextRun | null {
+    const run = this.runInParagraph();
+    if (run === null) return null;
+    const at = run.paragraph.measure();
+    const tag = run.paragraph.nativeTag();
+    const rel = at === null || tag === null ? undefined : this.platform.textRuns?.get(textRunKey(tag, run.start, run.length, at, run.paragraph.text));
+    return { ...run, located: rel !== undefined && rel.width >= 0 };
   }
 
   nativeTag(): number | null {
@@ -237,6 +275,8 @@ interface TextAcc {
   display: string;
   /** The last piece added to `display` was a separate block (a host that is not an inline text run). */
   lastBlock: boolean;
+  /** Length of the string the native text lays out so far (Node.runStart). */
+  run: number;
 }
 
 /** Append a piece of display text: a space between separate blocks, none inside one text. */
@@ -256,8 +296,11 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
       case WorkTag.HostComponent: {
         const node = new Node(f, platform, parent, viaComponent, viaPortal);
         const mine = stringChildren(f);
-        const inner: TextAcc = { text: mine, own: mine, display: mine, lastBlock: false };
+        const inner: TextAcc = { text: mine, own: mine, display: mine, lastBlock: false, run: mine.length };
         collect(f.child, node, platform, node.children, inner);
+        node.runStart = acc.run;
+        node.runLength = platform.inlineText(node.type) ? inner.run : 1;
+        acc.run += node.runLength;
         node.text = inner.text;
         node.ownText = inner.own;
         node.displayText = inner.display;
@@ -271,6 +314,7 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
           const t = String(f.memoizedProps);
           acc.text += t;
           acc.own += t;
+          acc.run += t.length;
           addDisplay(acc, t, false);
         }
         break;
@@ -285,7 +329,7 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
 /** Host nodes directly below `fiber` (the fiber itself is not included). */
 export function buildHostTree(fiber: Fiber, platform: HostPlatform): HostNode[] {
   const out: Node[] = [];
-  collect(fiber.child, null, platform, out, { text: '', own: '', display: '', lastBlock: false });
+  collect(fiber.child, null, platform, out, { text: '', own: '', display: '', lastBlock: false, run: 0 });
   return out;
 }
 

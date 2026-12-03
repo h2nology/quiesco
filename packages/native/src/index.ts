@@ -170,6 +170,12 @@ export interface QuiescoNativeModule {
   webviewAddStartScript?(tag: number, source: string): Promise<boolean>;
   /** Show / hide a scroll view's indicators (Phase 6.9 full-page screenshots); what they were: 1 shown, 0 hidden, -1 not found. */
   setScrollIndicators?(tag: number, visible: boolean): Promise<number>;
+  /**
+   * Where parts of a text view's string are drawn (a `<Text>` nested in another has no view of its own):
+   * for flat `[start, length, …]` ranges of the string, flat `[x, y, width, height, …]` relative to the
+   * view's origin; width 0 for a range that is not drawn, empty when the view has no text layout.
+   */
+  textRects?(tag: number, ranges: number[], numberOfLines: number): Promise<number[]>;
 }
 
 export interface WebViewInfo {

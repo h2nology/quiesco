@@ -6,6 +6,7 @@ import { defaultPlatformDeps, loadScheduler } from './default-deps';
 import type { Fiber, FiberRoot } from './fiber';
 import type { HookState } from './hook';
 import { installHook } from './hook';
+import { textRunKey } from './host';
 import type { CoordinateOffset, HostPlatform, PlatformDeps } from './host';
 import { nativePlatform, webPlatform } from './host';
 import type { SchedulerState } from './scheduler';
@@ -13,13 +14,15 @@ import { patchScheduler } from './scheduler';
 import { buildHostTree, findFiberByType, findHostlessComposites } from './traverse';
 import type { AdapterDiagnostics, CompositeNode, HostNode, RendererKind, Viewport } from './types';
 
-export type { AdapterDiagnostics, CompositeNode, HandlerRef, HostNode, InstanceRef, PropsRef, PropsTest, RendererInfo, RendererKind, Viewport } from './types';
+export type { AdapterDiagnostics, CompositeNode, HandlerRef, HostNode, InstanceRef, PropsRef, PropsTest, RendererInfo, RendererKind, TextRun, Viewport } from './types';
 export { flattenStyle } from './host';
 
 /** React Native's `noTimeout` / react-dom's `noTimeout`: no pending suspended-commit timeout. */
 const NO_TIMEOUT = -1;
 /** Hosts asked for their native view before calibrateCoordinates gives up. */
 const CALIBRATION_CANDIDATES = 8;
+/** Places of nested texts kept (HostPlatform.textRuns) before the old ones are dropped. */
+const MAX_TEXT_RUNS = 500;
 
 export interface FiberAdapterOptions {
   /** Where `__REACT_DEVTOOLS_GLOBAL_HOOK__` lives. Default: `globalThis`. */
@@ -168,6 +171,59 @@ export class FiberAdapter {
       }
     }
     return null;
+  }
+
+  /**
+   * Issue #136: ask the native side where the nested texts on screen are drawn, for those not known yet
+   * (HostPlatform.textRuns), so that `measure()` gives their own place. `rects(tag, ranges, numberOfLines)`:
+   * for the paragraph view `tag` and flat `[start, length, …]` ranges of its string, flat
+   * `[x, y, width, height, …]` relative to the view's origin (@quiesco/native `textRects`). One native
+   * call per paragraph that has unknown runs; nothing when there is none. An answer without a rect for a
+   * run (not a text view React Native draws itself) is kept too, so it is not asked for on every call.
+   * Returns how many were asked.
+   */
+  async locateTextRuns(rects: (tag: number, ranges: number[], numberOfLines: number) => Promise<number[]>): Promise<number> {
+    let asked = 0;
+    for (const [rendererID, roots] of this.requireHook().roots) {
+      const platform = this.platformFor(rendererID);
+      const known = platform.textRuns;
+      if (known === undefined) continue;
+      /** Unknown runs by paragraph tag. */
+      const wanted = new Map<number, { lines: number; keys: string[]; ranges: number[] }>();
+      const visit = (n: HostNode): void => {
+        const run = n.textRun?.() ?? null;
+        if (run !== null && !run.located) {
+          const tag = run.paragraph.nativeTag();
+          const at = run.paragraph.measure();
+          const key = tag !== null && at !== null && at.width > 0 && at.height > 0 ? textRunKey(tag, run.start, run.length, at, run.paragraph.text) : null;
+          if (tag !== null && key !== null && !known.has(key)) {
+            const lines = run.paragraph.props['numberOfLines'];
+            const entry = wanted.get(tag) ?? { lines: typeof lines === 'number' && lines > 0 ? lines : 0, keys: [], ranges: [] };
+            entry.keys.push(key);
+            entry.ranges.push(run.start, run.length);
+            wanted.set(tag, entry);
+          }
+        }
+        for (const c of n.children) visit(c);
+      };
+      for (const root of roots) for (const n of buildHostTree(root.current, platform)) visit(n);
+      for (const [tag, { lines, keys, ranges }] of wanted) {
+        let flat: number[];
+        try {
+          flat = await rects(tag, ranges, lines);
+        } catch {
+          continue; // the view is gone: the next call asks again
+        }
+        // Old layouts are never asked for again: do not keep them for ever.
+        if (known.size > MAX_TEXT_RUNS) known.clear();
+        for (const [i, key] of keys.entries()) {
+          const [x, y, width, height] = flat.slice(i * 4, i * 4 + 4);
+          known.set(key, x === undefined || y === undefined || width === undefined || height === undefined ? { x: 0, y: 0, width: -1, height: -1 } : { x, y, width, height });
+          asked++;
+        }
+      }
+    }
+    return asked;
   }
 
   /** Window size of the (first) renderer in use, in the same units as `HostNode.measure()`. */

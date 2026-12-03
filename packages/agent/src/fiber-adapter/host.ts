@@ -38,6 +38,12 @@ export interface HostPlatform {
   coordinateOffset?: CoordinateOffset;
   /** React view tag of the native view (Fabric), for native touch injection. Null on web. */
   nativeTag(fiber: Fiber): number | null;
+  /**
+   * Native only (issue #136): where the runs of nested texts are drawn, relative to their paragraph's
+   * origin, by {@link textRunKey}. Filled by FiberAdapter.locateTextRuns; a width of 0 means the run is
+   * not drawn (cut off by `numberOfLines`), a negative one that the native side cannot tell.
+   */
+  textRuns?: Map<string, Rect>;
   viewport(): Viewport | null;
 }
 
@@ -123,6 +129,14 @@ function focusedElement(deps: PlatformDeps): unknown {
   }
 }
 
+/**
+ * A text run's place holds while its paragraph's layout does: the same view, size and string. The
+ * paragraph may move (scrolling), the run moves with it.
+ */
+export function textRunKey(tag: number, start: number, length: number, paragraph: Rect, text: string): string {
+  return `${tag}:${start}:${length}:${Math.round(paragraph.width)}x${Math.round(paragraph.height)}:${text}`;
+}
+
 /** Added to a native host's measured rect; mutable, set by FiberAdapter.calibrateCoordinates. */
 export interface CoordinateOffset {
   x: number;
@@ -135,6 +149,7 @@ export function nativePlatform(deps: PlatformDeps): HostPlatform {
   return {
     kind: 'native',
     coordinateOffset: offset,
+    textRuns: new Map(),
     testID: (p) => str(p['testID']),
     label: (p) => str(p['accessibilityLabel']) ?? str(p['aria-label']),
     role: (p) => str(p['accessibilityRole']) ?? str(p['role']),
