@@ -262,6 +262,23 @@ export function findScrollable(node: HostNode): Scrollable | null {
   };
 }
 
+/**
+ * The scroll views `node` is in, innermost first (issue #135); a node that is a scroll view is not in
+ * itself. Stops at a Modal the node is in, like {@link findScrollable}.
+ */
+export function scrollablesHolding(node: HostNode): Scrollable[] {
+  const out: { scrollable: Scrollable; host: HostNode }[] = [];
+  for (let n = node.parent; n !== null; n = n.parent) {
+    const scrollable = findScrollable(n);
+    const host = scrollable?.host() ?? null;
+    if (scrollable === null || host === null) break;
+    // Every host between two scroll views finds the outer one again.
+    if (host.isSameElement(node) || out.some((o) => o.host.isSameElement(host))) continue;
+    out.push({ scrollable, host });
+  }
+  return out.map((o) => o.scrollable);
+}
+
 /** Fraction of the viewport moved by one scroll / swipe step when no distance is given. */
 export const STEP_FRACTION = 0.8;
 

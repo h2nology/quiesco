@@ -36,6 +36,7 @@ await app.tap('map', { point: { x: 40, y: 120 } });
 | Option | Default | Meaning |
 |---|---|---|
 | `point` | the center | `{ x, y }` in the element's own coordinates, instead of its center |
+| `scroll` | `false` | `true`: scroll the element into view first ([`scrollIntoView`](#scrollintoview)), then tap it |
 | `timeoutMs` | `sync.timeoutMs` (10 s) | How long to wait for the target and for the app to be idle |
 | `sync` | `true` | `false`: do not wait for the app to be idle around this call ([call options](./api.md#call-options)) |
 | `mode` | `actions.mode` | `'native'`: real touches and keyboard input; `'js'`: call the component's callbacks |
@@ -346,6 +347,40 @@ await app.tap('sign-out');
 | `sync` | `true` | `false`: do not wait for the app to be idle around this call ([call options](./api.md#call-options)) |
 | `mode` | `actions.mode` | `'native'`: real touches and keyboard input; `'js'`: call the component's callbacks |
 
+### `scrollIntoView(target, options?)` {#scrollintoview}
+
+```ts
+scrollIntoView(
+  target: MatcherInput,
+  options?: ActionOptions,
+): Promise<ElementSummary | undefined>
+```
+
+Types: [`MatcherInput`](./api-types.md#matcherinput) · [`ActionOptions`](./api-types.md#actionoptions) · [`ElementSummary`](./api-types.md#elementsummary)
+
+Scrolls `target` into view without naming its scroll view. The scroll views that hold the element are
+scrolled from the outermost in, each as far as needed, until the element's center is visible. When the
+center is visible already, nothing is touched.
+
+```ts
+// wherever it is: in the screen's scroll view, in a nested list, in a sheet's list
+await app.scrollIntoView('sign-out');
+await app.tap('sign-out');
+
+// the same in one call
+await app.tap('sign-out', { scroll: true });
+```
+
+The element must exist: for a row a virtualized list has not rendered yet, use
+[`scrollTo`](#scrollto) or [`scrollToIndex`](#scrolltoindex). An element that is not visible and that no
+scroll view holds fails with `ACTION_NOT_SUPPORTED`, with the reason it is not visible.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `timeoutMs` | `sync.timeoutMs` (10 s) | How long to wait for the target and for the app to be idle |
+| `sync` | `true` | `false`: do not wait for the app to be idle around this call ([call options](./api.md#call-options)) |
+| `mode` | `actions.mode` | `'native'`: real touches and keyboard input; `'js'`: call the component's callbacks |
+
 ### `scrollToEdge(target, edge, options?)` {#scrolltoedge}
 
 ```ts
@@ -400,7 +435,7 @@ await app.scrollToIndex('contacts', 120, { viewPosition: 0.5 });
 | `sync` | `true` | `false`: do not wait for the app to be idle around this call ([call options](./api.md#call-options)) |
 | `mode` | `actions.mode` | `'native'`: real touches and keyboard input; `'js'`: call the component's callbacks |
 
-`scrollTo`, `scrollToEdge` and `scrollToIndex` take several steps (at most 60); each step may wait up to the
+`scrollTo`, `scrollIntoView`, `scrollToEdge` and `scrollToIndex` take several steps (at most 60); each step may wait up to the
 call's timeout for the app to settle.
 
 ## Gestures {#gestures}

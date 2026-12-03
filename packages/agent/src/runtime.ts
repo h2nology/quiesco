@@ -46,7 +46,7 @@ import { ResetManager } from './reset';
 import { appLogBox } from './reset/logbox';
 import type { LogBoxLike } from './reset/logbox';
 import { defaultStorageAdapters } from './reset/storage-defaults';
-import { describeMatcher, findAll, getTree, invisibleReason, isCenterVisible, isVisible, listElements, matchedAlternative, sizedAncestor, structureLines, summarize, toRegExp } from './query';
+import { describeMatcher, findAll, getTree, invisibleReason, isCenterVisible, isVisible, listElements, matchedAlternative, sizedAncestor, structureLines, summarize, toRegExp, visiblePart } from './query';
 import type { Clock, FetchFn, IdleTracker, TimerGlobals } from './sync';
 import { FrameStableTracker, IdleCallbackTracker, NativeModuleTracker, NetworkTracker, OfflineGate, ReactTracker, SyncEngine, TimerTracker, ownConnection, realClock } from './sync';
 import { AGENT_VERSION } from './version';
@@ -749,6 +749,11 @@ export class AgentRuntime {
           this.loopablePerformer(this.performer(mode, spec.type, spec.container, d, () => this.syncIfNeeded(opts, Math.max(1, d - this.clock.now())))),
         );
         break;
+      case 'scrollIntoView':
+        node = await this.scrollIntoView(spec.matcher, opts, deadline, (d) =>
+          this.loopablePerformer(this.performer(mode, spec.type, spec.matcher, d, () => this.syncIfNeeded(opts, Math.max(1, d - this.clock.now())))),
+        );
+        break;
       case 'scrollToEdge':
         ({ node, hostInput } = await this.scrollToEdge(spec.matcher, spec.edge, mode, opts, deadline, perform(spec.matcher)));
         break;
@@ -834,7 +839,7 @@ export class AgentRuntime {
       return node === undefined ? { hostInput } : { element: element(node), hostInput };
     }
     // Multi-step scrolls give each step (and the final settle) the full timeout; others share one deadline.
-    const multiStep = spec.type === 'scrollToEdge' || spec.type === 'scrollToIndex' || spec.type === 'scrollTo';
+    const multiStep = spec.type === 'scrollToEdge' || spec.type === 'scrollToIndex' || spec.type === 'scrollTo' || spec.type === 'scrollIntoView';
     await this.syncIfNeeded(opts, multiStep ? timeoutMs : Math.max(1, deadline - this.clock.now()));
     return node === undefined ? {} : { element: element(node) };
   }
@@ -1084,6 +1089,97 @@ export class AgentRuntime {
       throw new QuiescoError('ELEMENT_NOT_FOUND', `Scrolled ${describeMatcher(container)} ${MAX_STEPS_WITHOUT_OFFSET} steps each way without finding a visible ${describeMatcher(target)} (its scroll offset cannot be read, so its ends are unknown)`, { matcher: target });
     }
     throw new QuiescoError('ELEMENT_NOT_FOUND', `Scrolled ${describeMatcher(container)} to both ends (${steps} steps) without finding a visible ${describeMatcher(target)}`, { matcher: target, steps: [...this.steps] });
+  }
+
+  /**
+   * Issue #135: bring an element into view without naming its scroll view. The scroll views that hold
+   * it are scrolled from the outermost in: each until the element (for an outer one: the place in the
+   * next scroll view where the element is or will be) is inside what that scroll view shows. Nothing is
+   * touched when the element's center is already visible. The element must exist; `deadline` bounds
+   * finding it, then every step gets the full call timeout, like scrollTo.
+   */
+  private async scrollIntoView(target: Matcher, opts: SyncOption, deadline: number, performerFor: (deadline: number) => ActionPerformer): Promise<HostNode> {
+    let node = await this.resolveExisting(target, opts, deadline);
+    if (isCenterVisible(node, this.adapter.viewport())) return node;
+    const timeoutMs = this.timeout(opts);
+    const holders = js.scrollablesHolding(node);
+    if (holders.length === 0) {
+      const reason = invisibleReason(node, this.adapter.viewport());
+      throw new QuiescoError('ACTION_NOT_SUPPORTED', `${describeMatcher(target)} is not visible${reason === null ? '' : ` (${reason})`} and no scroll view holds it: nothing to scroll${this.whereSuffix()}`, {
+        action: 'scrollIntoView',
+        platform: this.deps.platform(),
+        hint: 'scrollIntoView scrolls the ScrollView / FlatList the element is in; an element hidden by style, on a screen below, or outside the window without a scroll view cannot be scrolled to',
+      });
+    }
+    /** The target again after a scroll (hosts are read anew; a list may have rendered it again). */
+    const again = (): HostNode => {
+      const found = findAll(this.adapter.getHostRoots(), target);
+      if (found.length > 1) throw new QuiescoError('MULTIPLE_MATCHES', `${found.length} elements match ${describeMatcher(target)}`, { matcher: target, matches: found.map((n) => this.summarize(n)) });
+      const one = found[0];
+      if (one === undefined) throw new QuiescoError('ELEMENT_NOT_FOUND', `${describeMatcher(target)} disappeared while scrolling to it (a virtualized list unmounted it?)${this.whereSuffix()}`, { matcher: target });
+      return one;
+    };
+    let steps = 0;
+    // Outermost first: an inner scroll view may itself be scrolled out of an outer one.
+    for (let level = holders.length - 1; level >= 0; level--) {
+      const scrollable = holders[level] as js.Scrollable;
+      for (;;) {
+        const host = scrollable.host();
+        const shown = host === null ? null : visiblePartOf(host, this.adapter.viewport());
+        const rect = node.measure();
+        if (host === null || shown === null || rect === null) break;
+        // Where the target is, or will be once the scroll views inside this one are scrolled: in what they show.
+        let aim = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        for (let inner = 0; inner < level; inner++) {
+          const frame = (holders[inner] as js.Scrollable).viewport();
+          if (frame !== null) aim = { x: clamp(aim.x, frame.x, frame.x + frame.width), y: clamp(aim.y, frame.y, frame.y + frame.height) };
+        }
+        const dy = aim.y < shown.y ? aim.y - shown.y : aim.y > shown.y + shown.height ? aim.y - (shown.y + shown.height) : 0;
+        const dx = aim.x < shown.x ? aim.x - shown.x : aim.x > shown.x + shown.width ? aim.x - (shown.x + shown.width) : 0;
+        if (dx === 0 && dy === 0) break;
+        if (steps >= MAX_SCROLL_TO_STEPS) throw new QuiescoError('ELEMENT_NOT_FOUND', `Gave up scrolling to ${describeMatcher(target)} after ${steps} steps${this.whereSuffix()}`, { matcher: target, steps: [...this.steps] });
+        const vertical = dy !== 0;
+        const direction: Direction = vertical ? (dy > 0 ? 'down' : 'up') : dx > 0 ? 'right' : 'left';
+        // To the middle of what the scroll view shows, at most a step at a time, and not past the end of the content.
+        const span = vertical ? shown.height : shown.width;
+        const room = js.roomToScroll(scrollable, direction);
+        const distance = Math.min(Math.abs(vertical ? dy : dx) + span / 2, span * SCROLL_TO_STEP, room === null || room < 1 ? Infinity : room);
+        steps++;
+        const stepStart = this.clock.now();
+        const stepSync = this.syncSpent;
+        const stepDeadline = stepStart + timeoutMs;
+        const before = scrollable.offset();
+        let after = before;
+        try {
+          // A finger needs the middle of the scroll view on screen; else (and when nothing moved: something
+          // under the finger took the drag) the scroll view is scrolled programmatically.
+          if (isCenterVisible(host, this.adapter.viewport())) {
+            await performerFor(stepDeadline).scroll(host, direction, distance, undefined, true);
+            await this.syncIfNeeded(opts, Math.max(1, stepDeadline - this.clock.now()));
+            after = scrollable.offset();
+          }
+          if (Math.abs(after.x - before.x) < 1 && Math.abs(after.y - before.y) < 1 && !js.atEdge(scrollable, direction)) {
+            js.scrollBy(scrollable, direction, distance);
+            await this.syncIfNeeded(opts, Math.max(1, stepDeadline - this.clock.now()));
+            after = scrollable.offset();
+          }
+        } finally {
+          this.recordStep(stepStart, stepSync, direction);
+        }
+        node = again();
+        // The end of the content: as far as this scroll view goes.
+        if (Math.abs(after.x - before.x) < 1 && Math.abs(after.y - before.y) < 1) break;
+      }
+    }
+    node = again();
+    const viewport = this.adapter.viewport();
+    // Its center, or at the end of the content whatever part can be shown (as scrollTo).
+    if (isCenterVisible(node, viewport) || isVisible(node, viewport)) return node;
+    const reason = invisibleReason(node, viewport);
+    throw new QuiescoError('ELEMENT_NOT_FOUND', `Scrolled the ${holders.length === 1 ? 'scroll view' : `${holders.length} scroll views`} holding ${describeMatcher(target)} (${steps} steps), but it is still not visible${reason === null ? '' : `: ${reason}`}${this.whereSuffix()}`, {
+      matcher: target,
+      steps: [...this.steps],
+    });
   }
 
   /** Record a step of a multi-step action that started at `start` with `syncSpent` at `syncBefore` (issue #78). */
@@ -1360,4 +1456,14 @@ function highestMeasuredRow(raw: Record<string, unknown>): number | null {
   } catch {
     return null;
   }
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(Math.max(v, min), max);
+}
+
+/** The part of a host that is on screen (not clipped by the window or its clipping ancestors), or null. */
+function visiblePartOf(node: HostNode, viewport: ReturnType<FiberAdapter['viewport']>): Rect | null {
+  const rect = node.measure();
+  return rect === null ? null : visiblePart(node, viewport, rect);
 }

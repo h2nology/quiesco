@@ -45,7 +45,7 @@ build tells the host when the app is idle, so every Driver call waits by itself.
 ## Driver at a glance
 
 - **Actions:** `tap`, `doubleTap`, `longPress`, `type`, `replaceText`, `clear`, `pressKey`, `scroll`,
-  `scrollTo(container, target)`, `scrollToEdge`, `scrollToIndex`, `swipe`, `drag`, `tapAt`, `goBack`,
+  `scrollTo(container, target)`, `scrollIntoView(target)`, `scrollToEdge`, `scrollToIndex`, `swipe`, `drag`, `tapAt`, `goBack`,
   `pressBack` (not on iOS), `openUrl`, `dismissKeyboard`, `setValue` (slider, switch, picker, segmented control,
   date/time picker), `adjustSlider`, `accessibilityAction`, `pinch`, `rotate`, `multiTouch`.
 - **Assertions:** `expectVisible` / `expectNotVisible`, `expectExists` / `expectNotExists`, `expectText`,

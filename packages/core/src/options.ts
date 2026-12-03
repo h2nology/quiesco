@@ -29,6 +29,8 @@ export interface TypeOptions extends ActionOptions {
 export interface TapOptions extends ActionOptions {
   /** Where to touch, in the element's own coordinates (default: its center). */
   point?: Point;
+  /** Scroll the element into view first (`scrollIntoView`), then tap it. */
+  scroll?: boolean;
 }
 
 /** `longPress()` options. */

@@ -32,6 +32,7 @@ await app.tap('map', { point: { x: 40, y: 120 } });
 | 选项 | 默认值 | 含义 |
 |---|---|---|
 | `point` | 中心 | 元素自身坐标系中的 `{ x, y }`，代替其中心 |
+| `scroll` | `false` | `true`：先把元素滚动到可见位置（[`scrollIntoView`](#scrollintoview)），再点击 |
 | `timeoutMs` | `sync.timeoutMs`（10 秒） | 等待目标元素出现、App 空闲的最长时间 |
 | `sync` | `true` | `false`：这次调用前后不等待 App 空闲（[通用选项](./api#call-options)） |
 | `mode` | `actions.mode` | `'native'`：真实的触摸和键盘输入；`'js'`：调用组件的回调 |
@@ -334,6 +335,36 @@ await app.tap('sign-out');
 | `sync` | `true` | `false`：这次调用前后不等待 App 空闲（[通用选项](./api#call-options)） |
 | `mode` | `actions.mode` | `'native'`：真实的触摸和键盘输入；`'js'`：调用组件的回调 |
 
+### `scrollIntoView(target, options?)` {#scrollintoview}
+
+```ts
+scrollIntoView(
+  target: MatcherInput,
+  options?: ActionOptions,
+): Promise<ElementSummary | undefined>
+```
+
+类型： [`MatcherInput`](./api-types#matcherinput) · [`ActionOptions`](./api-types#actionoptions) · [`ElementSummary`](./api-types#elementsummary)
+
+把 `target` 滚动到可见位置，不需要指明它所在的滚动视图。包含这个元素的滚动视图由外到内依次滚动，每个只滚动需要的距离，直到元素的中心可见。中心已经可见时，什么都不碰。
+
+```ts
+// 不管它在哪里：页面的滚动视图里、嵌套的列表里，还是底部面板的列表里
+await app.scrollIntoView('sign-out');
+await app.tap('sign-out');
+
+// 一次调用完成同样的事
+await app.tap('sign-out', { scroll: true });
+```
+
+元素必须存在：虚拟列表还没有渲染出来的行，请用 [`scrollTo`](#scrollto) 或 [`scrollToIndex`](#scrolltoindex)。元素不可见、又没有任何滚动视图包含它时，以 `ACTION_NOT_SUPPORTED` 失败，并说明它不可见的原因。
+
+| 选项 | 默认值 | 含义 |
+|---|---|---|
+| `timeoutMs` | `sync.timeoutMs`（10 秒） | 等待目标元素出现、App 空闲的最长时间 |
+| `sync` | `true` | `false`：这次调用前后不等待 App 空闲（[通用选项](./api#call-options)） |
+| `mode` | `actions.mode` | `'native'`：真实的触摸和键盘输入；`'js'`：调用组件的回调 |
+
 ### `scrollToEdge(target, edge, options?)` {#scrolltoedge}
 
 ```ts
@@ -387,7 +418,7 @@ await app.scrollToIndex('contacts', 120, { viewPosition: 0.5 });
 | `sync` | `true` | `false`：这次调用前后不等待 App 空闲（[通用选项](./api#call-options)） |
 | `mode` | `actions.mode` | `'native'`：真实的触摸和键盘输入；`'js'`：调用组件的回调 |
 
-`scrollTo`、`scrollToEdge` 和 `scrollToIndex` 分多步完成（最多 60 步）；每一步最多可等待一个调用超时时长，让 App 稳定下来。
+`scrollTo`、`scrollIntoView`、`scrollToEdge` 和 `scrollToIndex` 分多步完成（最多 60 步）；每一步最多可等待一个调用超时时长，让 App 稳定下来。
 
 ## 手势 {#gestures}
 

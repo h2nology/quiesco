@@ -91,6 +91,12 @@ export const GENERIC_STEPS: readonly GenericStep[] = [
     run: (app, container, target) => app.scrollTo(s(container), s(target)),
   },
   {
+    name: 'scrollIntoView',
+    expressions: { zh: '滚动到 {string}', ja: '{string} までスクロールする', en: 'I scroll to {string}' },
+    examples: { zh: '滚动到 "sign-out"', ja: '"sign-out" までスクロールする', en: 'I scroll to "sign-out"' },
+    run: (app, target) => app.scrollIntoView(s(target)),
+  },
+  {
     name: 'dismissKeyboard',
     expressions: { zh: '收起键盘', ja: 'キーボードを閉じる', en: 'I dismiss the keyboard' },
     examples: { zh: '收起键盘', ja: 'キーボードを閉じる', en: 'I dismiss the keyboard' },

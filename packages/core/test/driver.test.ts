@@ -220,6 +220,19 @@ describe('Driver', () => {
     expect(timeline.all).toEqual([]);
   });
 
+  it('scrollIntoView sends the target alone; tap({ scroll: true }) scrolls to it first (#135)', async () => {
+    const { driver, agent } = await setup((m, p) => (m === 'action' ? { element: { testID: (p['action'] as { type: string }).type } } : {}));
+    await expect(driver.scrollIntoView('sign-out', { timeoutMs: 5000 })).resolves.toMatchObject({ testID: 'scrollIntoView' });
+    await expect(driver.tap({ text: 'Sign out' }, { scroll: true, point: { x: 1, y: 2 } })).resolves.toMatchObject({ testID: 'tap' });
+    await driver.tap('plain');
+    expect(agent.requests.filter((r) => r.method === 'action').map((r) => (r.params as { action: unknown }).action)).toEqual([
+      { type: 'scrollIntoView', matcher: { id: 'sign-out' } },
+      { type: 'scrollIntoView', matcher: { text: 'Sign out' } },
+      { type: 'tap', matcher: { text: 'Sign out' }, point: { x: 1, y: 2 } },
+      { type: 'tap', matcher: { id: 'plain' } },
+    ]);
+  });
+
   it('backdoor checks arguments on the host and returns the value; reset returns the duration', async () => {
     const { driver } = await setup((m, p) => (m === 'backdoor' ? { value: { got: p['args'] } } : { durationMs: 42 }));
     await expect(driver.backdoor('seedTodos', ['a', 'b'])).resolves.toEqual({ got: [['a', 'b']] });

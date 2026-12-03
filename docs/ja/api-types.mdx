@@ -186,6 +186,8 @@ interface ActionOptions extends CallOptions {
 interface TapOptions extends ActionOptions {
   /** タッチする位置。要素自身の座標（デフォルト：中心）。 */
   point?: Point;
+  /** 先に要素が見える位置までスクロールし（`scrollIntoView`）、それからタップします。 */
+  scroll?: boolean;
 }
 ```
 

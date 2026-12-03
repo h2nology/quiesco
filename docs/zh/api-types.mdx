@@ -186,6 +186,8 @@ interface ActionOptions extends CallOptions {
 interface TapOptions extends ActionOptions {
   /** 触摸位置，使用元素自身坐标（默认：元素中心）。 */
   point?: Point;
+  /** 先把元素滚动到可见位置（`scrollIntoView`），再点击。 */
+  scroll?: boolean;
 }
 ```
 
