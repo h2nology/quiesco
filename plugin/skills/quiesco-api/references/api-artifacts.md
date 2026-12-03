@@ -16,7 +16,7 @@ In [parallel runs](./parallel.md) each worker writes to `artifacts/<date-time>-<
 
 | Artifact | When | What |
 |---|---|---|
-| Failure evidence | The test failed | `failure.png`: the screen with the elements of the failed call framed in red (an assertion's elements, an obscured target, several matches). `elements.json`: the current route and every element with a testID, a label or text of its own, with whether it is visible and why not. `element-tree.json`. `idle-state.json`: what was busy |
+| Failure evidence | The test failed | `failure.png`: the screen with the elements of the failed call framed in red (an assertion's elements, an obscured target, several matches). `elements.json`: the current route and every element with a testID, a label or text of its own, with whether it is visible and why not. `element-tree.json`. `idle-state.json`: what was busy. `environment.json`: the versions of Quiesco and of the agent in the app, the platform, and where the app's JS comes from |
 | Saved screenshots | [`screenshot(…, { name })`](./api-screenshots.md) | `<name>.png` |
 | `video` | Per policy | iOS: `simctl io recordVideo` (MP4). Android: `screenrecord` (MP4, a new segment every 3 minutes). Web: Playwright's screencast (WebM). Attached as a file path |
 | `logs` | Per policy | `device.log`. iOS: the app process's unified log (`log stream`, info and above). Android: logcat of the app's uid. Web: the page console and uncaught errors. The last 300 lines are attached inline |

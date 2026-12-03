@@ -9,7 +9,9 @@ import { NATIVE_MODULES_NOT_WRAPPED, Session } from '../src/session';
 import { NO_REPLY, connectAgent } from './helpers/fake-agent';
 import type { FakeAgent, Handler } from './helpers/fake-agent';
 import { FakeProvider } from './helpers/fake-provider';
+import { QuiescoError } from '../src/errors';
 import { silentLogger } from '../src/logger';
+import { HOST_VERSION } from '../src/version';
 import { NOT_COUNTED_NOTE } from '../src/timeline';
 import type { CrashReport } from '../src/devices/crash';
 import type { LaunchParams } from '../src/devices/provider';
@@ -77,6 +79,49 @@ describe('Session', () => {
     expect(await run({}, true)).toBe(0); // an older agent does not say
   });
 
+  describe('an agent of another version than the host (#133)', () => {
+    const create = (hello: Record<string, unknown>) => {
+      const provider = new FakeProvider((p) => void connectAgent(p.port, { sessionId: null, hello }));
+      return { provider, created: Session.create({ config: config(), platform: 'android', provider, logger: silentLogger }) };
+    };
+
+    it('fails the run with both versions; a dev server is to be restarted with a cleared cache', async () => {
+      const { provider, created } = create({ agentVersion: '0.15.4', bundle: { builtAt: 1, watching: true } });
+      const e = await created.catch((err: unknown) => err as QuiescoError);
+      expect(e).toBeInstanceOf(QuiescoError);
+      expect((e as QuiescoError).errorName).toBe('VERSION_MISMATCH');
+      expect((e as QuiescoError).data).toEqual({ host: HOST_VERSION, agent: '0.15.4' });
+      expect((e as QuiescoError).message).toContain(`The app runs @quiesco/agent 0.15.4, but the tests run Quiesco ${HOST_VERSION}`);
+      expect((e as QuiescoError).message).toContain('npx expo start --clear');
+      expect((e as QuiescoError).message).not.toContain('build the app');
+      // The session is closed again: the app is not left running against a stopped host.
+      expect(provider.calls.slice(-2)).toEqual(['terminate', 'shutdown']);
+    });
+
+    it("JS that does not follow changes (built into the app, a one-off export) is to be built again", async () => {
+      const e = (await create({ agentVersion: '99.0.0', bundle: { builtAt: 1, watching: false, reason: 'export' } }).created.catch((err: unknown) => err)) as QuiescoError;
+      expect(e.errorName).toBe('VERSION_MISMATCH');
+      expect(e.message).toContain("build the app's JS again");
+      expect(e.message).not.toContain('--clear');
+    });
+
+    it('an unknown bundle gets both', async () => {
+      const e = (await create({ agentVersion: '0.15.4' }).created.catch((err: unknown) => err)) as QuiescoError;
+      expect(e.message).toContain('--clear');
+      expect(e.message).toContain("build the app's JS again");
+    });
+
+    it('also when the app reconnects with another agent (reload from a restarted dev server)', async () => {
+      const { provider, agents } = agentOnLaunch();
+      session = await Session.create({ config: config(), platform: 'android', provider, logger: silentLogger });
+      const closed = agents[0]?.closed;
+      agents[0]?.ws.close();
+      await closed;
+      connectAgent(session.launchParams.port, { sessionId: null, hello: { agentVersion: '0.15.4' } });
+      await expect(session.driver.getTree()).rejects.toMatchObject({ errorName: 'VERSION_MISMATCH' });
+    });
+  });
+
   it('closes the app before it stops, so the app does not reconnect to a later run', async () => {
     const { provider } = agentOnLaunch();
     const s = await Session.create({ config: config(), platform: 'android', provider, logger: silentLogger });
@@ -128,6 +173,8 @@ describe('Session', () => {
     expect(ev.tree).toBeNull();
     expect(ev.elements?.route).toBe('/students/new');
     expect(ev.errors).toEqual(['idle state: boom']);
+    // Issue #133: which versions produced the failure.
+    expect(ev.environment).toEqual({ quiesco: HOST_VERSION, agent: HOST_VERSION, platform: 'android', nativeModule: false });
   });
 
   it("attaches the scenario's console.errors to a failed scenario, and forgets them at the next one (issue #31)", async () => {

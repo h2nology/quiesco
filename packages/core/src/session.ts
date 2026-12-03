@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { AgentConfig, AgentMethods, Platform, ResultOf, TrackerState, TreeNode } from '@quiesco/protocol';
+import type { AgentConfig, AgentMethods, BundleInfo, Platform, ResultOf, TrackerState, TreeNode } from '@quiesco/protocol';
 
 import type { QuiescoConfig } from './config.js';
 import { DEFAULT_CONNECT_TIMEOUT_MS, ignoredAppErrors, serverPort, toAgentConfig } from './config.js';
@@ -20,6 +20,7 @@ import type { AppRunState, DeviceHost } from './device.js';
 import { Artifacts } from './artifacts.js';
 import { REUSED_DEV_SERVER_ENV, describeBundle, metroConfigUsesQuiesco, staleBundleWarning, unknownBundleWarning } from './bundle-check.js';
 import type { BundleContext } from './bundle-check.js';
+import { HOST_VERSION, agentVersionMismatch } from './version.js';
 import type { Attachment, ScenarioArtifacts } from './artifacts.js';
 import { Driver } from './driver.js';
 import { failureRects, highlight } from './screenshots.js';
@@ -84,6 +85,8 @@ export interface Evidence {
   /** The condensed element list and the route (issue #2). */
   elements?: ResultOf<AgentMethods['listElements']>;
   idle?: TrackerState[];
+  /** The versions on both sides and where the app's JS comes from (issue #133). */
+  environment?: { quiesco: string; agent: string; platform: Platform; nativeModule: boolean; bundle?: BundleInfo };
   /** Why a piece could not be collected. */
   errors: string[];
   /** The app crashed (issue #76): element tree, list and idle state are not collected. */
@@ -309,6 +312,7 @@ export class Session {
         const idle = { idleState: ev.idle, ...(notCounted.length > 0 ? { nativeCallsNotCounted: { note: NOT_COUNTED_NOTE, calls: notCounted } } : {}) };
         evidence.push({ data: JSON.stringify(idle, null, 2), mediaType: 'application/json', fileName: 'idle-state.json' });
       }
+      if (ev.environment !== undefined) evidence.push({ data: JSON.stringify(ev.environment, null, 2), mediaType: 'application/json', fileName: 'environment.json' });
       if (ev.errors.length > 0) evidence.push({ data: `Quiesco could not collect: ${ev.errors.join('; ')}`, mediaType: 'text/plain', fileName: 'evidence-errors.txt' });
       if (ev.crash !== undefined) {
         evidence.push({ data: `${ev.crash.message}\n`, mediaType: 'text/plain', fileName: 'crash.txt' });
@@ -331,6 +335,8 @@ export class Session {
    */
   async collectEvidence(): Promise<Evidence> {
     const ev: Evidence = { errors: [] };
+    const info = this.connection?.info;
+    if (info !== undefined) ev.environment = { quiesco: HOST_VERSION, agent: info.agentVersion, platform: info.platform, nativeModule: info.nativeModule, ...(info.bundle !== undefined ? { bundle: info.bundle } : {}) };
     // A lost connection: find out now whether the app crashed, rather than per piece.
     if (this.crash === null && this.connection?.closed === true) await this.currentConnection().catch(() => undefined);
     if (this.crash !== null) {
@@ -504,8 +510,19 @@ export class Session {
     }
   }
 
+  /**
+   * Issue #133: an agent of another version than this host is refused, on every connection: its failures
+   * would be reported against the wrong release.
+   */
+  private checkVersion(conn: AgentConnection): void {
+    const agent = conn.info.agentVersion;
+    const message = agentVersionMismatch(agent, conn.info.bundle);
+    if (message !== null) throw new QuiescoError('VERSION_MISMATCH', message, { host: HOST_VERSION, agent });
+  }
+
   private adopt(conn: AgentConnection): void {
     if (this.connection === conn) return;
+    this.checkVersion(conn);
     this.connection = conn;
     this.checkBundle(conn);
     this.checkNativeModules(conn);
