@@ -1,6 +1,6 @@
 ---
 title: "アサーション"
-description: "画面の内容を確認する：表示、テキスト、値、ラベル、有効、チェック、フォーカス、props、個数。成り立つまで再試行されます。"
+description: "画面の内容を確認する：表示、テキスト、値、ラベル、有効、チェック、選択、フォーカス、props、個数。成り立つまで再試行されます。"
 ---
 
 アサーションは画面を確認し、成り立つか呼び出しのタイムアウトになるまで**再試行します**（[呼び出しのオプション](./api#call-options)を参照）。タイムアウトになると、期待値と実際の値を含む`ASSERTION_FAILED`で失敗します。そのため、テストで確認の前にアプリを待つ必要はありません。
@@ -11,7 +11,7 @@ await app.tap('add-todo');
 await app.expectText({ id: 'todo-title', index: 0 }, 'Buy milk');
 ```
 
-どのアサーションも、マッチした要素の[概要](./api-queries#element-summary)で解決します。1つの要素についてのアサーション（テキスト、値、ラベル、フォーカス、有効、チェック、props）のほとんどは、マッチが**ちょうど1つ**必要です。そうしたアサーションは以下にその旨を書いています。各アサーションには[チェーン形式](#expect)の`app.expect(target).toBe…()`もあります。
+どのアサーションも、マッチした要素の[概要](./api-queries#element-summary)で解決します。1つの要素についてのアサーション（テキスト、値、ラベル、フォーカス、有効、チェック、選択、props）のほとんどは、マッチが**ちょうど1つ**必要です。そうしたアサーションは以下にその旨を書いています。各アサーションには[チェーン形式](#expect)の`app.expect(target).toBe…()`もあります。
 
 ## 表示と存在 {#visibility-and-presence}
 
@@ -162,6 +162,12 @@ await app.expectText('items-left', /^\d+ items? left$/);
 |---|---|---|
 | `timeoutMs` | `sync.timeoutMs`（10秒） | アサーションが成立するまで再試行する最大時間 |
 | `sync` | `true` | `false`：この呼び出しの前後でアプリのアイドルを待ちません（[共通オプション](./api#call-options)） |
+
+コンテナーのテキストは、その内側にあるすべてのテキストをレンダリング順に**何も挟まずに連結**したもので、iOS、Android、Webで同じです。`<View testID="row"><Text>Total</Text><Text>42</Text></View>`なら`Total42`になります。「この行に両方が表示されている」を確かめるには、それぞれの部分にマッチさせ、間に何があってもよい形にします。（[要素の概要](./api-queries#element-summary)の`text`は同じテキストを読みやすくしたもので、別々のテキストの間に空白が入ります：`Total 42`。）
+
+```ts
+await app.expectText('row', /Total[\s\S]*42/);
+```
 
 ### `expectValue(target, value, options?)` {#expectvalue}
 
@@ -342,6 +348,54 @@ await app.expectNotChecked({ type: SemanticType.checkbox, label: 'Remember me' }
 
 チェック状態を持たない要素は、`expectChecked`と`expectNotChecked`の両方で失敗します。
 
+### `expectSelected(target, options?)` {#expectselected}
+
+```ts
+expectSelected(
+  target: MatcherInput,
+  options?: CallOptions,
+): Promise<ElementSummary[]>
+```
+
+型： [`MatcherInput`](./api-types#matcherinput) · [`CallOptions`](./api-types#calloptions) · [`ElementSummary`](./api-types#elementsummary)
+
+マッチがちょうど1つで、それが選択されているときに成り立ちます。`accessibilityState.selected`（Webでは`aria-selected`）を持つタブ、セグメント、メニュー項目が対象で、この状態は要素自身にあっても、それをレンダリングするコンポーネントにあってもかまいません。
+
+```ts
+await app.tap('tab-settings');
+await app.expectSelected('tab-settings');
+await app.expectNotSelected('tab-home');
+```
+
+| オプション | デフォルト | 意味 |
+|---|---|---|
+| `timeoutMs` | `sync.timeoutMs`（10秒） | アサーションが成立するまで再試行する最大時間 |
+| `sync` | `true` | `false`：この呼び出しの前後でアプリのアイドルを待ちません（[共通オプション](./api#call-options)） |
+
+### `expectNotSelected(target, options?)` {#expectnotselected}
+
+```ts
+expectNotSelected(
+  target: MatcherInput,
+  options?: CallOptions,
+): Promise<ElementSummary[]>
+```
+
+型： [`MatcherInput`](./api-types#matcherinput) · [`CallOptions`](./api-types#calloptions) · [`ElementSummary`](./api-types#elementsummary)
+
+マッチがちょうど1つで、それが選択されていないと示しているときに成り立ちます。
+
+```ts
+await app.expectNotSelected({ role: 'tab', text: 'Home' });
+```
+
+| オプション | デフォルト | 意味 |
+|---|---|---|
+| `timeoutMs` | `sync.timeoutMs`（10秒） | アサーションが成立するまで再試行する最大時間 |
+| `sync` | `true` | `false`：この呼び出しの前後でアプリのアイドルを待ちません（[共通オプション](./api#call-options)） |
+
+選択状態を示していない要素は、`expectSelected`と`expectNotSelected`の両方で失敗します。アプリはタブに`accessibilityState={{ selected }}`（または`aria-selected`）を設定する必要があります。スクリーンリーダーが読み上げるのもこの状態です。
+
 ### `expectFocused(target, options?)` {#expectfocused}
 
 ```ts
@@ -419,6 +473,7 @@ await app.expect({ id: 'todo-title', index: 0 }).not.toHaveValue('');
 | `toBeEnabled()` | `expectEnabled`（`.not`：`expectDisabled`） |
 | `toBeDisabled()` | `expectDisabled`（`.not`：`expectEnabled`） |
 | `toBeChecked()` | `expectChecked`（`.not`：`expectNotChecked`） |
+| `toBeSelected()` | `expectSelected`（`.not`：`expectNotSelected`） |
 | `toHaveText(text)` | `expectText` |
 | `toHaveValue(value)` | `expectValue`（`Date`の形を除く） |
 | `toHaveLabel(text)` | `expectLabel` |
@@ -427,3 +482,20 @@ await app.expect({ id: 'todo-title', index: 0 }).not.toHaveValue('');
 | `toHaveId(id)` | マッチする要素がこの`testID`（文字列または正規表現）を持つ |
 
 1つの要素についての否定のアサーション（`not.toHaveText`、`not.toHaveValue`など）でも、マッチはちょうど1つ必要です。マッチがなければ失敗します。
+
+## 合うアサーションがないとき {#no-assertion-fits}
+
+「問い合わせて、スリープして、また問い合わせる」ループをテストに書く必要はありません。条件が成り立ちえないときは時間いっぱい待ってしまいますし、アサーションはまさにそれを置き換えるためのものです。条件はマッチャーか期待値に入れます。
+
+| テストが待つもの | 書き方 |
+|---|---|
+| いくつかのうちのどれか | [`anyOf`](./api-matchers#anyof)：`expectVisible({ anyOf: ['list', 'empty-message', 'error-message'] })`。結果の`alternative`がどれだったかを示します |
+| いくつかのtestIDのどれか | 上と同じ、または正規表現：`expectVisible({ id: /^(home\|login)-screen$/ })` |
+| タブやセグメントが選択されていること | [`expectSelected`](#expectselected) |
+| 1つの行に複数のテキストが表示されていること | コンテナーに対する正規表現の[`expectText`](#expecttext) |
+| 内側に何かを持つ要素 | [`has`](./api-matchers#has)：`expectVisible({ id: 'todo-item', has: { text: 'Buy milk' } })` |
+| 要素の数 | [`expectCount`](#expectcount) |
+| 要素のprop | [`expectProp`](#expectprop) |
+| アプリだけが知っていること（ストア、フラグ） | それを返す[バックドア](./api-queries#backdoor)。画面に表れる状態へのアサーションの後で呼びます |
+
+読み取る状態に画面がなっていることをアサーションで確かめた後なら、一度読んでテスト側で判断する（[`query`](./api-queries#query)、[`attributes`](./api-queries#attributes)）のはかまいません。

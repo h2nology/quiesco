@@ -110,7 +110,10 @@
     "Files written for this scenario.": "为该场景写入的文件。",
     "The condensed element list and the route.": "精简的元素列表和路由。",
     "Why a piece could not be collected.": "某一项无法收集的原因。",
-    "The app crashed: element tree, list and idle state are not collected.": "App 崩溃了：不收集元素树、列表和空闲状态。"
+    "The app crashed: element tree, list and idle state are not collected.": "App 崩溃了：不收集元素树、列表和空闲状态。",
+    "The element matches at least one of these (and this matcher's other fields): \"the list, the empty message or the error\". An alternative takes no `within` / `index`; the outer matcher does. The result's `alternative` is the index of the one that matched.": "元素与其中至少一个相符（同时满足该匹配器的其他字段）：「列表、空提示或错误提示」。备选里不能写 `within` / `index`，它们写在外层匹配器上。结果的 `alternative` 是相符的那个备选的序号。",
+    "Selected state of tabs, segments and menu items (`accessibilityState.selected`, `aria-selected`).": "标签页、分段和菜单项的选定状态（`accessibilityState.selected`、`aria-selected`）。",
+    "For a matcher with `anyOf`: the index of the first alternative this element matches.": "匹配器带 `anyOf` 时：该元素相符的第一个备选的序号。"
   },
   "ja": {
     "testID: exact string or RegExp.": "testID：完全一致の文字列またはRegExp。",
@@ -223,6 +226,9 @@
     "Files written for this scenario.": "このシナリオのために書き出したファイル。",
     "The condensed element list and the route.": "要約した要素リストとルート。",
     "Why a piece could not be collected.": "収集できなかった項目とその理由。",
-    "The app crashed: element tree, list and idle state are not collected.": "アプリがクラッシュした：要素ツリー、リスト、アイドル状態は収集しない。"
+    "The app crashed: element tree, list and idle state are not collected.": "アプリがクラッシュした：要素ツリー、リスト、アイドル状態は収集しない。",
+    "The element matches at least one of these (and this matcher's other fields): \"the list, the empty message or the error\". An alternative takes no `within` / `index`; the outer matcher does. The result's `alternative` is the index of the one that matched.": "これらのうち少なくとも1つにマッチする要素（このマッチャーのほかのフィールドも満たす）：「リスト、空のメッセージ、エラーのいずれか」。候補には`within` / `index`を書けず、外側のマッチャーに書く。結果の`alternative`はマッチした候補のインデックス。",
+    "Selected state of tabs, segments and menu items (`accessibilityState.selected`, `aria-selected`).": "タブ、セグメント、メニュー項目の選択状態（`accessibilityState.selected`、`aria-selected`）。",
+    "For a matcher with `anyOf`: the index of the first alternative this element matches.": "`anyOf`を持つマッチャーの場合：この要素がマッチする最初の候補のインデックス。"
   }
 }

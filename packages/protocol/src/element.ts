@@ -32,6 +32,10 @@ export interface ElementSummary {
   enabled: boolean;
   /** Checked state of switches, checkboxes and radios (`accessibilityState.checked`, `aria-checked`, Switch `value`). */
   checked?: boolean | 'mixed';
+  /** Selected state of tabs, segments and menu items (`accessibilityState.selected`, `aria-selected`). */
+  selected?: boolean;
+  /** For a matcher with `anyOf`: the index of the first alternative this element matches. */
+  alternative?: number;
   /** Current value: TextInput text, Switch / Slider / Picker value, or `accessibilityValue`. */
   value?: JsonValue;
   /** Serializable subset of the element's props (functions and React elements are dropped). */

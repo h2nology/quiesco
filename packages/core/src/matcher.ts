@@ -24,6 +24,12 @@ export interface ElementQuery {
   has?: ElementQuery | string;
   /** The element itself does not match. */
   not?: ElementQuery | string;
+  /**
+   * The element matches at least one of these (and this matcher's other fields): "the list, the empty
+   * message or the error". An alternative takes no `within` / `index`; the outer matcher does. The
+   * result's `alternative` is the index of the one that matched.
+   */
+  anyOf?: readonly (ElementQuery | string)[];
   /** Inside the single element matched by this matcher (Detox `withAncestor`). */
   within?: ElementQuery | string;
   /** n-th match (0-based) in render order, the same order on every platform. */
@@ -46,6 +52,13 @@ export function toMatcher(input: MatcherInput): Matcher {
   if (input.type !== undefined) m.type = input.type;
   if (input.has !== undefined) m.has = toMatcher(input.has);
   if (input.not !== undefined) m.not = toMatcher(input.not);
+  if (input.anyOf !== undefined) {
+    if (!Array.isArray(input.anyOf) || input.anyOf.length === 0) throw new TypeError('anyOf must be a list of at least one matcher');
+    m.anyOf = input.anyOf.map((a: ElementQuery | string) => {
+      if (typeof a !== 'string' && (a.within !== undefined || a.index !== undefined)) throw new TypeError('an anyOf alternative takes no within / index: put them on the matcher that has the anyOf');
+      return toMatcher(a);
+    });
+  }
   if (input.within !== undefined) m.within = toMatcher(input.within);
   if (input.index !== undefined) m.index = input.index;
   return m;

@@ -22,6 +22,8 @@ export type AssertionSpec =
   | { type: 'disabled'; matcher: Matcher }
   | { type: 'checked'; matcher: Matcher }
   | { type: 'notChecked'; matcher: Matcher }
+  | { type: 'selected'; matcher: Matcher }
+  | { type: 'notSelected'; matcher: Matcher }
   /** The element's value (TextInput text, Switch / Slider / Picker value, accessibilityValue). */
   | { type: 'value'; matcher: Matcher; expected: JsonValue | TextMatch; not?: boolean }
   | { type: 'label'; matcher: Matcher; expected: TextMatch; not?: boolean };

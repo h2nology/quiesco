@@ -88,6 +88,8 @@ console.log(JSON.stringify(tree, null, 2));
 | `role` | 无障碍角色 |
 | `value` | 值：输入框的文本、开关的状态、滑块或选择器的值，或 `accessibilityValue` |
 | `checked` | 开关、复选框或单选框的选中状态：`true`、`false` 或 `'mixed'` |
+| `selected` | 标签页、分段或菜单项的选定状态（`accessibilityState.selected`、`aria-selected`），有的话才出现 |
+| `alternative` | 匹配器带 [`anyOf`](./api-matchers#anyof) 时：元素相符的那个备选的序号 |
 | `enabled` | 禁用时为 `false` |
 | `focused` | 是否拥有输入焦点 |
 | `rect` | `{ x, y, width, height }`，窗口坐标，逻辑单位 |

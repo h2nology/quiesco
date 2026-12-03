@@ -3,11 +3,13 @@
  *
  * - `id` / `label` / `role` compare the host's own props; `id` / `text` / `label` accept a regex.
  * - `type` is a semantic type, a host type or the name of a component rendering the host (semantic.ts).
- * - `has`: some descendant matches. `not`: the node itself does not match.
+ * - `has`: some descendant matches. `not`: the node itself does not match. `anyOf`: the node matches
+ *   one of the alternatives (issue #134), besides the matcher's other fields.
  * - `text` compares the concatenated text of the node's subtree. Because a container's text includes
  *   its children's text, only the DEEPEST matching nodes are returned: a node is dropped when one of
  *   its descendants also satisfies the whole matcher (e.g. `{ text: 'Login' }` returns the RCTText,
- *   not every View wrapping it).
+ *   not every View wrapping it). With `anyOf` the rule holds per alternative: a node that matches
+ *   through an alternative without `text` stays, whatever its descendants match.
  * - `within` restricts the search to descendants of the single element it matches.
  * - Results are in render (pre-order) order; `index` picks one of them.
  */
@@ -41,7 +43,41 @@ export function matchesSelf(node: HostNode, m: Matcher): boolean {
   if (m.type !== undefined && !matchesType(node, m.type)) return false;
   if (m.has !== undefined && !hasMatchingDescendant(node, m.has)) return false;
   if (m.not !== undefined && matchesSelf(node, m.not)) return false;
+  if (m.anyOf !== undefined && !m.anyOf.some((a) => matchesSelf(node, a))) return false;
   return true;
+}
+
+/** Whether `text` decides the match somewhere in `m` (its own, or an alternative's). */
+function usesText(m: Matcher): boolean {
+  return m.text !== undefined || m.anyOf?.some(usesText) === true;
+}
+
+/**
+ * The alternatives of `m.anyOf` that `node` (which matches `m`) is a result for, by index: it matches the
+ * alternative, and when the alternative goes by text, no descendant matches `m` through it as well (the
+ * deepest-match rule, per alternative).
+ */
+function alternativesOf(node: HostNode, m: Matcher): number[] {
+  const { anyOf, ...base } = m;
+  if (anyOf === undefined) return [];
+  const out: number[] = [];
+  for (const [i, a] of anyOf.entries()) {
+    if (!matchesSelf(node, a)) continue;
+    if (usesText(a) && hasMatchingDescendant(node, { ...base, anyOf: [a] })) continue;
+    out.push(i);
+  }
+  return out;
+}
+
+/** For a matcher with `anyOf`: the index of the first alternative `node` is a result for (issue #134). */
+export function matchedAlternative(node: HostNode, m: Matcher): number | undefined {
+  return alternativesOf(node, m)[0];
+}
+
+/** Whether `node` (which matches `m`) is a result: not when a descendant is the deeper match of a `text`. */
+function isDeepestMatch(node: HostNode, m: Matcher): boolean {
+  if (m.text !== undefined) return !hasMatchingDescendant(node, m);
+  return m.anyOf === undefined || alternativesOf(node, m).length > 0;
 }
 
 function* preorder(nodes: readonly HostNode[]): Generator<HostNode> {
@@ -65,7 +101,7 @@ export function findAllIgnoringIndex(roots: readonly HostNode[], m: Matcher): Ho
   const out: HostNode[] = [];
   for (const n of preorder(scope)) {
     if (!matchesSelf(n, m)) continue;
-    if (m.text !== undefined && hasMatchingDescendant(n, m)) continue;
+    if (!isDeepestMatch(n, m)) continue;
     out.push(n);
   }
   return out;
@@ -115,6 +151,7 @@ export function describeMatcher(m: Matcher): string {
   if (m.type !== undefined) parts.push(`type: ${JSON.stringify(m.type)}`);
   if (m.has !== undefined) parts.push(`has: ${describeMatcher(m.has)}`);
   if (m.not !== undefined) parts.push(`not: ${describeMatcher(m.not)}`);
+  if (m.anyOf !== undefined) parts.push(`anyOf: [${m.anyOf.map(describeMatcher).join(', ')}]`);
   if (m.within !== undefined) parts.push(`within: ${describeMatcher(m.within)}`);
   if (m.index !== undefined) parts.push(`index: ${m.index}`);
   return `{ ${parts.join(', ')} }`;
