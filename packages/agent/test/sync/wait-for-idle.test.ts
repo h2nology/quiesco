@@ -43,6 +43,21 @@ describe('SyncEngine.waitForIdle', () => {
     expect(t.calls).toEqual(['begin', 'end']);
   });
 
+  it('confirms in the clock\'s next task when it has one, not in a timer (a frame later on Android)', async () => {
+    const tasks: (() => void)[] = [];
+    const timers: number[] = [];
+    const taskClock: Clock = { ...clock, setTimeout: (cb, ms) => (timers.push(ms), setTimeout(cb, ms)), nextTask: (cb) => void tasks.push(cb) };
+    let checks = 0;
+    const engine = new SyncEngine([tracker('a', () => (checks++, true))], taskClock);
+    const p = engine.waitForIdle();
+    expect(checks).toBe(1);
+    expect(tasks).toHaveLength(1);
+    expect(timers).toEqual([]);
+    tasks.shift()?.();
+    await expect(p).resolves.toMatchObject({ end: { checks: ['+0ms idle', '+0ms idle (confirmed)'] } });
+    expect(checks).toBe(2);
+  });
+
   it('does not resolve when the confirmation check finds work (idle blip)', async () => {
     // idle, busy (e.g. a promise callback queued more work), then idle for good after 50ms
     const seq = [true, false];
