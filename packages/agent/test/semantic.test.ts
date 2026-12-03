@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { evaluate } from '../src/assertions';
 import { describeMatcher, findAll, isVisible, summarize, visibleRatio } from '../src/query';
-import { checkedState, elementValue, isEnabled, semanticType } from '../src/query/semantic';
+import { checkedState, elementValue, isEnabled, selectedState, semanticType } from '../src/query/semantic';
 import { node, tree } from './helpers/nodes';
 
 const VIEWPORT = { width: 400, height: 800 };
@@ -189,6 +189,32 @@ describe('state assertions', () => {
       { testID: 'save', role: 'button', owner: { disabled: true } },
       { testID: 'wifi', type: 'AndroidSwitch', props: { value: false } },
     );
+
+  it('selected: accessibilityState.selected / aria-selected, from the host or the component (issue #134)', () => {
+    expect(selectedState(node({ props: { accessibilityState: { selected: true } } }))).toBe(true);
+    expect(selectedState(node({ props: { 'aria-selected': 'false' } }))).toBe(false);
+    expect(selectedState(node({ owner: { accessibilityState: { selected: false } } }))).toBe(false);
+    expect(selectedState(node({ owner: { 'aria-selected': true } }))).toBe(true);
+    expect(selectedState(node({ props: { accessibilityState: { checked: true } } }))).toBeUndefined();
+    const r = tree(
+      { testID: 'tab-home', role: 'tab', props: { accessibilityState: { selected: true } } },
+      { testID: 'tab-settings', role: 'tab', props: { 'aria-selected': false } },
+      { testID: 'plain' },
+    );
+    expect(summarize(r[0]!, VIEWPORT).selected).toBe(true);
+    expect(summarize(r[2]!, VIEWPORT)).not.toHaveProperty('selected');
+    expect(evaluate(r, { type: 'selected', matcher: { id: 'tab-home' } }, VIEWPORT).pass).toBe(true);
+    expect(evaluate(r, { type: 'notSelected', matcher: { id: 'tab-home' } }, VIEWPORT)).toMatchObject({ pass: false, expected: false, actual: true });
+    expect(evaluate(r, { type: 'notSelected', matcher: { id: 'tab-settings' } }, VIEWPORT).pass).toBe(true);
+    expect(evaluate(r, { type: 'selected', matcher: { id: 'tab-settings' } }, VIEWPORT).pass).toBe(false);
+    // strict, like checked: an element that says nothing about being selected fails both
+    expect(evaluate(r, { type: 'selected', matcher: { id: 'plain' } }, VIEWPORT)).toMatchObject({ pass: false, actual: null });
+    expect(evaluate(r, { type: 'notSelected', matcher: { id: 'plain' } }, VIEWPORT).pass).toBe(false);
+    // the selected one of several, with anyOf: which alternative it is comes with the element
+    const ev = evaluate(r, { type: 'visible', matcher: { anyOf: [{ id: 'nope' }, { id: 'tab-settings' }] } }, VIEWPORT);
+    expect(ev.pass).toBe(true);
+    expect(ev.elements.map((e) => [e.testID, e.alternative])).toEqual([['tab-settings', 1]]);
+  });
 
   it('focused / enabled / checked and their opposites', () => {
     const r = roots();

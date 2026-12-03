@@ -87,6 +87,20 @@ await app.tap({ type: SemanticType.button, has: { text: 'Buy milk' } });
 await app.tap({ type: SemanticType.button, not: { id: 'cancel' } });
 ```
 
+### `anyOf` {#anyof}
+
+候補のうち少なくとも1つにマッチする要素です。候補はそれぞれマッチャーまたはtestIDです。「ホーム画面かログイン画面」「リスト、空のメッセージ、エラーのいずれか」のような条件に使います。マッチャーを書けるところならどこでも使え、アサーションはどれかが現れるまで待つので、テストにループは要りません。
+
+```ts
+// サインインの後：2つの画面のどちらかが表示される
+const [shown] = await app.expectVisible({ anyOf: ['home-screen', { text: 'Sign in' }] });
+if (shown.alternative === 1) {
+  // ログイン画面：`alternative`はマッチした候補のインデックス
+}
+```
+
+マッチャーのほかのフィールドも一緒に効きます（`{ type: SemanticType.button, anyOf: [...] }`：候補のどれかであるボタン）。`within` / `index`は候補ではなく、`anyOf`を持つマッチャーに書きます。`text`を持つ候補は、[`text`](#text)を単独で使うときと同じく、そのテキストを持つ最も深い要素を返します。
+
 ### `within` {#within}
 
 このマッチャーにマッチする唯一の要素の内側にある要素です（Detoxの`withAncestor`）。

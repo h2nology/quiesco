@@ -15,7 +15,7 @@ artifacts/<date-time>-<platform>/<nnn>-<test name>/
 
 | 成果物 | 条件 | 内容 |
 |---|---|---|
-| 失敗時の証跡 | テストが失敗したとき | `failure.png`：失敗した呼び出しに関わる要素（アサーションの要素、遮られたターゲット、複数のマッチ）を赤枠で囲んだ画面。`elements.json`：現在のルートと、testID・ラベル・自身のテキストを持つすべての要素（表示されているか、されていなければその理由）。`element-tree.json`。`idle-state.json`：何がビジーだったか |
+| 失敗時の証跡 | テストが失敗したとき | `failure.png`：失敗した呼び出しに関わる要素（アサーションの要素、遮られたターゲット、複数のマッチ）を赤枠で囲んだ画面。`elements.json`：現在のルートと、testID・ラベル・自身のテキストを持つすべての要素（表示されているか、されていなければその理由）。`element-tree.json`。`idle-state.json`：何がビジーだったか。`environment.json`：Quiescoとアプリ内のエージェントのバージョン、プラットフォーム、アプリのJSの出どころ |
 | 保存したスクリーンショット | [`screenshot(…, { name })`](./api-screenshots) | `<name>.png` |
 | `video` | ポリシーによる | iOS：`simctl io recordVideo`（MP4）。Android：`screenrecord`（MP4、3分ごとに新しいセグメント）。Web：Playwrightのスクリーンキャスト（WebM）。ファイルパスとして添付されます |
 | `logs` | ポリシーによる | `device.log`。iOS：アプリプロセスの統合ログ（`log stream`、info以上）。Android：アプリのuidのlogcat。Web：ページのコンソールとキャッチされないエラー。最後の300行はインラインで添付されます |

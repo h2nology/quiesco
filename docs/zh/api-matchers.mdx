@@ -87,6 +87,20 @@ await app.tap({ type: SemanticType.button, has: { text: 'Buy milk' } });
 await app.tap({ type: SemanticType.button, not: { id: 'cancel' } });
 ```
 
+### `anyOf` {#anyof}
+
+元素与其中至少一个备选相符，每个备选是一个匹配器或一个 testID：「首页或登录页」「列表、空提示或错误提示」。凡是能写匹配器的地方都能用；断言会一直等到其中任何一个出现，测试里不需要循环。
+
+```ts
+// 登录之后：两个页面之一会出现
+const [shown] = await app.expectVisible({ anyOf: ['home-screen', { text: 'Sign in' }] });
+if (shown.alternative === 1) {
+  // 是登录页：`alternative` 是相符的那个备选的序号
+}
+```
+
+匹配器的其他字段同样生效（`{ type: SemanticType.button, anyOf: [...] }`：是其中之一的按钮）；`within` / `index` 写在带 `anyOf` 的匹配器上，不写在备选里。带 `text` 的备选返回带有该文本的最深层元素，和单独使用 [`text`](#text) 时一样。
+
 ### `within` {#within}
 
 元素位于这个匹配器所匹配的唯一元素内部（Detox 的 `withAncestor`）。

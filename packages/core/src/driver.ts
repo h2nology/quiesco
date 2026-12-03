@@ -418,6 +418,13 @@ export class Driver {
   expectNotChecked(target: MatcherInput, opts?: CallOptions): Promise<ElementSummary[]> {
     return this.assert({ type: 'notChecked', matcher: toMatcher(target) }, opts);
   }
+  /** A tab, segment or menu item that is selected (`accessibilityState.selected` / `aria-selected`). */
+  expectSelected(target: MatcherInput, opts?: CallOptions): Promise<ElementSummary[]> {
+    return this.assert({ type: 'selected', matcher: toMatcher(target) }, opts);
+  }
+  expectNotSelected(target: MatcherInput, opts?: CallOptions): Promise<ElementSummary[]> {
+    return this.assert({ type: 'notSelected', matcher: toMatcher(target) }, opts);
+  }
   /** Input text, switch state, slider / picker value or accessibilityValue equals (or matches) `expected`. */
   /**
    * The element's value. A date / time picker's value is what it shows, in the device's local time:

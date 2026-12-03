@@ -155,3 +155,23 @@ npx quiesco test --platform ios
 `quiesco test` sets `QUIESCO_PLATFORM` and runs `vitest run`; other arguments go to Vitest
 ([`quiesco test`](./cli#quiesco-test)). Running `npx vitest run` yourself also works with
 `QUIESCO_PLATFORM` set, but then Metro is not started for you.
+
+### A test's console output {#console-output}
+
+`quiesco test` does not touch what a test prints: Vitest collects `console.log` / `console.error` per test
+and its reporter prints them (`stdout | file > test`). Which ones depends on the reporter:
+
+- The `default` reporter prints them for every test.
+- Run by an AI coding agent (Vitest sees the agent's environment variables, e.g. `AI_AGENT`, `CLAUDECODE`),
+  Vitest uses its `minimal` reporter, which prints them **for failed tests only**. So a `console.log` in a
+  passing test shows nothing, while `process.stdout.write` (not collected by Vitest) still shows.
+
+To see the output of every test, pass `--silent=false` (or set `test.silent: false`), or choose the
+reporter yourself:
+
+```sh
+npx quiesco test --platform ios --silent=false
+npx quiesco test --platform ios --reporter=default
+```
+
+The app's own `console.*` is another thing: [`logLevel`](./config#top-level) forwards it.

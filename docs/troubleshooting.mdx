@@ -165,6 +165,14 @@ Quiesco's packages (`quiesco`, `@quiesco/*`) are released together and only work
 Quiesco package at that version and updates the files older versions wrote. Or install the same version of
 every Quiesco package in one command yourself, e.g. `pnpm add -D quiesco@0.4.0 @quiesco/core@0.4.0 …`.
 
+- **`VERSION_MISMATCH` after an upgrade**
+  (`The app runs @quiesco/agent 0.15.4, but the tests run Quiesco 0.15.5`):
+  the packages are upgraded, but the app still runs the JS from before. A run stops on this,
+  because failures of the old agent would look like regressions of the new version. A dev server may keep
+  serving the old agent from its cache: stop it and start it once with `npx expo start --clear` (when
+  `quiesco test` starts it, add `'--clear'` to [`devServer.command`](./config#devserver) for one run). An
+  app with its JS built in, or a one-off export, is built again. Every failed test's evidence has both
+  versions in `environment.json`.
 - **`^0.x` does not reach the next minor:** `^0.3.0` allows 0.3.x but not 0.4.0. Upgrade explicitly.
 - **pnpm's `minimumReleaseAge`:** by default pnpm 12 skips versions published less than a day ago when
   it resolves a range or `latest`, and takes an older one instead: on the day of a release,

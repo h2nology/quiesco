@@ -139,3 +139,19 @@ npx quiesco test --platform ios
 ```
 
 `quiesco test` 会设置 `QUIESCO_PLATFORM` 并运行 `vitest run`；其他参数原样传给 Vitest（[`quiesco test`](./cli#quiesco-test)）。设置好 `QUIESCO_PLATFORM` 后自己运行 `npx vitest run` 也可以，但这样不会自动启动 Metro。
+
+### 测试的控制台输出 {#console-output}
+
+`quiesco test` 不会改动测试打印的内容：Vitest 按测试收集 `console.log` / `console.error`，由它的 reporter 打印出来（`stdout | file > test`）。打印哪些取决于 reporter：
+
+- `default` reporter 会打印每个测试的输出。
+- 由 AI 编码代理运行时（Vitest 会识别代理的环境变量，如 `AI_AGENT`、`CLAUDECODE`），Vitest 改用 `minimal` reporter，它**只打印失败测试**的输出。所以通过的测试里的 `console.log` 什么也不显示，而 `process.stdout.write`（Vitest 不收集）仍会显示。
+
+要看到每个测试的输出，传入 `--silent=false`（或设置 `test.silent: false`），或者自己指定 reporter：
+
+```sh
+npx quiesco test --platform ios --silent=false
+npx quiesco test --platform ios --reporter=default
+```
+
+App 自己的 `console.*` 是另一回事：由 [`logLevel`](./config#top-level) 转发。

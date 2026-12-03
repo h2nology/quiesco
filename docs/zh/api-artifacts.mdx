@@ -15,7 +15,7 @@ artifacts/<date-time>-<platform>/<nnn>-<test name>/
 
 | 产物 | 何时生成 | 内容 |
 |---|---|---|
-| 失败证据 | 测试失败时 | `failure.png`：用红框标出失败调用所涉及元素的屏幕截图（断言的元素、被遮挡的目标、多个匹配）。`elements.json`：当前路由，以及所有带 testID、标签或自身文本的元素，附带是否可见以及不可见的原因。`element-tree.json`。`idle-state.json`：当时有什么在忙碌 |
+| 失败证据 | 测试失败时 | `failure.png`：用红框标出失败调用所涉及元素的屏幕截图（断言的元素、被遮挡的目标、多个匹配）。`elements.json`：当前路由，以及所有带 testID、标签或自身文本的元素，附带是否可见以及不可见的原因。`element-tree.json`。`idle-state.json`：当时有什么在忙碌。`environment.json`：Quiesco 和 App 中 agent 的版本、平台，以及 App 的 JS 来自哪里 |
 | 保存的截图 | [`screenshot(…, { name })`](./api-screenshots) | `<name>.png` |
 | `video` | 按策略 | iOS：`simctl io recordVideo`（MP4）。Android：`screenrecord`（MP4，每 3 分钟一个新片段）。Web：Playwright 的录屏（WebM）。以文件路径的形式附加 |
 | `logs` | 按策略 | `device.log`。iOS：App 进程的统一日志（`log stream`，info 及以上级别）。Android：App uid 的 logcat。Web：页面控制台和未捕获的错误。最后 300 行内联附加 |

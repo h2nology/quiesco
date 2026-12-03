@@ -88,6 +88,7 @@ App 中未捕获的错误会让当前步骤失败——这通常是真正的 bug
 
 Quiesco 的包（`quiesco`、`@quiesco/*`）一起发布，只有版本相同时才能配合工作。`npx quiesco doctor` 会检查这一点以及脚本中用到的命令。升级时，运行 `npx quiesco@latest init --upgrade`（[升级项目](./cli#quiesco-init-upgrade)）：它会把所有 Quiesco 包装成那个版本，并更新旧版本写入的文件。也可以自己用一条命令把所有 Quiesco 包装成同一版本，例如 `pnpm add -D quiesco@0.4.0 @quiesco/core@0.4.0 …`。
 
+- **升级后出现 `VERSION_MISMATCH`**（`The app runs @quiesco/agent 0.15.4, but the tests run Quiesco 0.15.5`）：包已经升级，但 App 运行的还是升级前的 JS。运行会就此停止，因为旧 agent 的失败看起来会像新版本的回归。开发服务器可能仍从缓存里提供旧的 agent：停掉它，用 `npx expo start --clear` 启动一次（由 `quiesco test` 启动时，在 [`devServer.command`](./config#devserver) 里加上 `'--clear'` 跑一次）。JS 内嵌在 App 里的构建或一次性导出，则重新构建。每个失败测试的证据里，`environment.json` 都记有两边的版本。
 - **`^0.x` 不会升到下一个 minor：** `^0.3.0` 允许 0.3.x，但不允许 0.4.0。请显式升级。
 - **pnpm 的 `minimumReleaseAge`：** pnpm 12 默认在解析版本范围或 `latest` 时跳过发布不到一天的版本，改用更旧的版本：发布当天 `pnpm add -D quiesco` 装到的是上一个版本。确切版本（`quiesco@0.4.0`，`quiesco init` 就是这样指定的）会被安装，并加到 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` 中。自己设置 `minimumReleaseAge` 后，pnpm 会先询问（此时 `minimumReleaseAgeStrict` 默认为 `true`）。
 
