@@ -39,6 +39,7 @@ export default function Controls() {
   const [stepper, setStepper] = useState(5);
   const [lastAction, setLastAction] = useState('');
   const [view, setView] = useState(0);
+  const [link, setLink] = useState('');
 
   const onAction = (e: AccessibilityActionEvent) => {
     const name = e.nativeEvent.actionName;
@@ -91,6 +92,26 @@ export default function Controls() {
           <Text testID="due-value">{`${isoDate(due)} ${String(due.getHours()).padStart(2, '0')}:${String(due.getMinutes()).padStart(2, '0')}`}</Text>
         </View>
 
+        {/* Links inside a sentence: a <Text> in a <Text> has no view of its own (issue #136). */}
+        <Text testID="terms-line" style={styles.terms}>
+          继续使用即表示你已经阅读并同意我们的
+          <Text testID="terms-link" accessibilityRole="link" style={styles.link} onPress={() => setLink('terms')}>
+            服务条款
+          </Text>
+          ，以及这份写得很长、需要换行才能放下的
+          <Text testID="privacy-link" accessibilityRole="link" style={styles.link} onPress={() => setLink('privacy')} onLongPress={() => setLink('privacy-long')}>
+            隐私政策
+          </Text>
+          。
+        </Text>
+        <Text testID="link-cut" numberOfLines={1} style={styles.terms}>
+          这一行只显示一行，放不下的内容会被截掉，所以后面这个链接是看不见的：
+          <Text testID="cut-link" style={styles.link} onPress={() => setLink('cut')}>
+            被截掉的链接
+          </Text>
+        </Text>
+        <Text testID="link-last">{link}</Text>
+
         <View style={styles.row}>
           <View
             testID="stepper"
@@ -128,6 +149,8 @@ export default function Controls() {
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 16, backgroundColor: 'white' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  terms: { fontSize: 15, lineHeight: 22 },
+  link: { color: '#2563eb', textDecorationLine: 'underline' },
   slider: { flex: 1, height: 40 },
   picker: { alignSelf: 'stretch' },
   segmented: { flex: 1 },

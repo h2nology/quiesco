@@ -316,3 +316,37 @@ describe('touches at a point wait for the keyboard quiet period (touchReasons)',
     expect(b.tap).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('a text nested in a text (issue #136)', () => {
+  const link = (located: boolean) =>
+    tree({ type: 'RCTText', testID: 'terms-line', tag: 7, rect: { x: 20, y: 300, width: 300, height: 40 }, children: [{ type: 'RCTVirtualText', testID: 'terms', runIn: located, rect: located ? { x: 120, y: 320, width: 60, height: 20 } : { x: 20, y: 300, width: 300, height: 40 } }] });
+  const withGesture = () => ({ ...bridge([{ x: 20, y: 300, width: 300, height: 40 }]), gesture: vi.fn(async (_tag: number, _path: number[]) => ({ handled: true })) });
+  const performer = (b: ReturnType<typeof withGesture>, roots: ReturnType<typeof tree>, locateText?: () => Promise<void>) =>
+    nativePerformer({ bridge: b, clock, roots: () => roots, viewport: () => ({ width: 400, height: 800 }), action: 'tap', matcher: { id: 'terms' }, deadline: Date.now() + 5000, ...(locateText !== undefined ? { locateText } : {}) });
+
+  it('is touched through the view of its outer text, where its characters are', async () => {
+    const b = withGesture();
+    const roots = link(true);
+    await performer(b, roots).tap(roots[0]!.children[0]!);
+    expect(b.locate).toHaveBeenCalledWith(7);
+    expect(b.gesture).toHaveBeenCalledExactlyOnceWith(7, [150, 330, 0, 150, 330, 50]);
+    await performer(b, roots).multiTap(roots[0]!.children[0]!, 2);
+    expect(b.tap).toHaveBeenCalledExactlyOnceWith(-1, 150, 330, 50, 2);
+  });
+
+  it('asks for its place when it is not known; an app that cannot tell says what to do', async () => {
+    const b = withGesture();
+    const roots = link(false);
+    const target = roots[0]!.children[0]!;
+    const locateText = vi.fn(async () => {
+      target.spec.runIn = true;
+      target.rect = { x: 120, y: 320, width: 60, height: 20 };
+    });
+    await performer(b, roots, locateText).longPress(target, 300);
+    expect(locateText).toHaveBeenCalledOnce();
+    expect(b.gesture).toHaveBeenCalledExactlyOnceWith(7, [150, 330, 0, 150, 330, 300]);
+
+    const old = link(false);
+    await expect(performer(withGesture(), old).tap(old[0]!.children[0]!)).rejects.toMatchObject({ errorName: 'ACTION_NOT_SUPPORTED', message: expect.stringContaining('text inside another text') });
+  });
+});

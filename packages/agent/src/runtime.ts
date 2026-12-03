@@ -360,6 +360,7 @@ export class AgentRuntime {
     const h = (this.handlers as Record<string, ((p: unknown) => Promise<unknown>) | undefined>)[method];
     if (h === undefined) throw new MethodNotFound(method);
     await this.calibrateCoordinates();
+    await this.locateTextRuns();
     if (!TIMED.has(method)) return h(params ?? {});
     // Phase 6.9 timeline: how much of the call was spent waiting for idle (calls run one at a time), and
     // the steps of a multi-step action (issue #78).
@@ -407,6 +408,21 @@ export class AgentRuntime {
       });
     } catch {
       // keep the previous offset; the call itself reports what is wrong
+    }
+  }
+
+  /**
+   * Issue #136: where the texts nested in other texts are drawn, for those not known yet (they have no
+   * view, FiberAdapter.locateTextRuns). Before every call and after every wait for idle: what comes next
+   * reads rects. Costs a native call only when the screen has such a text whose paragraph changed.
+   */
+  private async locateTextRuns(): Promise<void> {
+    const rects = this.nativeModule()?.textRects;
+    if (rects === undefined) return;
+    try {
+      await this.adapter.locateTextRuns((tag, ranges, lines) => rects(tag, ranges, lines));
+    } catch {
+      // the tree could not be read: the call itself reports what is wrong
     }
   }
 
@@ -537,6 +553,7 @@ export class AgentRuntime {
     } finally {
       this.syncSpent += this.clock.now() - start;
     }
+    await this.locateTextRuns();
   }
 
   private sleep(ms: number): Promise<void> {
@@ -979,7 +996,8 @@ export class AgentRuntime {
     const viewport = (): ReturnType<FiberAdapter['viewport']> => this.adapter.viewport();
     const bridge: NativeBridge | null = this.nativeModule();
     if (bridge === null) return hostPerformer({ clock: this.clock, roots, hitRoots, viewport, matcher, deadline });
-    return nativePerformer({ bridge, clock: this.clock, roots, hitRoots, viewport, action, matcher, deadline, ...(settle !== undefined ? { settle } : {}) });
+    const locateText = (): Promise<void> => this.locateTextRuns();
+    return nativePerformer({ bridge, clock: this.clock, roots, hitRoots, viewport, action, matcher, deadline, locateText, ...(settle !== undefined ? { settle } : {}) });
   }
 
   /** scrollTo loops in the agent; with host-injected input it scrolls with the JS fallback instead. */

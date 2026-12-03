@@ -54,6 +54,11 @@ export interface HostNode {
   /** React view tag of the underlying native view (Fabric), or null (web, unmounted). */
   nativeTag(): number | null;
   /**
+   * For a text nested in another text on native (`<Text>a <Text>link</Text></Text>`, issue #136): it has
+   * no view of its own, its characters are drawn by the outer text. Null for every other element.
+   */
+  textRun?(): TextRun | null;
+  /**
    * Whether `other` is the same rendered element. HostNode objects are rebuilt on every tree walk, so
    * identity is the underlying host instance (Fabric instance / DOM element), not the object.
    */
@@ -92,6 +97,20 @@ export interface HostNode {
   findProps(test: PropsTest, maxDepth?: number): PropsRef | null;
   /** Nearest ancestor class component instance with a method `name` (e.g. ScrollView's `scrollTo`). */
   findInstance(method: string): InstanceRef | null;
+}
+
+/** Where a nested text is within the text that draws it (issue #136). */
+export interface TextRun {
+  /** The outermost text: the one with a native view. */
+  paragraph: HostNode;
+  /** The run's characters in the paragraph's string, in UTF-16 units. */
+  start: number;
+  length: number;
+  /**
+   * Whether `measure()` gives the place of the run itself (asked from @quiesco/native). False: it gives
+   * the paragraph's rect, which says whether the run can be on screen but not where to touch it.
+   */
+  located: boolean;
 }
 
 export interface HandlerRef {

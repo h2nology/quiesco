@@ -68,6 +68,8 @@ export type NativeModuleLike = NativeBridge & {
   webviewAddStartScript?(tag: number, source: string): Promise<boolean>;
   /** Show / hide a scroll view's indicators (Phase 6.9 full-page screenshots); what they were: 1 shown, 0 hidden, -1 not found. */
   setScrollIndicators?(tag: number, visible: boolean): Promise<number>;
+  /** Where parts of a text view's string are drawn (issue #136), see FiberAdapter.locateTextRuns. */
+  textRects?(tag: number, ranges: number[], numberOfLines: number): Promise<number[]>;
 };
 
 interface RN {

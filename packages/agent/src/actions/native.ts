@@ -81,6 +81,8 @@ export interface NativeContext {
   deadline: number;
   /** Wait until the app is idle (sync), between the steps of an action. */
   settle?: () => Promise<void>;
+  /** Ask the native side where the nested texts on screen are drawn (issue #136). */
+  locateText?: () => Promise<void>;
 }
 
 const TAP_HOLD_MS = 50;
@@ -324,6 +326,31 @@ export function nativePerformer(ctx: NativeContext): ActionPerformer {
     ]);
   };
 
+  /**
+   * Issue #136: a text nested in another text has no view; the touch goes to the outer text's view, at
+   * the place of the nested one's characters. Other elements: unchanged.
+   */
+  const touchable = async (node: HostNode, point: Point | undefined): Promise<{ node: HostNode; point: Point | undefined }> => {
+    let run = node.textRun?.() ?? null;
+    if (run === null) return { node, point };
+    if (!run.located) {
+      // The paragraph was laid out again since the target was found.
+      await ctx.locateText?.();
+      run = node.textRun?.() ?? null;
+    }
+    const own = node.measure();
+    const outer = run?.paragraph.measure() ?? null;
+    if (run === null || !run.located || own === null || outer === null) {
+      throw new QuiescoError('ACTION_NOT_SUPPORTED', `${describe(node)} is a text inside another text: it has no view of its own, and the installed app cannot tell where its characters are drawn`, {
+        action: ctx.action,
+        platform: 'native',
+        hint: 'rebuild the app (e2e build) with the current @quiesco/native (textRects), or pass { mode: "js" } to this call',
+      });
+    }
+    const at = point ?? { x: own.width / 2, y: own.height / 2 };
+    return { node: run.paragraph, point: { x: own.x - outer.x + at.x, y: own.y - outer.y + at.y } };
+  };
+
   /** Content direction → finger direction (scroll down = finger moves up). */
   const fingerFor = (content: Direction): Direction => ({ up: 'down', down: 'up', left: 'right', right: 'left' } as const)[content];
 
@@ -355,17 +382,26 @@ export function nativePerformer(ctx: NativeContext): ActionPerformer {
     async tap(node, point) {
       // Partly visible (e.g. at the edge of a list): the center of the visible part (issue #45).
       point ??= visibleCenterPoint(node, ctx.viewport());
+      ({ node, point } = await touchable(node, point));
       if (point !== undefined) return pressAt(node, point, TAP_HOLD_MS);
       const { tag } = await ready(node);
       await bridge.tap(tag, 0, 0, TAP_HOLD_MS, 1);
     },
     async longPress(node, durationMs, point) {
       point ??= visibleCenterPoint(node, ctx.viewport());
+      ({ node, point } = await touchable(node, point));
       if (point !== undefined) return pressAt(node, point, durationMs ?? LONG_PRESS_MS);
       const { tag } = await ready(node);
       await bridge.tap(tag, 0, 0, durationMs ?? LONG_PRESS_MS, 1);
     },
     async multiTap(node, count) {
+      const at = await touchable(node, visibleCenterPoint(node, ctx.viewport()));
+      if (at.node !== node && at.point !== undefined) {
+        // In its outer text's view (issue #136): at a window point.
+        const { rect } = await ready(at.node, at.point);
+        await bridge.tap(-1, rect.x + at.point.x, rect.y + at.point.y, TAP_HOLD_MS, count);
+        return;
+      }
       const { tag } = await ready(node);
       await bridge.tap(tag, 0, 0, TAP_HOLD_MS, count);
     },

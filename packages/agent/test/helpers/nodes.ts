@@ -11,6 +11,8 @@ export interface NodeSpec {
   text?: string;
   hidden?: boolean;
   rect?: Rect | null;
+  /** A text nested in its parent text (no view of its own, issue #136); the value: whether its place is known. */
+  runIn?: boolean;
   props?: Record<string, unknown>;
   /** Props of the composite components that render this host (ownerProps / findHandler). */
   owner?: Record<string, unknown>;
@@ -95,6 +97,9 @@ export function node(spec: NodeSpec, parent: MutableNode | null = null): Mutable
     },
     findInstance: () => spec.instance ?? null,
     nativeTag: () => spec.tag ?? null,
+    textRun() {
+      return spec.runIn === undefined || this.parent === null ? null : { paragraph: this.parent, start: 0, length: 1, located: spec.runIn };
+    },
     // Same element = built from the same spec object (mirrors "same host instance").
     isSameElement(other) {
       return (other as unknown as { spec?: NodeSpec }).spec === spec;

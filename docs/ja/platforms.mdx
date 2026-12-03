@@ -55,6 +55,7 @@ description: "iOS、Android、Webの比較：入力、権限、システムダ�
 | 成果物：動画（Phase 6.9） | シナリオごとに`simctl io recordVideo --codec=h264`（MP4。約0.2秒で開始） | デバイス上の`screenrecord`（MP4、3分ごとのセグメント、後で取り出す） | Playwrightの`page.screencast`（WebM）。再起動すると新しいセグメントが始まる |
 | 成果物：デバイスログ | アプリのプロセスの`simctl spawn log stream`（info以上） | アプリの`logcat --uid`（再起動をまたいで残る） | ページの`console`と`pageerror` |
 | ページ全体 / 要素全体のスクリーンショット | プログラムでスクロールしながら1画面ごとに`simctl io screenshot`を撮り、つなぎ合わせる。インジケーターは`@quiesco/native`（`setScrollIndicators`）で非表示にする | `screencap`で同様。スクロールバー（スクロールのたびにしばらく描画される）も同じ方法で非表示にする | Playwrightのスクリーンショットで同様。RN-webのScrollViewは`div`なので、ページの`fullPage`スクリーンショットではカバーできない |
+| `<Text>`の中の`<Text>`（文中のリンク） | 自身のビューを持たない。rectはその文字が描画される位置で、`@quiesco/native`（`textRects`）が外側のテキストのレイアウトから読み取る。実タッチは外側のテキストのビューのその位置に送られる。`textRects`のないビルドでは外側のテキストのrectになり、実タッチは`ACTION_NOT_SUPPORTED`で失敗し、再ビルドを促すヒントが付く | 同左 | 自身のrectを持つ`<span>` |
 | `app.webview()`（Phase 6.8） | `@quiesco/native`が`WKWebView`内でスクリプトを評価し（`evaluateJavaScript`、約50ms）、ページのフックをドキュメント開始時の`WKUserScript`として追加する。タップは要素のウィンドウ上の位置へのタッチ | `android.webkit.WebView`で同様（`evaluateJavascript`、エミュレーターで120〜375ms）、androidx.webkitの`addDocumentStartJavaScript` | Playwrightのフレーム経由の`<iframe>`（クロスオリジンも可）を位置で選ぶ。タップ / 入力は他のプラットフォームと同じ |
 | 値コントロール、アクセシビリティアクション（nativeモード） | `@quiesco/native` ≥ Phase 6.3でビルドしたアプリが必要（`sliderInfo`、`wheelInfo`、`accessibilityAction`） | 同じ（`sliderInfo`、`accessibilityAction`） | — |
 

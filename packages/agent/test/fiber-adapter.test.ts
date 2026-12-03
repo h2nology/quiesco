@@ -285,6 +285,67 @@ describe('host tree (native)', () => {
     expect(adapter.getHostRoots()[0]!.measure()).toMatchObject({ y: 0 });
   });
 
+  describe('a text nested in a text has no view (issue #136)', () => {
+    const paragraph = (extra: Record<string, unknown> = {}) =>
+      host('RCTText', { __rect: { x: 20, y: 300, width: 300, height: 40 }, ...extra },
+        text('By continuing you agree to the '),
+        host('RCTVirtualText', { testID: 'terms', __rect: { x: 0, y: 0, width: 0, height: 0 } }, text('Terms '), host('RCTVirtualText', { testID: 'bold', __rect: { x: 0, y: 0, width: 0, height: 0 } }, text('of Use'))),
+        text(' and the '),
+        host('RCTVirtualText', { testID: 'privacy', __rect: { x: 0, y: 0, width: 0, height: 0 } }, text('Privacy Policy')),
+      );
+    const byId = (adapter: FiberAdapter, id: string) => {
+      const find = (n: ReturnType<FiberAdapter['getHostRoots']>[number]): typeof n | undefined => (n.testID === id ? n : n.children.map(find).find((x) => x !== undefined));
+      return adapter.getHostRoots().map(find).find((x) => x !== undefined)!;
+    };
+
+    it('is where its characters are drawn, once the native side was asked; before that, in its paragraph', async () => {
+      const { adapter, target } = setup();
+      renderWith(target, makeRoot(paragraph({ numberOfLines: 2 })));
+      const p = adapter.getHostRoots()[0]!;
+      expect(p.textRun?.()).toBeNull();
+      expect(byId(adapter, 'terms').textRun?.()).toMatchObject({ start: 31, length: 12, located: false });
+      expect(byId(adapter, 'bold').textRun?.()).toMatchObject({ start: 37, length: 6, located: false });
+      expect(byId(adapter, 'privacy').measure()).toEqual({ x: 20, y: 300, width: 300, height: 40 });
+
+      const rects = vi.fn(async (_tag: number, ranges: number[], _lines: number) => ranges.flatMap((v, i) => (i % 2 === 0 ? [v, 20, ranges[i + 1]! * 5, 20] : [])));
+      expect(await adapter.locateTextRuns(rects)).toBe(3);
+      expect(rects).toHaveBeenCalledExactlyOnceWith(p.nativeTag(), [31, 12, 37, 6, 52, 14], 2);
+      expect(byId(adapter, 'privacy').measure()).toEqual({ x: 72, y: 320, width: 70, height: 20 });
+      expect(byId(adapter, 'bold').measure()).toEqual({ x: 57, y: 320, width: 30, height: 20 });
+      expect(byId(adapter, 'terms').textRun?.()).toMatchObject({ located: true });
+      // known: not asked again
+      expect(await adapter.locateTextRuns(rects)).toBe(0);
+      expect(rects).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no size when its characters are not drawn, and stays in its paragraph when the native side cannot tell', async () => {
+      const { adapter, target } = setup();
+      renderWith(target, makeRoot(paragraph()));
+      await adapter.locateTextRuns(async () => [0, 0, 0, 0, 5, 5, 10, 10]);
+      expect(byId(adapter, 'terms').measure()).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+      expect(byId(adapter, 'bold').measure()).toEqual({ x: 25, y: 305, width: 10, height: 10 });
+      // no rect for the third: not a text view React Native draws
+      expect(byId(adapter, 'privacy').measure()).toEqual({ x: 20, y: 300, width: 300, height: 40 });
+      expect(byId(adapter, 'privacy').textRun?.()).toMatchObject({ located: false });
+      const again = vi.fn(async () => []);
+      await adapter.locateTextRuns(again);
+      expect(again).not.toHaveBeenCalled();
+    });
+
+    it('asks again when the native view was not there, and not on the web', async () => {
+      const { adapter, target } = setup();
+      renderWith(target, makeRoot(paragraph()));
+      expect(await adapter.locateTextRuns(async () => Promise.reject(new Error('view not found')))).toBe(0);
+      expect(await adapter.locateTextRuns(async () => new Array<number>(12).fill(1))).toBe(3);
+
+      const web = setup();
+      renderWith(web.target, makeRoot(host('div', { __rect: { x: 0, y: 0, width: 100, height: 20 } }, text('a '), host('span', {}, text('link')))), 'react-dom');
+      const rects = vi.fn(async () => []);
+      expect(await web.adapter.locateTextRuns(rects)).toBe(0);
+      expect(rects).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not calibrate web rects', async () => {
     const { adapter, target } = setup();
     renderWith(target, makeRoot(host('div', { __rect: { x: 0, y: 5, width: 10, height: 10 } })), 'react-dom');
