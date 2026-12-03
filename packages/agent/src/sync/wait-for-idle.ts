@@ -133,15 +133,20 @@ export class SyncEngine {
     const trackers = this.active();
     let wake: (() => void) | null = null;
     const unsubscribe = safe(() => this.onBackgroundChange?.(() => wake?.()), undefined);
-    const sleep = (ms: number) =>
+    /** `nextTask`: the next macrotask (`clock.nextTask`, not bound to frames where the platform has one). */
+    const sleep = (ms: number, nextTask = false) =>
       new Promise<void>((resolve) => {
+        let resolved = false;
         const done = () => {
+          if (resolved) return;
+          resolved = true;
           this.sleepers.delete(done);
           resolve();
         };
         wake = done;
         this.sleepers.add(done);
-        this.clock.setTimeout(done, ms);
+        if (nextTask && this.clock.nextTask !== undefined) this.clock.nextTask(done);
+        else this.clock.setTimeout(done, ms);
       });
     let busy: string[] | undefined;
     let described = { names: '', at: -Infinity };
@@ -187,7 +192,7 @@ export class SyncEngine {
         let busyNow = check(false);
         if (busyNow.length === 0) {
           if (safe(() => this.inBackground(), false)) return idle();
-          await sleep(0);
+          await sleep(0, true);
           busyNow = check(true);
           if (busyNow.length === 0) return idle();
         }

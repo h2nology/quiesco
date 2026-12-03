@@ -27,6 +27,12 @@ export interface Clock {
   setTimeout(cb: () => void, ms: number): unknown;
   clearTimeout(id: unknown): void;
   now(): number;
+  /**
+   * Optional: run `cb` in a later macrotask, as soon as possible. Default: `setTimeout(cb, 0)`, which on
+   * Android waits for the frame after next (a timer made from JS is due only at a frame that starts after
+   * it was made, about 33 ms).
+   */
+  nextTask?(cb: () => void): void;
 }
 
 type AnyFn = (...args: never[]) => unknown;
@@ -55,8 +61,27 @@ const g = globalThis as unknown as {
 };
 const realSetTimeout = g.setTimeout;
 const realClearTimeout = g.clearTimeout;
+/**
+ * React Native's runtime scheduler (new architecture), the one React schedules its work with. A task given
+ * to it runs on the JS thread right after the current task (a whole batch of due timers is one task), with
+ * the microtasks drained in between, and is not bound to frames.
+ */
+interface RuntimeScheduler {
+  unstable_scheduleCallback(priority: number, cb: () => void): unknown;
+}
+const NORMAL_PRIORITY = 3;
+function runtimeScheduler(): RuntimeScheduler | undefined {
+  const s = (globalThis as { nativeRuntimeScheduler?: Partial<RuntimeScheduler> }).nativeRuntimeScheduler;
+  return typeof s?.unstable_scheduleCallback === 'function' ? (s as RuntimeScheduler) : undefined;
+}
+
 export const realClock: Clock = {
   setTimeout: (cb, ms) => realSetTimeout.call(globalThis, cb, ms),
   clearTimeout: (id) => realClearTimeout.call(globalThis, id),
   now: () => Date.now(),
+  nextTask: (cb) => {
+    const scheduler = runtimeScheduler();
+    if (scheduler === undefined) realSetTimeout.call(globalThis, cb, 0);
+    else scheduler.unstable_scheduleCallback(NORMAL_PRIORITY, cb);
+  },
 };
