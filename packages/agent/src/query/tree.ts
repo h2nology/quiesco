@@ -5,7 +5,7 @@
 import type { ElementBrief, ElementSummary, JsonValue, Rect, TreeNode } from '@quiesco/protocol';
 
 import type { HostNode, Viewport } from '../fiber-adapter';
-import { checkedState, elementValue, isEnabled, isFocusedWidget, semanticType, widgetLabel } from './semantic';
+import { checkedState, elementValue, selectedState, isEnabled, isFocusedWidget, semanticType, widgetLabel } from './semantic';
 import { invisibleReason, visibleRatio } from './visibility';
 
 /** Props never worth sending: structural, or huge and useless for assertions. */
@@ -67,6 +67,8 @@ export function summarize(node: HostNode, viewport: Viewport | null): ElementSum
   if (kind !== undefined) s.semanticType = kind;
   const checked = checkedState(node, kind);
   if (checked !== undefined) s.checked = checked;
+  const selected = selectedState(node, kind);
+  if (selected !== undefined) s.selected = selected;
   const value = elementValue(node, kind);
   if (value !== undefined) s.value = value;
   return s;

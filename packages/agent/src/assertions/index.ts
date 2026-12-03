@@ -5,7 +5,7 @@
  * Semantics with several matches (no `index`):
  * - visible: at least one match is visible. notVisible: no match is visible (no match at all passes).
  * - exists: at least one match. notExists: no match. count: number of matches.
- * - text / prop / focused / enabled / checked / value / label (and their negations): exactly one match
+ * - text / prop / focused / enabled / checked / selected / value / label (and their negations): exactly one match
  *   is required; otherwise the assertion fails (and is retried).
  * - visible with `ratio`: at least one match shows at least that fraction of its area.
  */
@@ -14,7 +14,7 @@ import type { AssertionSpec, ElementSummary, JsonValue, TextMatch } from '@quies
 import { pickerValueMatches } from '../date-value';
 import { QuiescoError } from '../errors';
 import type { HostNode, Viewport } from '../fiber-adapter';
-import { findAll, summarize, toJsonValue, toRegExp } from '../query';
+import { findAll, matchedAlternative, summarize, toJsonValue, toRegExp } from '../query';
 
 /** `{ date: ISO }` (how the driver sends a Date) as a Date; null for anything else. */
 function dateValue(v: unknown): Date | null {
@@ -86,7 +86,12 @@ function evaluatePositive(roots: readonly HostNode[], spec: AssertionSpec, viewp
     if (spec.type === 'notExists' || spec.type === 'notVisible') return { pass: true, expected: spec.type, actual: e.message, elements: [] };
     return { pass: false, expected: spec.type, actual: e.message, elements: [] };
   }
-  const elements = nodes.map((n) => summarize(n, viewport));
+  const elements = nodes.map((n) => {
+    const s = summarize(n, viewport);
+    // Issue #134: which alternative of an `anyOf` each element is.
+    const alternative = matchedAlternative(n, spec.matcher);
+    return alternative === undefined ? s : { ...s, alternative };
+  });
 
   /** Single-element state assertions: `pick` reads the state from the element's summary. */
   const stateOf = (expected: JsonValue, pick: (e: ElementSummary) => JsonValue | undefined, ok: (actual: JsonValue | undefined) => boolean): Evaluation => {
@@ -120,6 +125,10 @@ function evaluatePositive(roots: readonly HostNode[], spec: AssertionSpec, viewp
       return stateOf(true, (e) => e.checked, (a) => a === true);
     case 'notChecked':
       return stateOf(false, (e) => e.checked, (a) => a === false);
+    case 'selected':
+      return stateOf(true, (e) => e.selected, (a) => a === true);
+    case 'notSelected':
+      return stateOf(false, (e) => e.selected, (a) => a === false);
     case 'label':
       return stateOf(describeText(spec.expected), (e) => e.label, (a) => typeof a === 'string' && textMatches(a, spec.expected));
     case 'value': {
@@ -166,6 +175,9 @@ export function assertionMessage(spec: AssertionSpec, ev: Evaluation, timeoutMs:
   const what = spec.type === 'prop' ? `prop "${spec.prop}" of ${matcherText}` : matcherText;
   if (spec.type === 'checked' || spec.type === 'notChecked') {
     return `expect ${spec.type} failed after ${timeoutMs}ms for ${what}: expected checked=${JSON.stringify(ev.expected)}, actual ${ev.actual === null ? 'no checked state (not a switch, checkbox or radio, and no accessibilityState.checked)' : JSON.stringify(ev.actual)}`;
+  }
+  if (spec.type === 'selected' || spec.type === 'notSelected') {
+    return `expect ${spec.type} failed after ${timeoutMs}ms for ${what}: expected selected=${JSON.stringify(ev.expected)}, actual ${ev.actual === null ? 'no selected state (no accessibilityState.selected / aria-selected)' : JSON.stringify(ev.actual)}`;
   }
   return `expect ${spec.type} failed after ${timeoutMs}ms for ${what}: expected ${JSON.stringify(ev.expected)}, actual ${JSON.stringify(ev.actual)}`;
 }

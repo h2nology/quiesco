@@ -1,7 +1,8 @@
 /**
  * Hidden value-control playground (opened by the `openControls` backdoor), for
  * features/values.feature (Phase 6.3): a slider, a switch, a picker, a segmented control, a date field,
- * a due date and time picked separately (issue #18) and an adjustable stepper with accessibility actions. Each control shows its value in a text next to it.
+ * a due date and time picked separately (issue #18), an adjustable stepper with accessibility actions and a
+ * row of tabs with a selected state (issue #134). Each control shows its value in a text next to it.
  */
 import Slider from '@react-native-community/slider';
 import { Picker } from '@react-native-picker/picker';
@@ -9,7 +10,7 @@ import SegmentedControlClass from '@react-native-segmented-control/segmented-con
 import type { SegmentedControlProps } from '@react-native-segmented-control/segmented-control';
 import { useState } from 'react';
 import type { ComponentType } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { AccessibilityActionEvent } from 'react-native';
 
 import { DateField } from '../components/DateField';
@@ -18,6 +19,7 @@ import { ScreenTransition } from '../components/ScreenTransition';
 
 export const FRUITS = ['苹果', '香蕉', '樱桃', '榴莲', '葡萄', '芒果', '橙子', '桃子', '梨', '西瓜'] as const;
 const SIZES = ['S', 'M', 'L'] as const;
+const VIEWS = ['列表', '看板', '日历'] as const;
 // Its class typings predate React 19's JSX types.
 const SegmentedControl = SegmentedControlClass as unknown as ComponentType<SegmentedControlProps>;
 
@@ -36,6 +38,7 @@ export default function Controls() {
   const [due, setDue] = useState(() => new Date(2026, 10, 15, 9, 0));
   const [stepper, setStepper] = useState(5);
   const [lastAction, setLastAction] = useState('');
+  const [view, setView] = useState(0);
 
   const onAction = (e: AccessibilityActionEvent) => {
     const name = e.nativeEvent.actionName;
@@ -103,6 +106,20 @@ export default function Controls() {
           </View>
           <Text testID="stepper-last">{lastAction}</Text>
         </View>
+
+        {/* Tabs: the selected one says so in its accessibility state (issue #134). */}
+        <View style={styles.row} accessibilityRole="tablist">
+          {VIEWS.map((label, i) => (
+            <Pressable key={label} testID={`view-tab-${i}`} accessibilityRole="tab" accessibilityState={{ selected: view === i }} onPress={() => setView(i)} style={[styles.tab, view === i && styles.tabSelected]}>
+              <Text>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {/* A row whose testID is on the container: its text is its children's (issue #134). */}
+        <View testID="view-row" style={styles.row}>
+          <Text>视图</Text>
+          <Text>{VIEWS[view]}</Text>
+        </View>
       </ScrollView>
     </ScreenTransition>
   );
@@ -114,5 +131,7 @@ const styles = StyleSheet.create({
   slider: { flex: 1, height: 40 },
   picker: { alignSelf: 'stretch' },
   segmented: { flex: 1 },
+  tab: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 6, backgroundColor: '#e5e7eb' },
+  tabSelected: { backgroundColor: '#93c5fd' },
   stepper: { paddingVertical: 8, paddingHorizontal: 16, backgroundColor: '#e5e7eb', borderRadius: 6 },
 });

@@ -54,6 +54,11 @@ export interface Matcher {
   has?: Matcher;
   /** The element itself does NOT match this matcher (its own fields, `has` and `not`). */
   not?: Matcher;
+  /**
+   * The element matches at least one of these alternatives (their own fields, `has`, `not` and `anyOf`;
+   * no `within` / `index`), besides this matcher's other fields.
+   */
+  anyOf?: Matcher[];
   /** Restrict the search to descendants of the (single) element matched by this matcher. */
   within?: Matcher;
   /** Pick the n-th match (0-based, in render order) when several elements match. */

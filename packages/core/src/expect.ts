@@ -51,6 +51,10 @@ export class ElementExpectation {
   toBeChecked(opts?: CallOptions): Promise<ElementSummary[]> {
     return this.run({ type: this.negated ? 'notChecked' : 'checked', matcher: this.m() }, opts);
   }
+  /** A tab, segment or menu item with `accessibilityState.selected` / `aria-selected`. */
+  toBeSelected(opts?: CallOptions): Promise<ElementSummary[]> {
+    return this.run({ type: this.negated ? 'notSelected' : 'selected', matcher: this.m() }, opts);
+  }
   toHaveText(text: TextQuery, opts?: CallOptions): Promise<ElementSummary[]> {
     return this.run(this.neg({ type: 'text', matcher: this.m(), expected: toTextMatch(text) }), opts);
   }
