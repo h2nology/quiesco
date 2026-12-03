@@ -84,6 +84,7 @@ try {
 |---|---|
 | `APP_ERROR` | アプリ内のキャッチされないエラーで現在のステップが失敗した（既知のエラーを無視するには[`appErrors`](./config#apperrors)を参照。[トラブルシューティング](./troubleshooting#app-error)） |
 | `APP_CRASHED` | アプリのプロセスが終了した（iOS / Android）。メッセージにはデバイスが記録したクラッシュの原因が入ります。Androidはlogcatの`FATAL EXCEPTION`（ネイティブなら`Fatal signal`）、iOSはクラッシュレポートの例外の種類とクラッシュしたスレッドの先頭のフレームで、レポートのパスも示します。証跡には`crash.txt`、iOSではレポート自体も入ります。次のテストはすぐにアプリを起動し直します |
+| `VERSION_MISMATCH` | アプリ内のエージェントが、テストを実行しているQuiescoと別のバージョン（`error.data`：`host`、`agent`）。アプリのJSがインストール済みのパッケージより古い状態です。メッセージに対処が書かれています。キャッシュを消して開発サーバーを起動し直すか、アプリのJSをビルドし直します（[トラブルシューティング](./troubleshooting#quiesco-versions)） |
 | `RESET_FAILED` | テスト前のリセットが失敗した。`data.step`がどの手順かを示します：`storage:<name>`、`onReset#<n>`、`navigation`、`remount`、`expectVisible`（[リセット](./api-in-app#reset)） |
 | `AGENT_ERROR` | アプリがQuiescoのコードを持たないエラーを返した、または[WebView](./api-webview)内のスクリプトが失敗した |
 

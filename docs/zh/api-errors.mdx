@@ -84,6 +84,7 @@ try {
 |---|---|
 | `APP_ERROR` | App 中未捕获的错误使当前步骤失败（忽略已知错误请见 [`appErrors`](./config#apperrors)；[故障排查](./troubleshooting#app-error)） |
 | `APP_CRASHED` | App 的进程没了（iOS / Android）。消息里有设备记录的崩溃原因：Android 是 logcat 的 `FATAL EXCEPTION`（或原生的 `Fatal signal`）；iOS 是崩溃报告里的异常类型和崩溃线程栈顶的几帧，并给出报告的路径。证据里有 `crash.txt`，iOS 还有报告本身。下一个测试会立即重新启动 App |
+| `VERSION_MISMATCH` | App 中的 agent 与运行测试的 Quiesco 版本不同（`error.data`：`host`、`agent`）：App 的 JS 比已安装的包旧。消息里说明了怎么做：清除缓存后重启开发服务器，或重新构建 App 的 JS（[故障排查](./troubleshooting#quiesco-versions)） |
 | `RESET_FAILED` | 测试之前的重置失败了；`data.step` 指出是哪一步：`storage:<name>`、`onReset#<n>`、`navigation`、`remount`、`expectVisible`（[重置](./api-in-app#reset)） |
 | `AGENT_ERROR` | App 返回了一个没有 Quiesco 错误码的错误，或 [WebView](./api-webview) 中的脚本失败了 |
 

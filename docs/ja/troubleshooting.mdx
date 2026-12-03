@@ -88,6 +88,7 @@ Quiescoが`Android showed "com.android.systemui isn't responding" over the app; 
 
 Quiescoのパッケージ（`quiesco`、`@quiesco/*`）はまとめてリリースされ、同じバージョン同士でしか動きません。`npx quiesco doctor`がこれと、スクリプトで使っているコマンドをチェックします。アップグレードするときは`npx quiesco@latest init --upgrade`を実行します（[プロジェクトのアップグレード](./cli#quiesco-init-upgrade)）。すべてのQuiescoパッケージをそのバージョンにし、古いバージョンが書き込んだファイルも更新します。自分で1つのコマンドを使い、すべてのQuiescoパッケージを同じバージョンにしてもかまいません（例：`pnpm add -D quiesco@0.4.0 @quiesco/core@0.4.0 …`）。
 
+- **アップグレード後に`VERSION_MISMATCH`が出る**（`The app runs @quiesco/agent 0.15.4, but the tests run Quiesco 0.15.5`）：パッケージは新しくなりましたが、アプリはアップグレード前のJSで動いています。古いエージェントでの失敗は新しいバージョンのリグレッションに見えてしまうため、実行はここで止まります。開発サーバーがキャッシュから古いエージェントを配り続けることがあります。いったん止めて、`npx expo start --clear`で一度起動してください（`quiesco test`が起動している場合は、[`devServer.command`](./config#devserver)に`'--clear'`を足して一度実行します）。JSを組み込んだアプリや一度きりのエクスポートは、ビルドし直します。失敗したテストの証跡の`environment.json`に、両方のバージョンが入ります。
 - **`^0.x`は次のminorに上がらない：** `^0.3.0`は0.3.xを許しますが、0.4.0は許しません。明示的にアップグレードしてください。
 - **pnpmの`minimumReleaseAge`：** pnpm 12はデフォルトで、バージョン範囲や`latest`を解決するときに公開から1日未満のバージョンを飛ばし、古いバージョンを選びます。リリース当日に`pnpm add -D quiesco`を実行すると、1つ前のバージョンが入ります。正確なバージョン（`quiesco init`が使う`quiesco@0.4.0`の形）はインストールされ、`pnpm-workspace.yaml`の`minimumReleaseAgeExclude`に追加されます。`minimumReleaseAge`を自分で設定すると、pnpmは先に確認するようになります（このとき`minimumReleaseAgeStrict`のデフォルトは`true`）。
 

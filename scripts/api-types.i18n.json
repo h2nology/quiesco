@@ -109,6 +109,7 @@
     "For the report: screenshots, logs and the timeline summary inline; videos / traces by path.": "给报告用：截图、日志和时间线摘要内联；视频 / trace 以路径给出。",
     "Files written for this scenario.": "为该场景写入的文件。",
     "The condensed element list and the route.": "精简的元素列表和路由。",
+    "The versions on both sides and where the app's JS comes from.": "两边的版本，以及 App 的 JS 来自哪里。",
     "Why a piece could not be collected.": "某一项无法收集的原因。",
     "The app crashed: element tree, list and idle state are not collected.": "App 崩溃了：不收集元素树、列表和空闲状态。"
   },
@@ -222,6 +223,7 @@
     "For the report: screenshots, logs and the timeline summary inline; videos / traces by path.": "レポート用：スクリーンショット、ログ、タイムラインの要約はインラインで、動画 / トレースはパスで。",
     "Files written for this scenario.": "このシナリオのために書き出したファイル。",
     "The condensed element list and the route.": "要約した要素リストとルート。",
+    "The versions on both sides and where the app's JS comes from.": "両側のバージョンと、アプリのJSの出どころ。",
     "Why a piece could not be collected.": "収集できなかった項目とその理由。",
     "The app crashed: element tree, list and idle state are not collected.": "アプリがクラッシュした：要素ツリー、リスト、アイドル状態は収集しない。"
   }

@@ -661,6 +661,8 @@ interface Evidence {
   /** The condensed element list and the route. */
   elements?: ResultOf<AgentMethods['listElements']>;
   idle?: TrackerState[];
+  /** The versions on both sides and where the app's JS comes from. */
+  environment?: { quiesco: string; agent: string; platform: Platform; nativeModule: boolean; bundle?: BundleInfo };
   /** Why a piece could not be collected. */
   errors: string[];
   /** The app crashed: element tree, list and idle state are not collected. */

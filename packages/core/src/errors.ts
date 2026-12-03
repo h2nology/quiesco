@@ -16,7 +16,9 @@ export type HostErrorName =
   /** A web page is blocked on a JS dialog (alert / confirm / prompt); answer it with app.device.system.tap first. */
   | 'DIALOG_OPEN'
   /** The app's process died (issue #76): the message carries the crash's reason when the device kept one. */
-  | 'APP_CRASHED';
+  | 'APP_CRASHED'
+  /** The agent in the app is not the version of the test host (issue #133): the app's JS is older (or newer) than the installed packages. */
+  | 'VERSION_MISMATCH';
 
 export const HostErrorName = {
   CONNECT_TIMEOUT: 'CONNECT_TIMEOUT',
@@ -29,6 +31,7 @@ export const HostErrorName = {
   APP_IN_BACKGROUND: 'APP_IN_BACKGROUND',
   DIALOG_OPEN: 'DIALOG_OPEN',
   APP_CRASHED: 'APP_CRASHED',
+  VERSION_MISMATCH: 'VERSION_MISMATCH',
 } as const satisfies { [K in HostErrorName]: K };
 
 /**

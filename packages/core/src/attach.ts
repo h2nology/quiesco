@@ -14,6 +14,7 @@ import { DEFAULT_CONNECT_TIMEOUT_MS, serverPort, toAgentConfig } from './config.
 import type { Logger } from './logger.js';
 import { silentLogger } from './logger.js';
 import { QuiescoServer } from './server/ws-server.js';
+import { agentVersionMismatch } from './version.js';
 
 const ATTACH_SESSION = 'attach';
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -55,6 +56,9 @@ export async function attachToRunningApp(options: AttachOptions): Promise<Attach
         `No app connected to ws://localhost:${port} within ${timeoutMs}ms. Start the e2e build of the app ` +
         '(EXPO_PUBLIC_QUIESCO=1) so it connects to this port, or use --launch to let Quiesco launch it.',
     );
+    // Issue #133: the tree still tells what is on screen, but it comes from another version's agent.
+    const mismatch = agentVersionMismatch(connection.info.agentVersion, connection.info.bundle);
+    if (mismatch !== null) logger.warn(mismatch);
     return {
       platform: connection.platform,
       port,

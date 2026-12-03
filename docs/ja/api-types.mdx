@@ -630,6 +630,8 @@ interface Evidence {
   /** 要約した要素リストとルート。 */
   elements?: ResultOf<AgentMethods['listElements']>;
   idle?: TrackerState[];
+  /** 両側のバージョンと、アプリのJSの出どころ。 */
+  environment?: { quiesco: string; agent: string; platform: Platform; nativeModule: boolean; bundle?: BundleInfo };
   /** 収集できなかった項目とその理由。 */
   errors: string[];
   /** アプリがクラッシュした：要素ツリー、リスト、アイドル状態は収集しない。 */

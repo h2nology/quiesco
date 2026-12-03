@@ -90,6 +90,7 @@ To check that something is not on screen, prefer an assertion such as
 |---|---|
 | `APP_ERROR` | An uncaught error in the app failed the current step (see [`appErrors`](./config.md#apperrors) to ignore known ones; [troubleshooting](../../debug/references/troubleshooting.md#app-error)) |
 | `APP_CRASHED` | The app's process died (iOS / Android). The message has the crash's reason from the device: Android's `FATAL EXCEPTION` (or native `Fatal signal`) from logcat; on iOS the exception type and the crashing thread's top frames from the crash report, whose path it gives. The evidence has `crash.txt` and, on iOS, the report. The next test starts the app again at once |
+| `VERSION_MISMATCH` | The agent in the app is another version than the Quiesco the tests run with (`error.data`: `host`, `agent`): the app's JS is older than the installed packages. The message says what to do: restart the dev server with a cleared cache, or build the app's JS again ([troubleshooting](../../debug/references/troubleshooting.md#quiesco-versions)) |
 | `RESET_FAILED` | The reset before a test failed; `data.step` says which step: `storage:<name>`, `onReset#<n>`, `navigation`, `remount`, `expectVisible` ([reset](./api-in-app.md#reset)) |
 | `AGENT_ERROR` | The app answered with an error that has no Quiesco code, or a script in a [WebView](./api-webview.md) failed |
 

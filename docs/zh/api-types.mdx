@@ -630,6 +630,8 @@ interface Evidence {
   /** 精简的元素列表和路由。 */
   elements?: ResultOf<AgentMethods['listElements']>;
   idle?: TrackerState[];
+  /** 两边的版本，以及 App 的 JS 来自哪里。 */
+  environment?: { quiesco: string; agent: string; platform: Platform; nativeModule: boolean; bundle?: BundleInfo };
   /** 某一项无法收集的原因。 */
   errors: string[];
   /** App 崩溃了：不收集元素树、列表和空闲状态。 */
