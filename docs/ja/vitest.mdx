@@ -139,3 +139,19 @@ npx quiesco test --platform ios
 ```
 
 `quiesco test`は`QUIESCO_PLATFORM`を設定して`vitest run`を実行します。ほかの引数はそのままVitestに渡ります（[`quiesco test`](./cli#quiesco-test)）。`QUIESCO_PLATFORM`を設定して自分で`npx vitest run`を実行することもできますが、その場合Metroは自動で起動しません。
+
+### テストのコンソール出力 {#console-output}
+
+`quiesco test`はテストが出力する内容に手を加えません。Vitestが`console.log` / `console.error`をテストごとに集め、レポーターが出力します（`stdout | file > test`）。どれが出力されるかはレポーターによります。
+
+- `default`レポーターは、すべてのテストの出力を表示します。
+- AIコーディングエージェントから実行した場合（Vitestはエージェントの環境変数、たとえば`AI_AGENT`や`CLAUDECODE`を見ます）、Vitestは`minimal`レポーターを使い、**失敗したテストの出力だけ**を表示します。そのため、成功したテストの`console.log`は何も表示されず、`process.stdout.write`（Vitestは集めません）はそのまま表示されます。
+
+すべてのテストの出力を見るには、`--silent=false`を渡す（または`test.silent: false`を設定する）か、レポーターを自分で指定します。
+
+```sh
+npx quiesco test --platform ios --silent=false
+npx quiesco test --platform ios --reporter=default
+```
+
+アプリ自身の`console.*`は別の話で、[`logLevel`](./config#top-level)で転送されます。
