@@ -60,6 +60,8 @@ export type ActionSpec =
   | { type: 'pressKey'; matcher: Matcher; key: KeyName }
   | { type: 'scroll'; matcher: Matcher; direction: Direction; distance?: number; from?: Point }
   | { type: 'scrollTo'; container: Matcher; target: Matcher }
+  /** Scroll the scroll views that hold the element, from the outermost in, until its center is visible (issue #135). */
+  | { type: 'scrollIntoView'; matcher: Matcher }
   | { type: 'scrollToEdge'; matcher: Matcher; edge: Edge }
   /** `viewPosition`: 0 = row at the top of the list, 0.5 = middle, 1 = bottom. */
   | { type: 'scrollToIndex'; matcher: Matcher; index: number; viewPosition?: number }

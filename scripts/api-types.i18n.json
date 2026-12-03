@@ -110,7 +110,8 @@
     "Files written for this scenario.": "为该场景写入的文件。",
     "The condensed element list and the route.": "精简的元素列表和路由。",
     "Why a piece could not be collected.": "某一项无法收集的原因。",
-    "The app crashed: element tree, list and idle state are not collected.": "App 崩溃了：不收集元素树、列表和空闲状态。"
+    "The app crashed: element tree, list and idle state are not collected.": "App 崩溃了：不收集元素树、列表和空闲状态。",
+    "Scroll the element into view first (`scrollIntoView`), then tap it.": "先把元素滚动到可见位置（`scrollIntoView`），再点击。"
   },
   "ja": {
     "testID: exact string or RegExp.": "testID：完全一致の文字列またはRegExp。",
@@ -223,6 +224,7 @@
     "Files written for this scenario.": "このシナリオのために書き出したファイル。",
     "The condensed element list and the route.": "要約した要素リストとルート。",
     "Why a piece could not be collected.": "収集できなかった項目とその理由。",
-    "The app crashed: element tree, list and idle state are not collected.": "アプリがクラッシュした：要素ツリー、リスト、アイドル状態は収集しない。"
+    "The app crashed: element tree, list and idle state are not collected.": "アプリがクラッシュした：要素ツリー、リスト、アイドル状態は収集しない。",
+    "Scroll the element into view first (`scrollIntoView`), then tap it.": "先に要素が見える位置までスクロールし（`scrollIntoView`）、それからタップします。"
   }
 }

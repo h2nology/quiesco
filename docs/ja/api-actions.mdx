@@ -32,6 +32,7 @@ await app.tap('map', { point: { x: 40, y: 120 } });
 | オプション | デフォルト | 意味 |
 |---|---|---|
 | `point` | 中心 | 中心の代わりにタップする、要素自身の座標系での`{ x, y }` |
+| `scroll` | `false` | `true`：先に要素が見える位置までスクロールし（[`scrollIntoView`](#scrollintoview)）、それからタップします |
 | `timeoutMs` | `sync.timeoutMs`（10秒） | 対象の要素が現れ、アプリがアイドルになるまで待つ最大時間 |
 | `sync` | `true` | `false`：この呼び出しの前後でアプリのアイドルを待ちません（[共通オプション](./api#call-options)） |
 | `mode` | `actions.mode` | `'native'`：実際のタッチとキーボード入力、`'js'`：コンポーネントのコールバックを呼び出します |
@@ -334,6 +335,36 @@ await app.tap('sign-out');
 | `sync` | `true` | `false`：この呼び出しの前後でアプリのアイドルを待ちません（[共通オプション](./api#call-options)） |
 | `mode` | `actions.mode` | `'native'`：実際のタッチとキーボード入力、`'js'`：コンポーネントのコールバックを呼び出します |
 
+### `scrollIntoView(target, options?)` {#scrollintoview}
+
+```ts
+scrollIntoView(
+  target: MatcherInput,
+  options?: ActionOptions,
+): Promise<ElementSummary | undefined>
+```
+
+型： [`MatcherInput`](./api-types#matcherinput) · [`ActionOptions`](./api-types#actionoptions) · [`ElementSummary`](./api-types#elementsummary)
+
+スクロールビューを指定せずに、`target`が見える位置までスクロールします。要素を含むスクロールビューを外側から順に、それぞれ必要な分だけスクロールし、要素の中心が見えるようにします。中心がすでに見えている場合は、何にも触れません。
+
+```ts
+// どこにあっても：画面のスクロールビュー、入れ子のリスト、シートのリストの中
+await app.scrollIntoView('sign-out');
+await app.tap('sign-out');
+
+// 同じことを1回の呼び出しで
+await app.tap('sign-out', { scroll: true });
+```
+
+要素は存在している必要があります。仮想化リストがまだ描画していない行には、[`scrollTo`](#scrollto)または[`scrollToIndex`](#scrolltoindex)を使ってください。表示されておらず、どのスクロールビューにも含まれていない要素は、`ACTION_NOT_SUPPORTED`で失敗し、表示されていない理由が示されます。
+
+| オプション | デフォルト | 意味 |
+|---|---|---|
+| `timeoutMs` | `sync.timeoutMs`（10秒） | 対象の要素が現れ、アプリがアイドルになるまで待つ最大時間 |
+| `sync` | `true` | `false`：この呼び出しの前後でアプリのアイドルを待ちません（[共通オプション](./api#call-options)） |
+| `mode` | `actions.mode` | `'native'`：実際のタッチとキーボード入力、`'js'`：コンポーネントのコールバックを呼び出します |
+
 ### `scrollToEdge(target, edge, options?)` {#scrolltoedge}
 
 ```ts
@@ -387,7 +418,7 @@ await app.scrollToIndex('contacts', 120, { viewPosition: 0.5 });
 | `sync` | `true` | `false`：この呼び出しの前後でアプリのアイドルを待ちません（[共通オプション](./api#call-options)） |
 | `mode` | `actions.mode` | `'native'`：実際のタッチとキーボード入力、`'js'`：コンポーネントのコールバックを呼び出します |
 
-`scrollTo`、`scrollToEdge`、`scrollToIndex`は複数のステップ（最大60）に分けて動き、各ステップでアプリが落ち着くまで、呼び出しのタイムアウトを上限に待つことがあります。
+`scrollTo`、`scrollIntoView`、`scrollToEdge`、`scrollToIndex`は複数のステップ（最大60）に分けて動き、各ステップでアプリが落ち着くまで、呼び出しのタイムアウトを上限に待つことがあります。
 
 ## ジェスチャー {#gestures}
 

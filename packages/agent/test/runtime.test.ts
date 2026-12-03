@@ -357,6 +357,87 @@ describe('AgentRuntime', () => {
     expect(listView.scrollTo).not.toHaveBeenCalled();
   });
 
+  describe('scrollIntoView (#135)', () => {
+    /** A vertical list holding a horizontal carousel far down; slide 8 is far right in the carousel. */
+    const nested = (target: Record<string, unknown>) => {
+      const content = { x: 0, y: 100, width: 300, height: 3000 };
+      const carousel = { x: 0, y: 1600, width: 300, height: 80 };
+      const strip = { x: 0, y: 1600, width: 2400, height: 80 };
+      const slide8 = { x: 1680, y: 1600, width: 240, height: 80 };
+      const first = { x: 0, y: 120, width: 300, height: 40 };
+      const listView = {
+        scrollTo: vi.fn(({ y }: { y: number }) => {
+          content.y = 100 - y;
+          first.y = 120 - y;
+          for (const r of [carousel, strip, slide8]) r.y = 1600 - y;
+        }),
+      };
+      const carouselView = {
+        scrollTo: vi.fn(({ x }: { x: number }) => {
+          strip.x = -x;
+          slide8.x = 1680 - x;
+        }),
+      };
+      sameRoot(target)(
+        host('RCTView', { testID: 'title', __rect: { x: 0, y: 40, width: 300, height: 40 } }),
+        host('RCTView', { testID: 'off-screen', __rect: { x: 0, y: 2000, width: 300, height: 40 } }),
+        classOf(
+          listView,
+          host(
+            'RCTScrollView',
+            { testID: 'list', __rect: { x: 0, y: 100, width: 300, height: 600 } },
+            host(
+              'RCTScrollContentView',
+              { __rect: content },
+              host('RCTView', { testID: 'first', __rect: first }),
+              classOf(carouselView, host('AndroidHorizontalScrollView', { testID: 'carousel', __rect: carousel }, host('RCTScrollContentView', { __rect: strip }, host('RCTView', { testID: 'slide-8', __rect: slide8 })))),
+            ),
+          ),
+        ),
+      );
+      return { listView, carouselView, carousel, slide8 };
+    };
+
+    it('scrolls the scroll views that hold the element, the outermost first, each as far as needed', async () => {
+      const { target, call } = setup();
+      const { listView, carouselView, carousel, slide8 } = nested(target);
+      const r = (await drive(call('action', { action: { type: 'scrollIntoView', matcher: { id: 'slide-8' } }, mode: 'js' }), 1000)) as { element: { testID: string; visible: boolean }; steps: { label: string }[] };
+      expect(r.element).toMatchObject({ testID: 'slide-8', visible: true });
+      // The list first, until the carousel is in it; then the carousel, until the slide's center is in it.
+      expect(r.steps.map((x) => x.label)).toEqual(['down', 'down', 'right', 'right', 'right', 'right', 'right', 'right']);
+      expect(carousel.y).toBeGreaterThanOrEqual(100);
+      expect(carousel.y + carousel.height).toBeLessThanOrEqual(700);
+      expect(slide8.x + slide8.width / 2).toBeLessThanOrEqual(300);
+      // an element only the list holds: the carousel is left alone
+      listView.scrollTo.mockClear();
+      carouselView.scrollTo.mockClear();
+      await expect(drive(call('action', { action: { type: 'scrollIntoView', matcher: { id: 'first' } }, mode: 'js' }), 1000)).resolves.toMatchObject({ element: { testID: 'first', visible: true } });
+      expect(listView.scrollTo).toHaveBeenCalled();
+      expect(carouselView.scrollTo).not.toHaveBeenCalled();
+    });
+
+    it('touches nothing when the center of the element is visible', async () => {
+      const { target, call } = setup();
+      const { listView } = nested(target);
+      for (const id of ['first', 'title']) {
+        const r = (await drive(call('action', { action: { type: 'scrollIntoView', matcher: { id } }, mode: 'js' }), 1000)) as { element: { testID: string }; steps?: unknown[] };
+        expect(r.element.testID).toBe(id);
+        expect(r.steps).toBeUndefined();
+      }
+      expect(listView.scrollTo).not.toHaveBeenCalled();
+    });
+
+    it('says so when no scroll view holds the element, and when there is no such element', async () => {
+      const { target, call } = setup();
+      nested(target);
+      await expect(drive(call('action', { action: { type: 'scrollIntoView', matcher: { id: 'off-screen' } }, mode: 'js' }), 1000)).rejects.toMatchObject({
+        errorName: 'ACTION_NOT_SUPPORTED',
+        message: expect.stringContaining('no scroll view holds it'),
+      });
+      await expect(drive(call('action', { action: { type: 'scrollIntoView', matcher: { id: 'nope' } }, mode: 'js', timeoutMs: 100 }), 1000)).rejects.toMatchObject({ errorName: 'ELEMENT_NOT_FOUND' });
+    });
+  });
+
   it('scrollTo goes on programmatically when a drag moves nothing though there is more content (a wheel picker took it)', async () => {
     const gesture = vi.fn(async () => ({ handled: true })); // the finger lands on a picker: the list does not move
     const native = {

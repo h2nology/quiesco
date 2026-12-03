@@ -86,7 +86,7 @@ const DIALOG: unique symbol = Symbol('dialog');
 const HOST_MARGIN_MS = 5_000;
 /** How many of a scenario's `console.error`s the driver keeps. */
 const MAX_APP_LOG_ERRORS = 50;
-/** Upper bound of steps of scrollToEdge / scrollToIndex / scrollTo in the agent (each may take the call timeout). */
+/** Upper bound of steps of scrollToEdge / scrollToIndex / scrollTo / scrollIntoView in the agent (each may take the call timeout). */
 const MAX_SCROLL_STEPS = 60;
 
 export class Driver {
@@ -135,11 +135,16 @@ export class Driver {
 
   // ---- actions (§6.3) ----
 
-  /** Tap the element; `point` taps that spot in the element's own coordinates (default: center). */
+  /**
+   * Tap the element; `point` taps that spot in the element's own coordinates (default: center).
+   * `scroll: true` scrolls it into view first ({@link scrollIntoView}).
+   */
   tap(target: MatcherInput, opts: TapOptions = {}): Promise<ElementSummary | undefined> {
+    const { scroll, ...rest } = opts;
     const spec: Extract<ActionSpec, { type: 'tap' }> = { type: 'tap', matcher: toMatcher(target) };
-    if (opts.point !== undefined) spec.point = checkPoint(opts.point, 'point');
-    return this.action(spec, opts);
+    if (rest.point !== undefined) spec.point = checkPoint(rest.point, 'point');
+    if (scroll !== true) return this.action(spec, rest);
+    return this.action({ type: 'scrollIntoView', matcher: spec.matcher }, rest).then(() => this.action(spec, rest));
   }
   longPress(target: MatcherInput, opts: LongPressOptions = {}): Promise<ElementSummary | undefined> {
     const spec: Extract<ActionSpec, { type: 'longPress' }> = { type: 'longPress', matcher: toMatcher(target) };
@@ -192,6 +197,15 @@ export class Driver {
   /** Scroll `container` until `target` is visible. */
   scrollTo(container: MatcherInput, target: MatcherInput, opts?: ActionOptions): Promise<ElementSummary | undefined> {
     return this.action({ type: 'scrollTo', container: toMatcher(container), target: toMatcher(target) }, opts);
+  }
+  /**
+   * Scroll the element into view without naming its scroll view: the scroll views that hold it are
+   * scrolled, from the outermost in, as far as needed. Nothing happens when its center is already
+   * visible. The element must exist (a row a virtualized list has not rendered yet: `scrollTo` /
+   * `scrollToIndex`).
+   */
+  scrollIntoView(target: MatcherInput, opts?: ActionOptions): Promise<ElementSummary | undefined> {
+    return this.action({ type: 'scrollIntoView', matcher: toMatcher(target) }, opts);
   }
   /** Scroll to the top / bottom / left / right end (a virtualized list is followed while it grows). */
   scrollToEdge(target: MatcherInput, edge: Edge, opts?: ActionOptions): Promise<ElementSummary | undefined> {
@@ -524,7 +538,7 @@ export class Driver {
     this.checkAppRunning(spec.type);
     const params: ParamsOf<AgentMethods['action']> = { action: spec, mode: opts.mode ?? (await this.mode()), ...syncParams(opts) };
     // Multi-step scrolls give every step the full timeout in the agent (bounded number of steps).
-    const steps = spec.type === 'scrollToEdge' || spec.type === 'scrollToIndex' || spec.type === 'scrollTo' ? MAX_SCROLL_STEPS : 1;
+    const steps = spec.type === 'scrollToEdge' || spec.type === 'scrollToIndex' || spec.type === 'scrollTo' || spec.type === 'scrollIntoView' ? MAX_SCROLL_STEPS : 1;
     // A JS dialog the action opens (web alert / confirm / prompt) blocks the page — its scripts, the agent
     // and Playwright's input — until the test answers it: the action is done once the dialog is up.
     const dialog = this.watchDialog();
