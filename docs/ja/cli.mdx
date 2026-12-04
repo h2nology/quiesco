@@ -130,7 +130,8 @@ Expoを使わないReact Nativeプロジェクト（`package.json`に`expo`が�
   `android/app/build.gradle`の`applicationId`）。React Nativeのテンプレートの`metro.config.js`を`withQuiesco()`でラップし、
   `index.js`ではエージェントを最初のimportにして、登録されるコンポーネントを`<QuiescoRoot>`で囲みます。
   `quiesco.config.mts`には、`devClient`の代わりに`devServer.url`を書きます。セットアップするのは、プロジェクトに
-  ディレクトリがあるプラットフォームだけです。WebにはExpoが必要です。
+  ディレクトリがあるプラットフォームだけです。プロジェクトに`react-native-web`とViteの設定があれば、Webもセットアップします。設定の`plugins`に
+  `quiescoAgent()`を、Webのエントリーにエージェントのimportを、`quiesco.config.mts`に`apps.web.url`を追加します（[Web](./react-native#web)）。
 - `quiesco build ios`は`ios/`で`pod install`を実行し（プロジェクトに
   `Gemfile.lock`があれば`bundle exec pod install`）、続けて`xcodebuild`を実行します。`quiesco build android`はReact Nativeのautolinkingの一覧
   （`android/build/generated/autolinking`）を削除してから`gradlew`を実行します。どちらも`EXPO_PUBLIC_QUIESCO=1`を設定します。ビルドは
@@ -180,7 +181,7 @@ yarn quiesco test --help
 
 ターミナルでは、ランナーの出力がその上に流れていく間、最終行に進捗バーを表示し続けます。完了数 / 総数、成功・失敗・スキップの件数、経過時間、実行中のテスト（ワーカーが複数あるときはデバイスごと）です。進捗はランナーが送ります。cucumber-jsには`quiesco test`が`@quiesco/cucumber`のフォーマッターを自動で追加し、Vitestには`quiescoPlugin()`が必要で、Jestではプリセットが用意します（[テストランナー](./runners)）。送られてこない場合は、終了時に何を追加すればよいかを表示します。`--no-progress`または`QUIESCO_PROGRESS=0`で進捗バーを消せます。CIや、出力がターミナルでない場合も表示しません。終了コードはランナーのものです。
 
-アプリがMetroからJSを読み込み（`devClient.metroUrl`、または`apps.web.url`）、そこで何も応答しない場合、`quiesco test`は`EXPO_PUBLIC_QUIESCO=1`付きでMetroを起動し（`npx expo start --port <port>`、出力は`artifacts/metro.log`）、準備ができるまで待ち、ランナーが終わると停止します（Ctrl-Cのときも）。すでに動いているMetroはそのまま使います。設定の`devServer`でコマンドとタイムアウトを変えたり、この動作を止めたり（`autoStart: false`）できます。ランナーを直接実行した場合（`npx vitest run`）はMetroを起動しません。
+アプリがMetroからJSを読み込み（`devClient.metroUrl`、または`apps.web.url`）、そこで何も応答しない場合、`quiesco test`は`EXPO_PUBLIC_QUIESCO=1`付きでMetroを起動し（`npx expo start --port <port>`、出力は`artifacts/metro.log`）、準備ができるまで待ち、ランナーが終わると停止します（Ctrl-Cのときも）。すでに動いているMetroはそのまま使います。設定の`devServer`でコマンドとタイムアウトを変えたり、この動作を止めたり（`autoStart: false`）できます。ランナーを直接実行した場合（`npx vitest run`）はMetroを起動しません。Expoを使わないプロジェクトのWebビルドは、MetroではなくViteが配信します。`quiesco test`が起動するのは`npx vite --port <port> --strictPort`（出力は`artifacts/web-server.log`）、または`apps.web.command`です。
 
 ## `quiesco ui` {#quiesco-ui}
 

@@ -319,7 +319,8 @@ export function e2eScripts(platforms: readonly CliPlatform[], testArgs = '', kin
   const extra = testArgs === '' ? '' : ` ${testArgs}`;
   return {
     'e2e:start': kind === 'expo' ? 'EXPO_PUBLIC_QUIESCO=1 expo start' : 'EXPO_PUBLIC_QUIESCO=1 react-native start',
-    ...(platforms.includes('web') ? { 'e2e:web': `EXPO_PUBLIC_QUIESCO=1 expo export --platform web && quiesco test --platform web${extra}` } : {}),
+    // Without Expo the web build is served by its own dev server (Vite), which quiesco test starts.
+    ...(platforms.includes('web') ? { 'e2e:web': `${kind === 'expo' ? 'EXPO_PUBLIC_QUIESCO=1 expo export --platform web && ' : ''}quiesco test --platform web${extra}` } : {}),
     ...(platforms.includes('android') ? { 'e2e:build:android': 'quiesco build android', 'e2e:android': `quiesco test --platform android${extra}` } : {}),
     ...(platforms.includes('ios') ? { 'e2e:build:ios': 'quiesco build ios', 'e2e:ios': `quiesco test --platform ios${extra}` } : {}),
   };

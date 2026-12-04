@@ -107,7 +107,7 @@ export async function buildCommand(args: readonly string[], ctx: CliContext, dep
   }
   const platform = rest.value ?? rest.rest[0];
   if (platform !== 'ios' && platform !== 'android') {
-    ctx.err(`quiesco build: choose ios or android (quiesco build ios). The web needs no build: quiesco test starts Metro, or export it with EXPO_PUBLIC_QUIESCO=1 npx expo export --platform web.`);
+    ctx.err(`quiesco build: choose ios or android (quiesco build ios). The web needs no build: quiesco test starts the dev server, or build it with EXPO_PUBLIC_QUIESCO=1 (npx expo export --platform web; npx vite build in a project without Expo).`);
     return 2;
   }
   let config: QuiescoConfig;

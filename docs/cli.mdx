@@ -165,7 +165,9 @@ the project's own `ios/` and `android/`: nothing of Expo is installed or run
   `android/app/build.gradle`), wraps the `metro.config.js` of React Native's template in `withQuiesco()`,
   and in `index.js` makes the agent the first import and wraps the registered component in `<QuiescoRoot>`.
   `quiesco.config.mts` gets `devServer.url` in place of `devClient`. It sets up the platforms the project
-  has a directory for; the web needs Expo.
+  has a directory for, and the web when the project has `react-native-web` and a Vite config: it adds
+  `quiescoAgent()` to the config's `plugins`, the agent import to the web entry and `apps.web.url` to
+  `quiesco.config.mts` ([the web](./react-native#web)).
 - `quiesco build ios` runs `pod install` in `ios/` (`bundle exec pod install` when the project has a
   `Gemfile.lock`), then `xcodebuild`. `quiesco build android` deletes React Native's autolinking list
   (`android/build/generated/autolinking`), then runs `gradlew`. Both set `EXPO_PUBLIC_QUIESCO=1`. The build
@@ -234,6 +236,8 @@ When the app loads its JS from Metro (`devClient.metroUrl`, or `apps.web.url`) a
 `artifacts/metro.log`), waits until it is ready, and stops it when the runner ends, also on Ctrl-C. A Metro
 that is already running is used as it is. `devServer` in the config changes the command and the timeout,
 or turns this off (`autoStart: false`). Running the runner directly (`npx vitest run`) does not start Metro.
+The web build of a project without Expo is served by Vite, not Metro: `quiesco test` starts
+`npx vite --port <port> --strictPort` (its output in `artifacts/web-server.log`), or `apps.web.command`.
 
 ## `quiesco ui` {#quiesco-ui}
 

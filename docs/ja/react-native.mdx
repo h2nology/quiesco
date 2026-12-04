@@ -164,6 +164,48 @@ autolinkingの一覧を削除して`gradlew`を実行します。どちらも`EX
   `pod install`を`EXPO_PUBLIC_QUIESCO`なしで実行したチェックアウトから作ってください。CIでは通常そうなっています。
 </Warning>
 
+## Web {#web}
+
+`react-native-web`でブラウザーでも動くアプリは、ブラウザーでもテストできます。Webビルドはプロジェクト自身のものです。
+QuiescoはViteで作ったWebビルドに対応しています。`quiescoAgent()`は、Metroでの`withQuiesco()`と同じ役割をViteで果たします。
+
+```ts vite.config.mts
+import { quiescoAgent } from '@quiesco/agent/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [quiescoAgent()],
+  resolve: {
+    alias: [{ find: /^react-native$/, replacement: 'react-native-web' }],
+    extensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
+  },
+});
+```
+
+このプラグインは、`EXPO_PUBLIC_QUIESCO=1`付きのビルドにはエージェントを入れ、それ以外のビルドには何もしないスタブを入れます。
+Webビルドのエントリーファイル（`index.html`のモジュールスクリプト）でも、エージェントを最初のimportにする必要があります。
+
+```ts quiesco.config.mts
+import { defineConfig } from '@quiesco/core';
+
+export default defineConfig({
+  apps: {
+    web: { url: 'http://localhost:5173' },
+  },
+});
+```
+
+```sh
+npm install --save-dev @quiesco/web playwright
+npx playwright install chromium
+npx quiesco test --platform web
+```
+
+`apps.web.url`で何も応答しないとき、`quiesco test`はこの変数付きでViteの開発サーバーを起動し、終わったら停止します。
+ビルド済みのアプリをテストするには、この変数付きで実行した`vite build`の出力先を`apps.web.distDir`に設定します。
+プロジェクトに`react-native-web`とViteの設定があれば、`quiesco init`がこのセットアップを行います。
+ブラウザーではタッチとテキスト入力をPlaywrightが行うので、Webビルドに`@quiesco/native`は入りません。プラグインがあるバンドラーはViteだけです。
+
 ## Expoアプリとの違い {#differences}
 
 - アプリは`localhost`で動くテスト実行に接続できる必要があります。デバッグビルドは接続できます。リリースビルドでは、
@@ -173,5 +215,5 @@ autolinkingの一覧を削除して`gradlew`を実行します。どちらも`EX
 - `apps.<platform>.devClient`はExpoのdevelopment build用です。設定しないでください。React Nativeのデバッグビルドは
   自分でMetroを見つけます。`devServer.url`は、その場所を`quiesco test`に伝えます。
 - `app.device.relaunch({ url })`は、React Nativeの`Linking.getInitialURL()`を通してリンクをアプリに渡します。
-- Webは対象外です。QuiescoのWebでの実行はExpoのWebエクスポートを使います。
+- Webビルドはプロジェクト自身がViteで作ります。ExpoのWebエクスポートは使いません（[Web](#web)）。
 - `quiesco build`は`ios/`と`android/`を生成も削除もせず、毎回ビルドします。ネイティブプロジェクトはあなたのものだからです。

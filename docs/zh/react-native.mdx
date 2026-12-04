@@ -164,6 +164,48 @@ release 构建的 JS 已经打包在应用里；带着这个变量构建，并�
   `pod install` 没有带 `EXPO_PUBLIC_QUIESCO` 运行过的代码目录里进行，CI 上本来就是这样。
 </Warning>
 
+## Web {#web}
+
+应用如果还通过 `react-native-web` 在浏览器里运行，也可以在浏览器里测试。Web 构建由项目自己负责。
+Quiesco 支持用 Vite 做的 Web 构建：`quiescoAgent()` 对 Vite 的作用，相当于 `withQuiesco()` 对 Metro 的作用。
+
+```ts vite.config.mts
+import { quiescoAgent } from '@quiesco/agent/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [quiescoAgent()],
+  resolve: {
+    alias: [{ find: /^react-native$/, replacement: 'react-native-web' }],
+    extensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
+  },
+});
+```
+
+这个插件在带 `EXPO_PUBLIC_QUIESCO=1` 的构建里放入 agent，在其他构建里换成空实现。在 Web 构建的入口文件
+（`index.html` 里的模块脚本）中，agent 同样必须是第一个 import。
+
+```ts quiesco.config.mts
+import { defineConfig } from '@quiesco/core';
+
+export default defineConfig({
+  apps: {
+    web: { url: 'http://localhost:5173' },
+  },
+});
+```
+
+```sh
+npm install --save-dev @quiesco/web playwright
+npx playwright install chromium
+npx quiesco test --platform web
+```
+
+`apps.web.url` 上没有响应时，`quiesco test` 会带着这个变量启动 Vite 的开发服务器，结束后再停止它。
+要测试构建好的应用，把 `apps.web.distDir` 设为带这个变量执行 `vite build` 的输出目录。
+项目里有 `react-native-web` 和 Vite 配置时，`quiesco init` 会完成这些配置。
+在浏览器里，触摸和文本输入由 Playwright 完成，所以 Web 构建里没有 `@quiesco/native`。目前只有 Vite 有对应的插件。
+
 ## 与 Expo 应用的不同之处 {#differences}
 
 - 应用必须能连接到 `localhost` 上的测试进程。debug 构建可以；release 构建需要在
@@ -173,5 +215,5 @@ release 构建的 JS 已经打包在应用里；带着这个变量构建，并�
 - `apps.<platform>.devClient` 用于 Expo 的 development build。不要设置它：React Native 的 debug 构建
   会自己找到 Metro，`devServer.url` 则告诉 `quiesco test` Metro 在哪里。
 - `app.device.relaunch({ url })` 通过 React Native 的 `Linking.getInitialURL()` 把链接交给应用。
-- 不包括 Web：Quiesco 的 Web 测试使用 Expo 的 Web 导出。
+- Web 构建由项目自己用 Vite 完成，不使用 Expo 的 Web 导出（[Web](#web)）。
 - `quiesco build` 从不生成或删除 `ios/` 和 `android/`，并且每次都会构建：原生工程是你自己的。

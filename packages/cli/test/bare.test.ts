@@ -139,7 +139,7 @@ describe('quiesco init without Expo', () => {
     freshBareApp(ctx);
     ctx.put('android/app/build.gradle', '');
     expect(await main(['init', '--platforms', 'web'], ctx)).toBe(2);
-    expect(ctx.errors.join('\n')).toMatch(/the web needs Expo/);
+    expect(ctx.errors.join('\n')).toMatch(/the web needs react-native-web and a web build of the app \(Vite\)/);
     const only = fakeContext();
     only.put('package.json', JSON.stringify({ name: 'MyApp', dependencies: { 'react-native': '0.88.1' } }));
     only.put('app.json', JSON.stringify({ name: 'MyApp' }));
@@ -152,6 +152,47 @@ describe('quiesco init without Expo', () => {
     // no Metro config: one is written; no entry file: said so
     expect(only.file('metro.config.js')).toContain("require('@react-native/metro-config')");
     expect(only.lines.join('\n')).toMatch(/! entry file — cannot find "index"/);
+  });
+
+  it('sets up the web build too when the project has one (react-native-web and a Vite config)', async () => {
+    const ctx = fakeContext();
+    freshBareApp(ctx);
+    const pkg = JSON.parse(ctx.file('package.json') as string);
+    ctx.put('package.json', JSON.stringify({ ...pkg, dependencies: { ...pkg.dependencies, 'react-native-web': '^0.21.4' }, devDependencies: { ...pkg.devDependencies, vite: '8.3.6' } }));
+    ctx.put('vite.config.mts', "import { defineConfig } from 'vite';\n\nexport default defineConfig({\n  plugins: [],\n  resolve: { alias: { 'react-native': 'react-native-web' } },\n});\n");
+    ctx.put('index.html', '<div id="root"></div>\n<script src="https://example.com/x.js"></script>\n<script type="module" src="/index.web.js"></script>\n');
+    ctx.put('index.web.js', "import { AppRegistry } from 'react-native';\n");
+    expect(await main(['init', '--skip-install'], ctx)).toBe(0);
+    expect(ctx.file('vite.config.mts')).toBe(
+      "import { quiescoAgent } from '@quiesco/agent/vite';\nimport { defineConfig } from 'vite';\n\nexport default defineConfig({\n  plugins: [quiescoAgent()],\n  resolve: { alias: { 'react-native': 'react-native-web' } },\n});\n",
+    );
+    expect((ctx.file('index.web.js') as string).startsWith("import '@quiesco/agent';")).toBe(true);
+    const config = ctx.file('quiesco.config.mts') as string;
+    expect(config).toContain("web: { url: 'http://localhost:5173' },");
+    expect(config).toContain("devServer: { url: 'http://localhost:8081'");
+    expect(JSON.parse(ctx.file('package.json') as string).scripts['e2e:web']).toBe('quiesco test --platform web');
+    const out = ctx.lines.join('\n');
+    expect(out).toMatch(/~ vite\.config\.mts — added quiescoAgent\(\) to plugins/);
+    expect(out).toMatch(/~ index\.web\.js — added import '@quiesco\/agent' as the first line/);
+    expect(out).toMatch(/playwright install chromium/);
+    // a second run changes nothing
+    const before = ['vite.config.mts', 'index.web.js'].map((f) => ctx.file(f));
+    expect(await main(['init', '--skip-install'], ctx)).toBe(0);
+    expect(['vite.config.mts', 'index.web.js'].map((f) => ctx.file(f))).toEqual(before);
+  });
+
+  it('the web alone, with a Vite config it cannot change: says what to add', async () => {
+    const ctx = fakeContext();
+    ctx.put('package.json', JSON.stringify({ name: 'MyApp', dependencies: { 'react-native': '0.88.1', 'react-native-web': '^0.21.4' } }));
+    ctx.put('app.json', JSON.stringify({ name: 'MyApp' }));
+    ctx.put('vite.config.js', "module.exports = require('./vite.base');\n");
+    expect(await main(['init', '--skip-install', '--platforms', 'web'], ctx)).toBe(0);
+    const config = ctx.file('quiesco.config.mts') as string;
+    expect(config).toContain("web: { url: 'http://localhost:5173' },");
+    expect(config).not.toMatch(/devServer|ios: \{|android: \{/);
+    const out = ctx.lines.join('\n');
+    expect(out).toMatch(/! vite\.config\.js — import \{ quiescoAgent \} from '@quiesco\/agent\/vite' and put quiescoAgent\(\) in plugins/);
+    expect(out).toMatch(/! web entry — import '@quiesco\/agent' on the first line/);
   });
 
   it('says what to do with files it cannot change safely, and what it could not read', async () => {

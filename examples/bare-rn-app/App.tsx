@@ -1,6 +1,7 @@
 /**
  * A React Native app without Expo (no `expo` package, no Expo Modules), tested with Quiesco: real
- * touches and text through @quiesco/native, a React Native TurboModule.
+ * touches and text through @quiesco/native, a React Native TurboModule. The same app runs in the browser
+ * with react-native-web (index.web.js, vite.config.mts), where Playwright gives the input.
  */
 import { QuiescoRoot } from '@quiesco/agent';
 import { useEffect, useState } from 'react';

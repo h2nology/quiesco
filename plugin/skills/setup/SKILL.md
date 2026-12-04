@@ -38,9 +38,12 @@ AskUserQuestion (multi-select), noting:
 - **ios** — macOS with Xcode and a simulator; needs an e2e build (`quiesco build ios`, several minutes).
 - **android** — Android SDK with an AVD or device; needs an e2e build (`quiesco build android`).
 
-Web needs Expo and `react-native-web`; offer `npx expo install react-native-web react-dom` when it is
-missing. Without Expo there is no web: offer only the platforms the project has a directory for
-(`ios/`, `android/`), and say so if `web` was requested.
+Web needs `react-native-web`. With Expo, offer `npx expo install react-native-web react-dom` when it is
+missing. Without Expo the web build is the project's own and must be made with Vite (a `vite.config.*`
+with `react-native` aliased to `react-native-web`): offer `web` only when the project has both, next to
+the platforms it has a directory for (`ios/`, `android/`), and say so if `web` was requested without them.
+There `quiesco init` adds `quiescoAgent()` (from `@quiesco/agent/vite`) to the Vite config's `plugins`
+and the agent import to the web entry; do what it lists as left to you.
 
 ## 3. Run init and finish what it leaves
 
@@ -100,7 +103,7 @@ Run the generated script for one platform with the project's package manager (`p
 `yarn e2e:web`, …), web first when chosen:
 
 ```sh
-npm run e2e:web                    # Expo only: exports the web build with EXPO_PUBLIC_QUIESCO=1, then quiesco test
+npm run e2e:web                    # Expo: exports the web build with EXPO_PUBLIC_QUIESCO=1, then quiesco test; without Expo: quiesco test starts Vite
 npm run e2e:ios                    # quiesco test --platform ios; starts Metro by itself when it is not running
 npm run e2e:android
 ```

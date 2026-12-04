@@ -76,6 +76,29 @@ export function wrapRegisteredRoot(ctx: CliContext, entry: string, source: strin
 }
 
 /**
+ * A Vite config (the web build of a React Native app without Expo) with `quiescoAgent()` first in its
+ * `plugins`. Null when it already has it, is not an ES module, or has no `plugins: [` to add it to.
+ */
+export function wrapViteConfig(source: string): string | null {
+  if (source.includes('quiescoAgent') || !/^\s*(?:import|export)\s/m.test(source)) return null;
+  const plugins = /\bplugins\s*:\s*\[/.exec(source);
+  if (plugins === null) return null;
+  const at = plugins.index + plugins[0].length;
+  const empty = /^\s*\]/.test(source.slice(at));
+  return `import { quiescoAgent } from '@quiesco/agent/vite';\n${source.slice(0, at)}quiescoAgent()${empty ? '' : ', '}${source.slice(at)}`;
+}
+
+/** The module script of an `index.html` (`<script type="module" src="/src/main.tsx">`), as a relative path. */
+export function htmlModuleEntry(html: string): string | null {
+  for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) {
+    if (!/\btype\s*=\s*["']module["']/i.test(tag)) continue;
+    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    if (src !== undefined && !/^[a-z]+:\/\//i.test(src)) return src.replace(/^\.?\//, '');
+  }
+  return null;
+}
+
+/**
  * React Native's own entry (`AppRegistry.registerComponent(appName, () => App)` with a local `App`, as in
  * the community template): the same wrapping as wrapRegisteredRoot. Null for any other shape, or when the
  * entry already mentions QuiescoRoot.

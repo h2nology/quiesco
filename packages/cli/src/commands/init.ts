@@ -16,7 +16,7 @@ import type { CliContext, CliPlatform } from '../context.js';
 import { PLATFORMS, takeFlag, takeOption } from '../context.js';
 import { MIN_EXPO_SDK, UPGRADE_SDK_FIX, expoSdk } from '../expo-sdk.js';
 import { installedVersion } from '../packages.js';
-import { entryFile, registeredRoot, rootSourceFiles, wrapAppRegistryRoot, wrapRegisteredRoot } from '../project.js';
+import { entryFile, htmlModuleEntry, registeredRoot, rootSourceFiles, wrapAppRegistryRoot, wrapRegisteredRoot, wrapViteConfig } from '../project.js';
 import type { AppJson, InitStep, PackageJson, StepLog } from '../setup-steps.js';
 import type { RunnerName } from '../runner.js';
 import { RUNNER_LABELS, RUNNER_NAMES, RUNNER_PACKAGES, isRunnerName } from '../runner.js';
@@ -33,6 +33,8 @@ const { withQuiesco } = require('@quiesco/agent/metro');
 // withQuiesco: the real agent when EXPO_PUBLIC_QUIESCO=1 (e2e builds), a no-op stub otherwise.
 module.exports = withQuiesco(getDefaultConfig(__dirname));
 `;
+
+const VITE_CONFIGS = ['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs'];
 
 const BARE_METRO_CONFIG = `const { getDefaultConfig } = require('@react-native/metro-config');
 const { withQuiesco } = require('@quiesco/agent/metro');
@@ -81,20 +83,28 @@ function bareQuiescoConfig(app: BareApp, platforms: readonly CliPlatform[]): str
       '    },',
     );
   }
-  lines.push(
-    '  },',
-    '  // The debug builds load their JS from Metro: quiesco test starts it when it is not running. Remove for',
-    '  // release builds, which have their JS inside.',
-    "  devServer: { url: 'http://localhost:8081', command: ['npx', 'react-native', 'start', '--port', '{port}'] },",
-    '  // Which simulator / emulator to use. Default: the booted one. To let Quiesco boot one, name it',
-    '  // (`xcrun simctl list devices`, `emulator -list-avds`); `os` picks the runtime when several have it.',
-    '  // devices: {',
-    ...(platforms.includes('ios') ? ["  //   ios: { device: 'iPhone 17', os: '27.0' },"] : []),
-    ...(platforms.includes('android') ? ["  //   android: { avd: 'Medium_Phone_API_37.0' },"] : []),
-    '  // },',
-    '});',
-    '',
-  );
+  if (platforms.includes('web')) {
+    lines.push(
+      '    // The web build (Vite + react-native-web), from its dev server: quiesco test starts it when it is not',
+      "    // running (npx vite). For a built one: web: { distDir: 'dist' }, made with EXPO_PUBLIC_QUIESCO=1 npx vite build.",
+      "    web: { url: 'http://localhost:5173' },",
+    );
+  }
+  lines.push('  },');
+  if (platforms.some((p) => p !== 'web')) {
+    lines.push(
+      '  // The debug builds load their JS from Metro: quiesco test starts it when it is not running. Remove for',
+      '  // release builds, which have their JS inside.',
+      "  devServer: { url: 'http://localhost:8081', command: ['npx', 'react-native', 'start', '--port', '{port}'] },",
+      '  // Which simulator / emulator to use. Default: the booted one. To let Quiesco boot one, name it',
+      '  // (`xcrun simctl list devices`, `emulator -list-avds`); `os` picks the runtime when several have it.',
+      '  // devices: {',
+      ...(platforms.includes('ios') ? ["  //   ios: { device: 'iPhone 17', os: '27.0' },"] : []),
+      ...(platforms.includes('android') ? ["  //   android: { avd: 'Medium_Phone_API_37.0' },"] : []),
+      '  // },',
+    );
+  }
+  lines.push('});', '');
   return lines.join('\n');
 }
 
@@ -284,9 +294,12 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
     const sdk = expoSdk(ctx, pkg.dependencies?.['expo'] ?? pkg.devDependencies?.['expo']);
     if (sdk !== null && sdk.sdk < MIN_EXPO_SDK) ctx.err(`quiesco init: warning: this app is on Expo SDK ${sdk.sdk} (expo ${sdk.version}). ${UPGRADE_SDK_FIX}`);
   }
-  const hasWebDeps = !bare && pkg.dependencies?.['react-native-web'] !== undefined;
-  // Without Expo: the platforms the project has a native directory for.
-  const bareDefault = (['ios', 'android'] as const).filter((p) => ctx.exists(path.join(ctx.cwd, p)));
+  const hasWebDeps = pkg.dependencies?.['react-native-web'] !== undefined;
+  // Without Expo the web build is the project's own (Vite): there when it has a Vite config.
+  const viteConfig = bare ? VITE_CONFIGS.map((f) => path.join(ctx.cwd, f)).find((f) => ctx.exists(f)) : undefined;
+  // Without Expo: the platforms the project has a native directory for, and the web when it has a web build.
+  const bareNative = (['ios', 'android'] as const).filter((p) => ctx.exists(path.join(ctx.cwd, p)));
+  const bareDefault: CliPlatform[] = [...(bareNative.length > 0 ? bareNative : (['ios', 'android'] as const)), ...(hasWebDeps && viteConfig !== undefined ? (['web'] as const) : [])];
   const platforms: CliPlatform[] =
     platformsOpt.value !== undefined
       ? platformsOpt.value.split(',').map((p) => {
@@ -294,12 +307,10 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
           return p as CliPlatform;
         })
       : bare
-        ? bareDefault.length > 0
-          ? [...bareDefault]
-          : ['ios', 'android']
+        ? bareDefault
         : ['ios', 'android', ...(hasWebDeps ? (['web'] as const) : [])];
-  if (bare && platforms.includes('web')) {
-    ctx.err("quiesco init: the web needs Expo (Quiesco's web runs use Expo's web export); this project has no expo dependency. Choose ios and / or android.");
+  if (bare && platforms.includes('web') && !hasWebDeps) {
+    ctx.err('quiesco init: the web needs react-native-web and a web build of the app (Vite); react-native-web is not a dependency of this project. Add them, or choose ios and / or android.');
     return 2;
   }
 
@@ -378,6 +389,34 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
       what: path.basename(metro),
       note: "wrap the exported config: const { withQuiesco } = require('@quiesco/agent/metro'); module.exports = withQuiesco(config);",
     });
+  }
+
+  // 3b. Without Expo, the web build is Vite's: its config and its own entry (index.html names it).
+  if (bare && platforms.includes('web')) {
+    const add = "import { quiescoAgent } from '@quiesco/agent/vite' and put quiescoAgent() in plugins";
+    const source = viteConfig !== undefined ? (ctx.readFile(viteConfig) ?? '') : null;
+    const wrappedVite = source !== null ? wrapViteConfig(source) : null;
+    if (viteConfig === undefined || source === null) {
+      steps.push({ status: 'todo', what: 'Vite config', note: `no vite.config found: the web build needs one (react-native aliased to react-native-web); ${add}` });
+    } else if (source.includes('quiescoAgent')) {
+      steps.push({ status: 'skipped', what: path.basename(viteConfig), note: 'already uses quiescoAgent()' });
+    } else if (wrappedVite !== null) {
+      ctx.writeFile(viteConfig, wrappedVite);
+      steps.push({ status: 'updated', what: path.basename(viteConfig), note: 'added quiescoAgent() to plugins' });
+    } else {
+      steps.push({ status: 'todo', what: path.basename(viteConfig), note: add });
+    }
+    const rel = htmlModuleEntry(ctx.readFile(path.join(ctx.cwd, 'index.html')) ?? '');
+    const webEntry = rel !== null ? path.join(ctx.cwd, rel) : null;
+    const webSource = webEntry !== null ? ctx.readFile(webEntry) : null;
+    if (webEntry === null || webSource === null) {
+      steps.push({ status: 'todo', what: 'web entry', note: "import '@quiesco/agent' on the first line of the web build's entry file (the module script of index.html)" });
+    } else if (webSource.includes('@quiesco/agent')) {
+      steps.push({ status: 'skipped', what: rel as string, note: 'already imports @quiesco/agent' });
+    } else {
+      ctx.writeFile(webEntry, `import '@quiesco/agent'; // first: Quiesco hooks into React before the app loads\n${webSource}`);
+      steps.push({ status: 'updated', what: rel as string, note: "added import '@quiesco/agent' as the first line" });
+    }
   }
 
   // 4. Entry file: @quiesco/agent first.
@@ -483,7 +522,8 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
   if (platforms.some((p) => p !== 'web')) {
     ctx.out(`  •  iOS / Android: ${runScript(pm, 'e2e:build:ios')} (or :android) builds the app into binaryPath, then ${runScript(pm, 'e2e:ios')}; quiesco test starts Metro when it is not running. \`${execBin(pm, 'quiesco doctor')}\` checks the setup.`);
   }
-  if (bare) ctx.out('  •  Without Expo: quiesco build runs pod install / gradle in your own ios/ and android/ with EXPO_PUBLIC_QUIESCO=1 (only then is @quiesco/native linked); a release build needs the same variable and, on Android, cleartext traffic to localhost allowed.');
+  if (bare && platforms.includes('web')) ctx.out('  •  Web: quiesco test starts the Vite dev server (npx vite) with EXPO_PUBLIC_QUIESCO=1 when it is not running; quiescoAgent() in vite.config puts the agent into that build only.');
+  if (bare && platforms.some((p) => p !== 'web')) ctx.out('  •  Without Expo: quiesco build runs pod install / gradle in your own ios/ and android/ with EXPO_PUBLIC_QUIESCO=1 (only then is @quiesco/native linked); a release build needs the same variable and, on Android, cleartext traffic to localhost allowed.');
   else ctx.out('  •  A SYNC_TIMEOUT that names a decorative animation (the default template spins a glow): give it a testID and add it to sync.ignoreElements.');
   return 0;
 }

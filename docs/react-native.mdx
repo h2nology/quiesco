@@ -165,6 +165,51 @@ from an e2e build:
   release builds from a checkout whose `pod install` ran without `EXPO_PUBLIC_QUIESCO`, as your CI does.
 </Warning>
 
+## The web {#web}
+
+An app that also runs in the browser with `react-native-web` is tested there too. The web build is the
+project's own. Quiesco supports one made with Vite: `quiescoAgent()` does for Vite what `withQuiesco()`
+does for Metro.
+
+```ts vite.config.mts
+import { quiescoAgent } from '@quiesco/agent/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [quiescoAgent()],
+  resolve: {
+    alias: [{ find: /^react-native$/, replacement: 'react-native-web' }],
+    extensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
+  },
+});
+```
+
+The plugin puts the agent into builds made with `EXPO_PUBLIC_QUIESCO=1` and a no-op stub into every other
+build. The agent must be the first import of the web build's entry file too (the module script of
+`index.html`).
+
+```ts quiesco.config.mts
+import { defineConfig } from '@quiesco/core';
+
+export default defineConfig({
+  apps: {
+    web: { url: 'http://localhost:5173' },
+  },
+});
+```
+
+```sh
+npm install --save-dev @quiesco/web playwright
+npx playwright install chromium
+npx quiesco test --platform web
+```
+
+`quiesco test` starts Vite's dev server with the variable when nothing answers at `apps.web.url`, and
+stops it afterwards. To test a built app, set `apps.web.distDir` to the output of `vite build`, made with
+the variable. `quiesco init` does this setup when the project has `react-native-web` and a Vite config.
+Touches and text come from Playwright in the browser, so `@quiesco/native` is not in the web build. Vite
+is the only bundler with a plugin.
+
 ## What is different from an Expo app {#differences}
 
 - The app must be able to reach the test run on `localhost`. A debug build can; a release build needs
@@ -174,6 +219,6 @@ from an e2e build:
 - `apps.<platform>.devClient` is for Expo development builds. Do not set it: a React Native debug build
   finds Metro by itself, and `devServer.url` tells `quiesco test` where that is.
 - `app.device.relaunch({ url })` gives the app the link through React Native's `Linking.getInitialURL()`.
-- The web is not covered: Quiesco's web runs use Expo's web export.
+- The web build is the project's own, made with Vite; Expo's web export is not used ([the web](#web)).
 - `quiesco build` never generates or deletes `ios/` and `android/`, and always builds: the native
   projects are yours.

@@ -8,7 +8,7 @@ description: "iOS、Android、Webの比較：入力、権限、システムダ�
 | | iOS | Android | Web |
 |---|---|---|---|
 | デバイス | シミュレーター（`xcrun simctl`）。必要なら起動する | エミュレーターまたは実機（`adb`）。必要ならAVDをコールドブートする | Playwrightライブラリ経由のChromium、Firefox、WebKit（起動ごとに新しいブラウザコンテキスト。[ブラウザー](#browsers)） |
-| アプリのビルド | `EXPO_PUBLIC_QUIESCO=1`付きで作ったシミュレーター用の`.app` | `EXPO_PUBLIC_QUIESCO=1`付きで作ったAPK | `EXPO_PUBLIC_QUIESCO=1`付きの`npx expo export --platform web`（static出力はQuiescoが配信し、server出力は`npx expo serve`でホストする）、または開発サーバー |
+| アプリのビルド | `EXPO_PUBLIC_QUIESCO=1`付きで作ったシミュレーター用の`.app` | `EXPO_PUBLIC_QUIESCO=1`付きで作ったAPK | `EXPO_PUBLIC_QUIESCO=1`付きの`npx expo export --platform web`（static出力はQuiescoが配信し、server出力は`npx expo serve`でホストする）、Expoを使わないアプリでは`vite build`、または開発サーバー |
 | アプリがホストを見つける方法 | 起動引数 | intentのextra | ページ内のinitスクリプト |
 | 実際の入力（`native`モード） | 合成した`UITouch`イベント（`@quiesco/native`、プライベートAPI、e2eビルドのみ） | Activityにディスパッチする`MotionEvent`（`@quiesco/native`） | Playwrightのタッチスクリーン（タッチ対応のビューポート）またはマウス。テキストはキーボードで入力 |
 | テキスト入力 | `insertText` | `InputConnection.commitText`（どの言語でも、一度に書き込む） | Playwrightのキーボード |

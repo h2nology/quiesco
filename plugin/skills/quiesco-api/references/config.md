@@ -122,10 +122,17 @@ Set `distDir` or `url`.
 
 - **`apps.web.distDir`** (`string`):
   The output of `npx expo export --platform web`. A static export is served by Quiesco (with SPA fallback);
-  a `web.output: "server"` export is hosted with `npx expo serve`.
+  a `web.output: "server"` export is hosted with `npx expo serve`. In a project without Expo: the output of
+  `vite build`.
 
 - **`apps.web.url`** (`string`):
-  The URL of a running server, e.g. `http://localhost:8081` for `expo start --web`.
+  The URL of a dev server, e.g. `http://localhost:8081` for `expo start --web`, or `http://localhost:5173`
+  for Vite. `quiesco test` starts it when nothing answers there ([devServer](#devserver)).
+
+- **`apps.web.command`** (`string[]`):
+  The command that starts the server at `apps.web.url` when it is not Metro; `{port}` is replaced with the
+  port from the URL, and the server is ready when it answers. In a project without Expo the default is
+  `npx vite --port {port} --strictPort`. An Expo project needs none: Metro serves the web.
 
 - **`apps.web.path`** (`string`, default `'/'`):
   The path opened on launch.

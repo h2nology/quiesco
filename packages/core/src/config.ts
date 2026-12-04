@@ -94,10 +94,22 @@ export interface IosDeviceConfig {
 
 /** What to open in the browser: a static export served by Quiesco, or a running dev server. */
 export interface WebAppConfig {
-  /** Output of `npx expo export --platform web`; served with SPA fallback. */
+  /**
+   * A built web app, served with SPA fallback: the output of `npx expo export --platform web`, or of
+   * `vite build` in a project without Expo.
+   */
   distDir?: string;
-  /** URL of a running server (e.g. `http://localhost:8081` for `expo start --web`). */
+  /**
+   * URL of a dev server (`http://localhost:8081` for `expo start --web`, `http://localhost:5173` for Vite).
+   * `quiesco test` starts it when nothing answers there.
+   */
   url?: string;
+  /**
+   * The command that starts the server at `url` when it is not Metro, with `{port}` replaced; it is ready
+   * when it answers. Default in a project without Expo: `npx vite --port {port} --strictPort`. An Expo
+   * project needs none (Metro serves the web: `devServer.command`).
+   */
+  command?: string[];
   /** Path opened on launch. Default `/`. */
   path?: string;
 }

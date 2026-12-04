@@ -38,7 +38,7 @@
 
 ### 2.2 非目标（第一版不做）
 
-- 纯 React Native 项目不支持 Web 端：Web 端的运行基于 Expo 的 web 导出。
+- 纯 React Native 项目的 Web 端只支持用 Vite + react-native-web 做的 Web 构建（`@quiesco/agent/vite` 插件）；其他打包器不作为验收对象。
 - 不支持真机（只支持 iOS Simulator 和 Android Emulator）。
 - 不做可视化录制器、云端设备农场。
 - 不测试 WebView 内部内容。

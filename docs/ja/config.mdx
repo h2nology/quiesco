@@ -119,11 +119,15 @@ export default defineConfig(({ workerIndex, workerCount }) => ({
 `distDir`か`url`のどちらかを設定します。
 
 <ResponseField name="apps.web.distDir" type="string">
-  `npx expo export --platform web`の出力先。静的エクスポートはQuiescoが配信し（SPAフォールバック付き）、`web.output: "server"`のエクスポートは`npx expo serve`で配信します。
+  `npx expo export --platform web`の出力先。静的エクスポートはQuiescoが配信し（SPAフォールバック付き）、`web.output: "server"`のエクスポートは`npx expo serve`で配信します。Expoを使わないプロジェクトでは、`vite build`の出力先です。
 </ResponseField>
 
 <ResponseField name="apps.web.url" type="string">
-  起動中のサーバーのURL。例：`expo start --web`なら`http://localhost:8081`。
+  開発サーバーのURL。例：`expo start --web`なら`http://localhost:8081`、Viteなら`http://localhost:5173`。そこで何も応答しないとき、`quiesco test`が起動します（[devServer](#devserver)）。
+</ResponseField>
+
+<ResponseField name="apps.web.command" type="string[]">
+  `apps.web.url`のサーバーがMetroでないときに、それを起動するコマンド。`{port}`はURLのポートに置き換わり、サーバーが応答すれば準備完了とみなします。Expoを使わないプロジェクトでは、既定は`npx vite --port {port} --strictPort`です。Expoプロジェクトでは不要です。WebはMetroが配信します。
 </ResponseField>
 
 <ResponseField name="apps.web.path" type="string" default="'/'">

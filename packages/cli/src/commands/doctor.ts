@@ -160,6 +160,21 @@ function projectChecks(ctx: CliContext, app: CliContext): CheckResult[] {
         },
   );
 
+  // Without Expo the web build is Vite's: its config needs the plugin as Metro's needs withQuiesco().
+  const vite = bare ? ['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs'].map((f) => path.join(app.cwd, f)).find((f) => app.exists(f)) : undefined;
+  if (vite !== undefined && pkg.dependencies?.['react-native-web'] !== undefined) {
+    results.push(
+      (app.readFile(vite) ?? '').includes('quiescoAgent')
+        ? { name: 'Vite', status: 'ok', detail: `${path.basename(vite)} uses quiescoAgent()` }
+        : {
+            name: 'Vite',
+            status: 'fail',
+            detail: `${path.basename(vite)} does not use quiescoAgent()`,
+            fix: "Add it to plugins: import { quiescoAgent } from '@quiesco/agent/vite'. Without it production web builds keep the agent.",
+          },
+    );
+  }
+
   // React Native's own entry is index.js (the native projects name it), whatever "main" says.
   const main = bare ? bareMain(app, pkg.main) : pkg.main;
   if (main === undefined || /(^|\/)expo-router\/entry$/.test(main) || main === 'expo/AppEntry') {
@@ -559,7 +574,7 @@ async function platformChecks(ctx: CliContext, platform: CliPlatform, config: Qu
       out.push(
         ctx.exists(abs(dist))
           ? { name: 'Web: export', status: 'ok', detail: dist }
-          : { name: 'Web: export', status: 'warn', detail: `${dist} not found`, fix: 'Export it with EXPO_PUBLIC_QUIESCO=1 npx expo export --platform web.' },
+          : { name: 'Web: export', status: 'warn', detail: `${dist} not found`, fix: 'Build it with EXPO_PUBLIC_QUIESCO=1: npx expo export --platform web (npx vite build in a project without Expo).' },
       );
     }
   }

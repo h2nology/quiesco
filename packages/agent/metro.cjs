@@ -89,14 +89,15 @@ function watchMode(env, argv) {
  * @param {NodeJS.ProcessEnv} env
  * @param {readonly string[]} [argv]
  * @param {number} [now]
- * @param {{ nativeModules?: boolean }} [opts]
+ * @param {{ nativeModules?: boolean; watch?: { watching: boolean; reason?: string } }} [opts]
+ *   `watch`: what `watchMode()` would say, for a bundler whose command line is not Metro's (vite.mjs).
  */
 function writeBuildConfig(projectRoot, env, argv = process.argv.slice(2), now = Date.now(), opts = {}) {
   const port = Number.parseInt(env.EXPO_PUBLIC_QUIESCO_PORT ?? '', 10);
   const config = {
     port: Number.isInteger(port) ? port : null,
     session: env.EXPO_PUBLIC_QUIESCO_SESSION ?? null,
-    bundle: { builtAt: now, ...watchMode(env, argv) },
+    bundle: { builtAt: now, ...(opts.watch ?? watchMode(env, argv)) },
     ...(opts.nativeModules === true ? { nativeModules: true } : {}),
   };
   // .quiesco/: Quiesco's own generated files, in Expo projects and in ones without Expo alike. It ignores
@@ -229,4 +230,4 @@ function withQuiesco(config, options = {}) {
   };
 }
 
-module.exports = { withQuiesco, isE2E, watchMode, isAgentFrame };
+module.exports = { withQuiesco, isE2E, watchMode, isAgentFrame, writeBuildConfig };
