@@ -5,10 +5,10 @@
   "scripts": {
     "start": "react-native start",
     "start:e2e": "EXPO_PUBLIC_QUIESCO=1 react-native start",
-    "build:ios": "cd ios && EXPO_PUBLIC_QUIESCO=1 pod install && EXPO_PUBLIC_QUIESCO=1 xcodebuild -workspace QuiescoBare.xcworkspace -scheme QuiescoBare -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -quiet build",
-    "build:android": "rm -rf android/build/generated/autolinking && cd android && EXPO_PUBLIC_QUIESCO=1 ./gradlew assembleDebug",
-    "test:e2e:ios": "QUIESCO_PLATFORM=ios vitest run --config vitest.e2e.config.mts",
-    "test:e2e:android": "QUIESCO_PLATFORM=android vitest run --config vitest.e2e.config.mts"
+    "build:ios": "quiesco build ios",
+    "build:android": "quiesco build android",
+    "test:e2e:ios": "quiesco test --platform ios --config vitest.e2e.config.mts",
+    "test:e2e:android": "quiesco test --platform android --config vitest.e2e.config.mts"
   },
   "dependencies": {
     "@quiesco/agent": "workspace:*",

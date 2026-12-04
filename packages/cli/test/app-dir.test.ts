@@ -71,7 +71,7 @@ describe('appDir (issue #54)', () => {
     const ctx = fakeContext();
     monorepo(ctx);
     const none = byName(await runChecks(ctx, undefined, doctorDeps(config({ appDir: undefined } as Partial<QuiescoConfig>))));
-    expect(none['Expo project']).toMatchObject({ status: 'fail', detail: 'expo is not a dependency' });
+    expect(none['React Native project']).toMatchObject({ status: 'fail', detail: 'neither expo nor react-native is a dependency' });
     const flag = byName(await runChecks(ctx, undefined, doctorDeps({ apps: { android: ANDROID } }), 'app'));
     expect(flag['app']).toMatchObject({ status: 'ok', detail: expect.stringMatching(/^app \(--app-dir\)/) });
     expect(flag['Expo project']?.status).toBe('ok');

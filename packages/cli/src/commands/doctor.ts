@@ -14,6 +14,7 @@ import { loadConfig, serverPort } from '@quiesco/core';
 import { APP_DIR_OPTION, appContext, inApp } from '../app-dir.js';
 import type { CliContext, CliPlatform } from '../context.js';
 import { PLATFORMS, parsePlatform, takeOption } from '../context.js';
+import { MIN_REACT_NATIVE, bareApp, projectKind } from '../bare.js';
 import { MIN_EXPO_SDK, UPGRADE_SDK_FIX, expoSdk } from '../expo-sdk.js';
 import { CLI_COMMANDS, installedVersion, isQuiescoPackage, scriptCommands } from '../packages.js';
 import { rootSourceFiles } from '../project.js';
@@ -77,7 +78,18 @@ function androidTool(ctx: CliContext, rel: string, name: string): string {
 }
 
 function expoCheck(ctx: CliContext, pkg: PackageJson): CheckResult {
-  if (!hasDep(pkg, 'expo')) return { name: 'Expo project', status: 'fail', detail: 'expo is not a dependency', fix: 'Quiesco tests Expo apps; run it in one (npx create-expo-app).' };
+  if (projectKind(pkg) === 'react-native') {
+    // Without Expo: React Native's own version decides (the New Architecture).
+    const rn = installedVersion(ctx, 'react-native');
+    const [major, minor] = (rn ?? '').split('.').map(Number);
+    const [minMajor, minMinor] = MIN_REACT_NATIVE.split('.').map(Number) as [number, number];
+    const old = rn !== null && major !== undefined && minor !== undefined && (major < minMajor || (major === minMajor && minor < minMinor));
+    const detail = `react-native ${rn ?? `${pkg.dependencies?.['react-native'] ?? pkg.devDependencies?.['react-native'] ?? ''} (not installed)`}, without Expo`;
+    return old
+      ? { name: 'React Native project', status: 'fail', detail, fix: `Quiesco supports React Native ${MIN_REACT_NATIVE} and later (the New Architecture is always on from ${MIN_REACT_NATIVE}). Upgrade the app (https://react-native-community.github.io/upgrade-helper/).` }
+      : { name: 'React Native project', status: 'ok', detail };
+  }
+  if (!hasDep(pkg, 'expo')) return { name: 'React Native project', status: 'fail', detail: 'neither expo nor react-native is a dependency', fix: 'Quiesco tests React Native apps, with or without Expo; run it in one (npx create-expo-app, or npx @react-native-community/cli init).' };
   const declared = pkg.dependencies?.['expo'] ?? pkg.devDependencies?.['expo'];
   const sdk = expoSdk(ctx, declared);
   if (sdk === null) return { name: 'Expo project', status: 'ok', detail: `expo ${declared ?? ''}` };
@@ -121,11 +133,13 @@ function projectChecks(ctx: CliContext, app: CliContext): CheckResult[] {
   results.push(...versionChecks(ctx, [{ ctx: app, pkg }, ...(separate && testPkg !== null ? [{ ctx, pkg: testPkg }] : [])]));
   results.push(...legacyChecks(ctx));
 
+  const bare = projectKind(pkg) === 'react-native';
   const appJson = readJson<{ expo?: { plugins?: unknown[] } }>(app, path.join(app.cwd, 'app.json'));
   const plugins = appJson?.expo?.plugins ?? [];
   const listed = listsQuiescoPlugin(plugins);
   const dynamic = ['app.config.ts', 'app.config.js', 'app.config.mjs'].some((f) => app.exists(path.join(app.cwd, f)));
-  results.push(
+  // Without Expo there is no app config and no plugin to list.
+  if (!bare) results.push(
     listed
       ? { name: 'config plugin', status: 'ok', detail: '@quiesco/expo-plugin in app.json' }
       : dynamic
@@ -142,11 +156,12 @@ function projectChecks(ctx: CliContext, app: CliContext): CheckResult[] {
           name: 'Metro',
           status: 'fail',
           detail: metro === undefined ? 'no metro.config.js' : `${path.basename(metro)} does not use withQuiesco()`,
-          fix: "Wrap the config: module.exports = withQuiesco(getDefaultConfig(__dirname)) with const { withQuiesco } = require('@quiesco/agent/metro'). Without it production bundles keep the agent and e2e bundles start it too late.",
+          fix: "Wrap the exported config: module.exports = withQuiesco(getDefaultConfig(__dirname)) with const { withQuiesco } = require('@quiesco/agent/metro'). Without it production bundles keep the agent and e2e bundles start it too late.",
         },
   );
 
-  const main = pkg.main;
+  // React Native's own entry is index.js (the native projects name it), whatever "main" says.
+  const main = bare ? bareMain(app, pkg.main) : pkg.main;
   if (main === undefined || /(^|\/)expo-router\/entry$/.test(main) || main === 'expo/AppEntry') {
     results.push({
       name: 'entry file',
@@ -349,6 +364,7 @@ async function appIdChecks(ctx: CliContext, app: CliContext, config: QuiescoConf
       },
     ];
   }
+  if (projectKind(readJson<PackageJson>(app, path.join(app.cwd, 'package.json'))) === 'react-native') return bareAppIdChecks(app, config);
   const dynamic = DYNAMIC_APP_CONFIGS.find((f) => app.exists(path.join(app.cwd, f)));
   const results: CheckResult[] = [];
   // A dynamic config (issue #96): resolved the way Expo does, with the environment the e2e build has.
@@ -403,6 +419,25 @@ async function appIdChecks(ctx: CliContext, app: CliContext, config: QuiescoConf
 }
 
 /** Numeric semver order (prerelease tags compare as text). */
+/** Without Expo the native projects are the app's own: quiesco.config must name what they build. */
+function bareAppIdChecks(app: CliContext, config: QuiescoConfig): CheckResult[] {
+  const { ios, android } = config.apps;
+  const native = bareApp(app);
+  const problems: string[] = [];
+  const unknown: string[] = [];
+  if (ios !== undefined) {
+    if (native.bundleId === undefined) unknown.push('the bundle identifier of the Xcode project');
+    else if (native.bundleId !== ios.bundleId) problems.push(`quiesco.config has ${ios.bundleId}, ios/${native.name ?? ''}.xcodeproj has ${native.bundleId}`);
+  }
+  if (android !== undefined) {
+    if (native.androidPackage === undefined) unknown.push('the applicationId of android/app/build.gradle');
+    else if (native.androidPackage !== android.package) problems.push(`quiesco.config has ${android.package}, android/app/build.gradle has applicationId ${native.androidPackage}`);
+  }
+  if (problems.length > 0) return [{ name: 'app IDs', status: 'fail', detail: problems.join('; '), fix: 'Set apps.ios.bundleId / apps.android.package in quiesco.config to the IDs of the native projects.' }];
+  if (unknown.length > 0) return [{ name: 'app IDs', status: 'warn', detail: `cannot read ${unknown.join(' and ')}`, fix: 'Make sure apps.ios.bundleId and apps.android.package are the IDs your native projects build.' }];
+  return [{ name: 'app IDs', status: 'ok', detail: 'quiesco.config matches the native projects' }];
+}
+
 function compareVersions(a: string, b: string): number {
   const pa = a.split(/[.-]/);
   const pb = b.split(/[.-]/);
@@ -419,6 +454,11 @@ function compareVersions(a: string, b: string): number {
  * Issue #20: the agent connects from <QuiescoRoot> and the soft reset remounts the app through it, so a
  * missing one fails (CONNECT_TIMEOUT on every run) whatever the reset mode.
  */
+/** The entry of a React Native app without Expo: "main" when that file exists, else index. */
+function bareMain(app: CliContext, main: string | undefined): string {
+  return main !== undefined && [main, `${main}.ts`, `${main}.tsx`, `${main}.js`].some((f) => app.exists(path.join(app.cwd, f))) ? main : 'index';
+}
+
 function rootCheck(ctx: CliContext, main: string | undefined): CheckResult {
   const files = rootSourceFiles(ctx, main);
   const found = files.find((f) => (ctx.readFile(f) ?? '').includes('QuiescoRoot'));
@@ -576,7 +616,8 @@ export async function runChecks(ctx: CliContext, only: CliPlatform | undefined, 
       ? { name: 'config plugin', status: 'ok', detail: '@quiesco/expo-plugin in the resolved app config' }
       : { name: 'config plugin', status: 'warn', detail: '@quiesco/expo-plugin is not in the resolved app config plugins', fix: 'Add "@quiesco/expo-plugin" to plugins in your app config (needed for iOS / Android e2e builds, not for web).' };
   }
-  results.push(rootCheck(app, readJson<PackageJson>(app, path.join(app.cwd, 'package.json'))?.main));
+  const appPkg = readJson<PackageJson>(app, path.join(app.cwd, 'package.json'));
+  results.push(rootCheck(app, projectKind(appPkg) === 'react-native' ? bareMain(app, appPkg?.main) : appPkg?.main));
 
   if (config !== null) {
     results.push({ name: 'quiesco.config', status: 'ok', detail: `apps: ${Object.keys(config.apps).join(', ') || 'none'}` });

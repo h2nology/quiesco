@@ -74,3 +74,31 @@ export function wrapRegisteredRoot(ctx: CliContext, entry: string, source: strin
   ].join('\n');
   return out.replace(/registerRootComponent\(\s*[A-Za-z_$][\w$]*\s*\)/, wrapper);
 }
+
+/**
+ * React Native's own entry (`AppRegistry.registerComponent(appName, () => App)` with a local `App`, as in
+ * the community template): the same wrapping as wrapRegisteredRoot. Null for any other shape, or when the
+ * entry already mentions QuiescoRoot.
+ */
+export function wrapAppRegistryRoot(source: string): { source: string; name: string } | null {
+  if (source.includes('QuiescoRoot')) return null;
+  const call = /AppRegistry\.registerComponent\(\s*([^,()]+?)\s*,\s*\(\)\s*=>\s*([A-Za-z_$][\w$]*)\s*,?\s*\)/g;
+  const calls = [...source.matchAll(call)];
+  if (calls.length !== 1) return null;
+  const [whole, key, name] = calls[0] as unknown as [string, string, string];
+  if (!new RegExp(`import\\s+(?:${name}\\b|\\{[^}]*\\b(?:default\\s+as\\s+)?${name}\\b[^}]*\\})[^;'"]*from\\s+['"]\\.{1,2}/`).test(source)) return null;
+  const agentImport = /^import '@quiesco\/agent';[^\n]*\n/m;
+  const first = "import { QuiescoRoot } from '@quiesco/agent'; // first: Quiesco hooks into React before the app loads\nimport { createElement } from 'react';\n";
+  let out = agentImport.test(source) ? source.replace(agentImport, first) : `${first}${source}`;
+  const wrapper = [
+    `// <QuiescoRoot> connects the app to Quiesco and remounts it for the soft reset before each test`,
+    `// (it renders ${name} unchanged in builds without EXPO_PUBLIC_QUIESCO=1).`,
+    `function QuiescoApp() {`,
+    `  return createElement(QuiescoRoot, null, createElement(${name}));`,
+    `}`,
+    ``,
+    `AppRegistry.registerComponent(${key}, () => QuiescoApp)`,
+  ].join('\n');
+  out = out.replace(whole, wrapper);
+  return { source: out, name };
+}

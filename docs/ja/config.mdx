@@ -293,7 +293,12 @@ export default defineConfig(({ workerIndex, workerCount }) => ({
 
 ## devServer {#devserver}
 
-アプリがJSを読み込むMetro開発サーバー。アプリがMetroを必要とし（`devClient.metroUrl`や`apps.web.url`）、そこで何も応答しないとき、`quiesco test`は`EXPO_PUBLIC_QUIESCO=1`付きでMetroを起動し、準備ができるのを待ち、終わったら停止します。自分で起動したMetroはそのまま使います。
+アプリがJSを読み込むMetro開発サーバー。アプリがMetroを必要とし（`devClient.metroUrl`、`devServer.url`、`apps.web.url`）、そこで何も応答しないとき、`quiesco test`は`EXPO_PUBLIC_QUIESCO=1`付きでMetroを起動し、準備ができるのを待ち、終わったら停止します。自分で起動したMetroはそのまま使います。
+
+<ResponseField name="devServer.url" type="string">
+  dev clientではないiOS / AndroidアプリがJSを読み込む場所。Expoを使わないReact Native
+  アプリのデバッグビルドです（`http://localhost:8081`）。設定しなければ、そのアプリはJSを内蔵していて、Metroは不要とみなします。
+</ResponseField>
 
 <ResponseField name="devServer.autoStart" type="boolean" default="true">
   Metroが動いていなければ起動します。このマシン上のURL（`localhost`、`127.0.0.1`、`[::1]`）のときだけです。

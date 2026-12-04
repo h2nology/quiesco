@@ -329,7 +329,7 @@ describe('quiesco init', () => {
     const notExpo = fakeContext();
     notExpo.put('package.json', '{"name":"x"}');
     expect(await main(['init'], notExpo)).toBe(1);
-    expect(notExpo.errors[0]).toMatch(/not an Expo project/);
+    expect(notExpo.errors[0]).toMatch(/not a React Native project/);
     const failing = fakeContext(() => ({ code: 1, stderr: 'E404 not found' }));
     freshExpoApp(failing);
     expect(await main(['init'], failing)).toBe(1);

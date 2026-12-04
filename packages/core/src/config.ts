@@ -204,10 +204,15 @@ export interface QuiescoConfig {
   };
   /**
    * The Metro dev server the app loads its JS from (issue #5): `quiesco test` starts one with
-   * `EXPO_PUBLIC_QUIESCO=1` when the app needs it (`devClient.metroUrl`, or `apps.web.url`) and nothing
+   * `EXPO_PUBLIC_QUIESCO=1` when the app needs it (`devClient.metroUrl`, `apps.web.url`, or `url` here) and nothing
    * answers there, waits until it is ready, and stops it afterwards. A running one is reused.
    */
   devServer?: {
+    /**
+     * Where an iOS / Android app that is not a dev client loads its JS from: a React Native debug build
+     * without Expo (`http://localhost:8081`). Not set: such an app is taken to have its JS inside.
+     */
+    url?: string;
     /** Start Metro when it is not running. Default true. */
     autoStart?: boolean;
     /** The command, with `{port}` replaced. Default `npx expo start --port {port}`. */

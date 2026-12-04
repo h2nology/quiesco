@@ -20,7 +20,7 @@ yarn quiesco <command> [options]
 
 ## `quiesco init` {#quiesco-init}
 
-ExpoプロジェクトにQuiescoをセットアップします。各手順で何をしたかを報告します。既存のファイルは決して上書きしません。Quiescoが安全に変更できないファイルについては、追加すべき内容を表示します。Expo SDK 55より古いアプリでは警告を表示します（QuiescoはSDK 55以降に対応）が、セットアップは行います。
+Expoプロジェクト、またはExpoを使わないReact NativeプロジェクトにQuiescoをセットアップします（[後者での違い](#without-expo)）。各手順で何をしたかを報告します。既存のファイルは決して上書きしません。Quiescoが安全に変更できないファイルについては、追加すべき内容を表示します。Expo SDK 55より古いアプリでは警告を表示します（QuiescoはSDK 55以降に対応）が、セットアップは行います。
 
 最初に、どのテストランナーを使うかを尋ねます。Vitest（選択済み）、Jest、Cucumberのいずれかです（[テストランナー](./runners)）。`--runner`を付けるとあらかじめ答えたことになり、ターミナルに誰もいない場合（CI）はVitestを使います。
 
@@ -118,6 +118,26 @@ yarn quiesco build ios --clean
 </CodeGroup>
 
 e2eアプリをビルドし（`EXPO_PUBLIC_QUIESCO=1`付きの`expo prebuild`の後、シミュレーター向けの`xcodebuild`、または`gradlew assembleDebug` / `assembleRelease`）、`apps.<platform>.binaryPath`に書き出します。iOSでは、derived dataのパス、構成、スキームをそのパス（`<dir>/Build/Products/<Configuration>-iphonesimulator/<Name>.app`）から読み取ります。前回からアプリの設定と依存関係（インストール済みのバージョンを含む）が変わっておらず、ビルドが残っていれば、Debugビルドは省略します。`--force`を付けると必ずビルドします。ReleaseビルドはJSバンドルを含むため、常にビルドします。`--clean`を付けると`expo prebuild --clean`を実行し、`ios/` / `android/`を削除して生成し直します。中を手で変更していた場合、その変更は失われます。ネイティブモジュールを外した後や、ネイティブプロジェクトがおかしくなったときに使います。この場合も必ずビルドします。
+
+## Expoを使わないプロジェクト {#without-expo}
+
+Expoを使わないReact Nativeプロジェクト（`package.json`に`expo`がない）では、`init`、`build`、`doctor`は
+プロジェクト自身の`ios/`と`android/`を使います。Expoのものは何もインストールせず、実行もしません
+（[素のReact Nativeアプリのセットアップ](./react-native)）。
+
+- `quiesco init`は`@quiesco/expo-plugin`をインストールせず、`app.json`にも手を加えません。アプリのIDは
+  ネイティブプロジェクトから読み取ります（Xcodeプロジェクトのbundle identifierと、
+  `android/app/build.gradle`の`applicationId`）。React Nativeのテンプレートの`metro.config.js`を`withQuiesco()`でラップし、
+  `index.js`ではエージェントを最初のimportにして、登録されるコンポーネントを`<QuiescoRoot>`で囲みます。
+  `quiesco.config.mts`には、`devClient`の代わりに`devServer.url`を書きます。セットアップするのは、プロジェクトに
+  ディレクトリがあるプラットフォームだけです。WebにはExpoが必要です。
+- `quiesco build ios`は`ios/`で`pod install`を実行し（プロジェクトに
+  `Gemfile.lock`があれば`bundle exec pod install`）、続けて`xcodebuild`を実行します。`quiesco build android`はReact Nativeのautolinkingの一覧
+  （`android/build/generated/autolinking`）を削除してから`gradlew`を実行します。どちらも`EXPO_PUBLIC_QUIESCO=1`を設定します。ビルドは
+  毎回行い、`--clean`が削除するのはビルドの出力だけです（derived data、または`gradlew clean`）。`ios/`や
+  `android/`は削除しません。
+- `quiesco doctor`は、Expo SDKの代わりにReact Native（0.83以降）を確認します。config pluginの確認は
+  ありません。アプリのIDはネイティブプロジェクトと比較します。
 
 ## `quiesco test` {#quiesco-test}
 

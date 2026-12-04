@@ -1,6 +1,6 @@
 /**
  * The Metro dev server for `quiesco test` (issue #5), like Playwright's `webServer`: when the app loads its JS
- * from Metro (`devClient.metroUrl` on iOS / Android, `apps.web.url` on the web) and nothing answers there,
+ * from Metro (`devClient.metroUrl` or `devServer.url` on iOS / Android, `apps.web.url` on the web) and nothing answers there,
  * start `expo start` with EXPO_PUBLIC_QUIESCO=1, wait until it is ready, and stop it when the run ends. A
  * Metro that is already running is used as it is. Here, in the CLI, because it is the one process of the run:
  * parallel workers (cucumber-js child processes, Jest workers) would each start and stop their own.
@@ -20,7 +20,8 @@ const DEFAULT_METRO_URL = 'http://localhost:8081';
 export function devServerUrl(config: QuiescoConfig, platform: CliPlatform): string | null {
   if (platform === 'web') return config.apps.web?.url ?? null;
   const dc = config.apps[platform]?.devClient;
-  return dc === undefined ? null : (dc.metroUrl ?? DEFAULT_METRO_URL);
+  // No dev client: a React Native debug build without Expo names its Metro in devServer.url.
+  return dc === undefined ? (config.devServer?.url ?? null) : (dc.metroUrl ?? DEFAULT_METRO_URL);
 }
 
 /** Whether Metro answers at `url` (its `/status` says `packager-status:running`). */
@@ -52,7 +53,7 @@ export async function ensureDevServer(ctx: CliContext, config: QuiescoConfig, pl
   const opts = config.devServer ?? {};
   const where = new URL(url);
   if (opts.autoStart === false || !['localhost', '127.0.0.1', '[::1]'].includes(where.hostname)) {
-    ctx.out(`quiesco: nothing answers at ${url}; start Metro there (EXPO_PUBLIC_QUIESCO=1 npx expo start) — ${opts.autoStart === false ? 'devServer.autoStart is false' : 'it is not on this machine'}`);
+    ctx.out(`quiesco: nothing answers at ${url}; start Metro there with EXPO_PUBLIC_QUIESCO=1 — ${opts.autoStart === false ? 'devServer.autoStart is false' : 'it is not on this machine'}`);
     return NOTHING;
   }
   const port = where.port !== '' ? where.port : where.protocol === 'https:' ? '443' : '80';

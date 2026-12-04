@@ -337,9 +337,14 @@ How the app is brought back to its initial state before each scenario.
 
 ## devServer {#devserver}
 
-The Metro dev server the app loads its JS from. When the app needs Metro (`devClient.metroUrl`, or
+The Metro dev server the app loads its JS from. When the app needs Metro (`devClient.metroUrl`, `devServer.url` or
 `apps.web.url`) and nothing answers there, `quiesco test` starts one with `EXPO_PUBLIC_QUIESCO=1`, waits
 until it is ready, and stops it afterwards. A Metro you started yourself is reused.
+
+<ResponseField name="devServer.url" type="string">
+  Where an iOS / Android app that is not a dev client loads its JS from: the debug build of a React Native
+  app without Expo (`http://localhost:8081`). Not set: such an app has its JS inside and needs no Metro.
+</ResponseField>
 
 <ResponseField name="devServer.autoStart" type="boolean" default="true">
   Start Metro when it is not running. Only for a URL on this machine (`localhost`, `127.0.0.1`, `[::1]`).

@@ -9,7 +9,8 @@ npx quiesco <command> [options]
 
 ## `quiesco init` {#quiesco-init}
 
-Sets Quiesco up in an Expo project. Every step reports what it did; existing files are never
+Sets Quiesco up in an Expo project, or in a React Native project without Expo
+([what differs there](#without-expo)). Every step reports what it did; existing files are never
 overwritten — when a file needs a change Quiesco cannot make safely, it prints what to add. On an app below
 Expo SDK 55 it warns (Quiesco supports SDK 55 and later) and sets the project up anyway.
 
@@ -101,6 +102,26 @@ is still there; `--force` builds anyway. Release builds embed the JS bundle and 
 `--clean` runs `expo prebuild --clean`: `ios/` / `android/` are deleted and generated again, so changes made
 by hand in them are lost. Use it after removing a native module or when the native project is in a bad
 state; it always builds.
+
+## Projects without Expo {#without-expo}
+
+In a React Native project without Expo (no `expo` in `package.json`), `init`, `build` and `doctor` work on
+the project's own `ios/` and `android/`: nothing of Expo is installed or run
+([Set up a bare React Native app](https://docs.quiesco.dev/react-native)).
+
+- `quiesco init` does not install `@quiesco/expo-plugin` and leaves `app.json` alone. It reads the app IDs
+  from the native projects (the bundle identifier of the Xcode project, `applicationId` in
+  `android/app/build.gradle`), wraps the `metro.config.js` of React Native's template in `withQuiesco()`,
+  and in `index.js` makes the agent the first import and wraps the registered component in `<QuiescoRoot>`.
+  `quiesco.config.mts` gets `devServer.url` in place of `devClient`. It sets up the platforms the project
+  has a directory for; the web needs Expo.
+- `quiesco build ios` runs `pod install` in `ios/` (`bundle exec pod install` when the project has a
+  `Gemfile.lock`), then `xcodebuild`. `quiesco build android` deletes React Native's autolinking list
+  (`android/build/generated/autolinking`), then runs `gradlew`. Both set `EXPO_PUBLIC_QUIESCO=1`. The build
+  always runs, and `--clean` deletes only its output (the derived data, or `gradlew clean`), never `ios/` or
+  `android/`.
+- `quiesco doctor` checks React Native (0.83 or later) in place of the Expo SDK, has no config plugin
+  check, and compares the app IDs with the native projects.
 
 ## `quiesco test` {#quiesco-test}
 

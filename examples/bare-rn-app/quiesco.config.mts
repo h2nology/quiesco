@@ -1,8 +1,8 @@
 import { ActionMode, defineConfig } from '@quiesco/core';
 
-// A React Native app without Expo. The builds are plain React Native ones made with EXPO_PUBLIC_QUIESCO=1
-// (`pnpm build:ios` / `pnpm build:android`); Debug builds load their JS from Metro on port 8081
-// (`pnpm start:e2e`).
+// A React Native app without Expo. `quiesco build` makes plain React Native builds of ios/ and android/ with
+// EXPO_PUBLIC_QUIESCO=1 (`pnpm build:ios` / `pnpm build:android`); the Debug builds load their JS from Metro
+// on port 8081, which `quiesco test` starts when it is not running (devServer).
 export default defineConfig({
   apps: {
     ios: {
@@ -16,6 +16,7 @@ export default defineConfig({
       reversePorts: [8081],
     },
   },
+  devServer: { url: 'http://localhost:8081', command: ['npx', 'react-native', 'start', '--port', '{port}'] },
   devices: {
     android: process.env['QUIESCO_AVD'] !== undefined ? { avd: process.env['QUIESCO_AVD'] } : {},
     ios: {
