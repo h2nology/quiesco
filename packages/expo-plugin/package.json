@@ -1,6 +1,6 @@
 {
   "name": "@quiesco/expo-plugin",
-  "version": "0.15.7",
+  "version": "0.16.0",
   "description": "Quiesco Expo config plugin: lets e2e builds reach the test run on localhost.",
   "license": "MIT",
   "author": "h2nology",
