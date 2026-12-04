@@ -312,6 +312,9 @@ describe('wheels', () => {
     expect(classifyTurn(at(2026, 0, 1, 9, 0), at(2026, 0, 1, 9, 15), 0)).toEqual({ unit: 'minute', step: 15 });
     expect(classifyTurn(at(2026, 0, 1, 9), at(2026, 0, 1, 21), 0)).toEqual({ unit: 'ampm', step: 1 });
     expect(classifyTurn(at(2026, 0, 1, 11), at(2026, 0, 1, 0), 0)).toEqual({ unit: 'hour', step: 1 });
+    // A time picker's date moves to another day with the first turn: the day does not count.
+    expect(classifyTurn(at(2026, 10, 15, 9), at(2026, 10, 3, 10), 0)).toEqual({ unit: 'hour', step: 1 });
+    expect(classifyTurn(at(2026, 10, 15, 9), at(2026, 10, 3, 9), 0)).toBeNull();
     const f = (h: number, mi: number) => ({ y: 2026, mo: 0, d: 1, h, mi });
     expect(rowsFor('hour', 1, f(23, 0), f(1, 0), true)).toBe(-10);
     expect(rowsFor('hour', 1, f(23, 0), f(1, 0), false)).toBe(-22);
