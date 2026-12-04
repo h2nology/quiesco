@@ -37,7 +37,9 @@ describe('withQuiesco', () => {
     expect(config.resolver.resolveRequest(c, '@quiesco/agent', 'ios')).toBe('upstream');
     const fromAgent = { ...c, originModulePath: path.join(agentSrc, 'runtime.ts') };
     const resolved = config.resolver.resolveRequest(fromAgent, './build-config', 'ios') as { filePath: string };
-    expect(resolved.filePath).toBe(path.join(root, '.expo', 'quiesco', 'build-config.dev.js'));
+    expect(resolved.filePath).toBe(path.join(root, '.quiesco', 'build-config.dev.js'));
+    // the directory ignores itself: nothing to add to the project's .gitignore
+    expect(fs.readFileSync(path.join(root, '.quiesco', '.gitignore'), 'utf8')).toContain('\n*\n');
     expect(fs.readFileSync(resolved.filePath, 'utf8')).toMatch(/export const buildConfig = \{"port":7999,"session":null,"bundle":\{"builtAt":\d+,"watching":true\}\};/);
     // a './build-config' import from app code is not touched
     expect(config.resolver.resolveRequest(c, './build-config', 'ios')).toBe('upstream');
@@ -56,8 +58,8 @@ describe('withQuiesco: build-config per mode (issue #73) and native modules (iss
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quiesco-metro-'));
     const dev = buildConfigOf(withQuiesco({ projectRoot: root, resolver: {} }, { env: e2e, argv: ['start', '--dev-client'] }));
     const exported = buildConfigOf(withQuiesco({ projectRoot: root, resolver: {} }, { env: e2e, argv: ['export', '--platform', 'web'] }));
-    expect(dev.file).toBe(path.join(root, '.expo', 'quiesco', 'build-config.dev.js'));
-    expect(exported.file).toBe(path.join(root, '.expo', 'quiesco', 'build-config.export.js'));
+    expect(dev.file).toBe(path.join(root, '.quiesco', 'build-config.dev.js'));
+    expect(exported.file).toBe(path.join(root, '.quiesco', 'build-config.export.js'));
     expect(fs.readFileSync(dev.file, 'utf8')).toBe(dev.source);
     expect(dev.source).toContain('"watching":true');
     expect(exported.source).toContain('"watching":false,"reason":"export"');
@@ -189,11 +191,12 @@ describe('package', () => {
     });
 
     // Expo's dev server rewrites it whenever a dev client app starts (one worker's launch would reload
-    // the others); the rest of .expo stays visible: the agent's build-config lives there.
+    // the others); only that file: the rest of .expo is Expo's to decide.
     it('keeps Metro from watching .expo/devices.json, but not the rest of .expo', () => {
       const devices = withQuiesco({ projectRoot: '/p', resolver: {} }, { env: {} }).resolver.blockList?.[0] as RegExp;
       expect(devices.test('/p/.expo/devices.json')).toBe(true);
-      expect(devices.test('/p/.expo/quiesco/build-config.js')).toBe(false);
+      expect(devices.test('/p/.expo/settings.json')).toBe(false);
+      expect(devices.test('/p/.quiesco/build-config.dev.js')).toBe(false);
       expect(devices.test('/p/.expo/devices.json.bak')).toBe(false);
     });
   });

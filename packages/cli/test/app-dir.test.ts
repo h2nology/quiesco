@@ -92,7 +92,7 @@ describe('appDir (issue #54)', () => {
     ctx.put('app/android/app/build/outputs/apk/debug/app-debug.apk', 'apk');
     expect(await buildCommand(['android'], ctx, { loadConfig: async () => config() })).toBe(0);
     expect(ctx.calls.map((c) => [c.command, ...c.args, c.cwd ?? '.'].join(' '))).toEqual(['npx expo prebuild --platform android app', './gradlew assembleDebug app/android']);
-    expect(ctx.file('app/.expo/quiesco/build-android.json')).toContain('"binaryPath"');
+    expect(ctx.file('app/.quiesco/build-android.json')).toContain('"binaryPath"');
   });
 
   it('build for iOS hands xcodebuild the derived data relative to the app', async () => {

@@ -77,7 +77,6 @@ yarn-error.log
 # Quiesco
 artifacts/
 reports/
-.expo/
 
 # Differs between e2e builds (EXPO_PUBLIC_QUIESCO=1 links QuiescoNative) and other builds.
 ios/Podfile.lock

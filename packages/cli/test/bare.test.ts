@@ -224,7 +224,7 @@ describe('quiesco build without Expo', () => {
     ctx.calls.length = 0;
     expect(await buildCommand(['ios'], ctx, deps)).toBe(0);
     expect(steps()).toHaveLength(2);
-    expect(ctx.file('.expo/quiesco/build-ios.json')).toBeNull();
+    expect(ctx.file('.quiesco/build-ios.json')).toBeNull();
   });
 
   it('iOS: CocoaPods through Bundler when the project installed its Gemfile; --clean deletes the derived data only', async () => {

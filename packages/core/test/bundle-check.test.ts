@@ -24,7 +24,7 @@ const T = Date.parse('2026-11-15T10:00:00');
 
 describe('stale bundle check (issue #3)', () => {
   it('finds the newest app source, leaving out dependencies, native projects and generated files', () => {
-    project({ 'src/app/index.tsx': T, 'src/store.ts': T + 5000, 'node_modules/x/index.js': T + 9000, 'ios/Pods/a.js': T + 9000, '.expo/quiesco/build-config.js': T + 9000, 'types.d.ts': T + 9000, 'app.json': T + 9000 });
+    project({ 'src/app/index.tsx': T, 'src/store.ts': T + 5000, 'node_modules/x/index.js': T + 9000, 'ios/Pods/a.js': T + 9000, '.quiesco/build-config.js': T + 9000, '.expo/devices.json': T + 9000, 'types.d.ts': T + 9000, 'app.json': T + 9000 });
     expect(newestSource(root)).toEqual({ file: path.join(root, 'src/store.ts'), mtimeMs: T + 5000 });
   });
 

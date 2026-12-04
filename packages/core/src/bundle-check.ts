@@ -11,7 +11,7 @@ import type { BundleInfo } from '@quiesco/protocol';
 
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
 /** Not app source: dependencies, generated output, native projects, test artifacts. */
-const SKIP_DIRS = new Set(['node_modules', '.git', '.expo', 'ios', 'android', 'dist', 'web-build', 'build', 'artifacts', 'coverage', 'reports']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.expo', '.quiesco', 'ios', 'android', 'dist', 'web-build', 'build', 'artifacts', 'coverage', 'reports']);
 /**
  * Test code is not in the app's bundle, so editing a step file needs no rebuild: the usual test
  * directories, test files, and the tool configs at the project root (quiesco.config.mts, cucumber.mjs, …).
