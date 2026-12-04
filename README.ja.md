@@ -10,7 +10,7 @@
 [![ci](https://github.com/h2nology/quiesco/actions/workflows/ci.yml/badge.svg)](https://github.com/h2nology/quiesco/actions/workflows/ci.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-QuiescoはExpoアプリ向けのエンドツーエンド（e2e）テストツールです。テストを一度書けば、**iOS・Android・Web**のすべてで実行できます。テストランナーには**Vitest**、**Jest**、**Cucumber**のほか、任意のNode.jsテストランナーを使えます。
+QuiescoはReact Nativeアプリ向けのエンドツーエンド（e2e）テストツールです。Expoにも、Expoを使わないプロジェクトにも対応しています。テストを一度書けば、**iOS・Android・Web**のすべてで実行できます。テストランナーには**Vitest**、**Jest**、**Cucumber**のほか、任意のNode.jsテストランナーを使えます。
 
 [Webサイト](https://quiesco.dev) · [ドキュメント](https://docs.quiesco.dev/ja) · [ベンチマーク](https://quiesco.dev/benchmark)
 

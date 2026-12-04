@@ -1,12 +1,13 @@
 ---
-title: "Expoを使わないReact Native"
+title: "素のReact Nativeアプリのセットアップ"
 description: "Expoを使わないReact NativeアプリにQuiescoを手動で設定します。"
 ---
 
 Quiescoのパッケージが必要とするのはReact Nativeだけです。`@quiesco/native`はReact NativeのTurboModuleで、
 `@quiesco/agent`は普通のJSパッケージです。そのため、React Native Community CLI
 （`npx @react-native-community/cli init`）で作ったアプリは、`expo`を入れなくてもiOSとAndroidでテストできます。
-アプリにはReact Native 0.83以降とNew Architectureが必要です。
+アプリにはReact Native 0.83以降とNew Architectureが必要です。Expoアプリは
+[Expoアプリのセットアップ](./expo)を見てください。
 
 Expoがあると手間が減ります。`quiesco init`と`quiesco build`はExpoプロジェクト向けのコマンドです
 （`app.json`を書き換え、`expo prebuild`を実行します）。Expoを使わない場合は、このページの手順を自分で行います。`quiesco test`、`quiesco ui`、`quiesco list`、`quiesco tree`、`quiesco devices`はExpoアプリと同じように使えます。

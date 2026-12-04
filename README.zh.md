@@ -10,7 +10,7 @@
 [![ci](https://github.com/h2nology/quiesco/actions/workflows/ci.yml/badge.svg)](https://github.com/h2nology/quiesco/actions/workflows/ci.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Quiesco 是面向 Expo App 的端到端（e2e）测试工具。测试只写一次，就能在 **iOS、Android 和 Web** 上运行，可以用 **Vitest**、**Jest**、**Cucumber** 或任何其他 Node.js 测试运行器来驱动。
+Quiesco 是面向 React Native App 的端到端（e2e）测试工具，支持 Expo，也支持不使用 Expo 的项目。测试只写一次，就能在 **iOS、Android 和 Web** 上运行，可以用 **Vitest**、**Jest**、**Cucumber** 或任何其他 Node.js 测试运行器来驱动。
 
 [官网](https://quiesco.dev) · [文档](https://docs.quiesco.dev/zh) · [基准测试](https://quiesco.dev/benchmark)
 

@@ -1,7 +1,7 @@
 ---
-title: "E2E testing for Expo apps on iOS, Android and the web"
+title: "E2E testing for React Native apps on iOS, Android and the web"
 sidebarTitle: "Quiesco"
-description: "Gray-box end-to-end testing for Expo apps on iOS, Android and the web, driven by Vitest, Jest, Cucumber or any other Node.js test runner."
+description: "Gray-box end-to-end testing for React Native apps, with or without Expo, on iOS, Android and the web, driven by Vitest, Jest, Cucumber or any other Node.js test runner."
 ---
 
 A small agent inside the e2e build of your app tells the test runner when the app is idle — no pending
@@ -9,6 +9,11 @@ network requests, timers, React renders or animations — so tests never sleep a
 tests run unchanged on an iOS simulator, an Android emulator and in the browser (Chromium, Firefox, WebKit). Vitest
 (recommended), Jest and Cucumber get ready-made integrations (`@quiesco/vitest`, `@quiesco/jest`,
 `@quiesco/cucumber`; [test runners](./runners)).
+
+Quiesco works with any React Native app (0.83 or later, New Architecture) and supports Expo (SDK 55 or
+later): in an Expo app `quiesco init` and `quiesco build` do the setup and the e2e build, and the tests
+also run on the web. See [Set up an Expo app](./expo) or
+[Set up a bare React Native app](./react-native).
 
 ```ts
 import { test } from '@quiesco/vitest';

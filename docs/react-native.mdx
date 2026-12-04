@@ -1,12 +1,13 @@
 ---
-title: "React Native without Expo"
+title: "Set up a bare React Native app"
 description: "Set Quiesco up by hand in a React Native app that does not use Expo."
 ---
 
 Quiesco's packages need React Native only: `@quiesco/native` is a React Native TurboModule and
 `@quiesco/agent` a plain JS package, so an app made with the React Native Community CLI
 (`npx @react-native-community/cli init`) can be tested on iOS and Android without installing `expo`.
-The app needs React Native 0.83 or later with the New Architecture.
+The app needs React Native 0.83 or later with the New Architecture. For an Expo app, see
+[Set up an Expo app](./expo).
 
 What Expo adds is convenience: `quiesco init` and `quiesco build` work on Expo projects (they edit
 `app.json` and run `expo prebuild`). Without Expo you do those steps yourself, as described here; `quiesco test`, `quiesco ui`, `quiesco list`, `quiesco tree` and `quiesco devices` work as they do for an Expo app.

@@ -1,12 +1,13 @@
 ---
-title: "不使用 Expo 的 React Native"
+title: "配置纯 React Native 应用"
 description: "在不使用 Expo 的 React Native 应用中手动配置 Quiesco。"
 ---
 
 Quiesco 的各个包只依赖 React Native：`@quiesco/native` 是 React Native 的 TurboModule，
 `@quiesco/agent` 是纯 JS 包。因此用 React Native Community CLI（`npx @react-native-community/cli init`）
 创建的应用不必安装 `expo`，就可以在 iOS 和 Android 上测试。
-应用需要 React Native 0.83 或更高版本，并启用新架构。
+应用需要 React Native 0.83 或更高版本，并启用新架构。Expo 应用请看
+[配置 Expo 应用](./expo)。
 
 Expo 带来的是便利：`quiesco init` 和 `quiesco build` 面向 Expo 项目（它们会修改
 `app.json` 并运行 `expo prebuild`）。不使用 Expo 时，这些步骤要按本页的说明自己完成；`quiesco test`、`quiesco ui`、`quiesco list`、`quiesco tree` 和 `quiesco devices` 的用法与 Expo 应用相同。

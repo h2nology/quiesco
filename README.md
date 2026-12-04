@@ -10,7 +10,7 @@
 [![ci](https://github.com/h2nology/quiesco/actions/workflows/ci.yml/badge.svg)](https://github.com/h2nology/quiesco/actions/workflows/ci.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Quiesco is an end-to-end (e2e) testing tool for Expo apps. You write a test once and run it on
+Quiesco is an end-to-end (e2e) testing tool for React Native apps, with or without Expo. You write a test once and run it on
 **iOS, Android and the web**, with **Vitest**, **Jest**, **Cucumber** or any other Node.js test runner.
 
 [Website](https://quiesco.dev) · [Documentation](https://docs.quiesco.dev) · [Benchmark](https://quiesco.dev/benchmark)
