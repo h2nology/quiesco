@@ -8,7 +8,7 @@ description: "iOS、Android 和 Web 并列对比：输入、权限、系统弹�
 | | iOS | Android | Web |
 |---|---|---|---|
 | 设备 | 模拟器（`xcrun simctl`），必要时自动启动 | 模拟器或真机（`adb`）；必要时冷启动 AVD | 通过 Playwright 库驱动的 Chromium、Firefox 或 WebKit（每次启动一个新的浏览器上下文；[浏览器](#browsers)） |
-| App 构建 | 用 `EXPO_PUBLIC_QUIESCO=1` 构建的模拟器版 `.app` | 用 `EXPO_PUBLIC_QUIESCO=1` 构建的 APK | 带 `EXPO_PUBLIC_QUIESCO=1` 的 `npx expo export --platform web`（静态输出由 Quiesco 提供服务，服务端输出用 `npx expo serve` 托管），或开发服务器 |
+| App 构建 | 用 `EXPO_PUBLIC_QUIESCO=1` 构建的模拟器版 `.app` | 用 `EXPO_PUBLIC_QUIESCO=1` 构建的 APK | 带 `EXPO_PUBLIC_QUIESCO=1` 的 `npx expo export --platform web`（静态输出由 Quiesco 提供服务，服务端输出用 `npx expo serve` 托管），不使用 Expo 的应用用 `vite build`，或开发服务器 |
 | App 如何找到 host 端 | 启动参数 | intent extras | 页面中的初始化脚本 |
 | 真实输入（`native` 模式） | 合成的 `UITouch` 事件（`@quiesco/native`，私有 API，仅限 e2e 构建） | 派发到 activity 的 `MotionEvent`（`@quiesco/native`） | Playwright 触摸屏（触摸视口）或鼠标；文本通过键盘输入 |
 | 文本输入 | `insertText` | `InputConnection.commitText`（任何语言，一次性写入） | Playwright 键盘 |

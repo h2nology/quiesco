@@ -111,6 +111,6 @@ describe('quiesco build (issue #5)', () => {
     const broken = project({ apps: { ios: { bundleId: 'b', binaryPath: IOS_BIN } } }, { fail: 'xcodebuild' });
     expect(await buildCommand(['ios'], broken.ctx, broken.deps)).toBe(65);
     expect(broken.ctx.errors[0]).toBe('quiesco build: xcodebuild failed (exit code 65).');
-    expect(broken.ctx.file(path.join('.expo', 'quiesco', 'build-ios.json'))).toBeNull();
+    expect(broken.ctx.file(path.join('.quiesco', 'build-ios.json'))).toBeNull();
   });
 });

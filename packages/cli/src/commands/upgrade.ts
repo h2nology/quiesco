@@ -18,13 +18,14 @@ import path from 'node:path';
 import type { QuiescoConfig } from '@quiesco/core';
 import { loadConfig } from '@quiesco/core';
 
+import { projectKind } from '../bare.js';
 import { APP_DIR_OPTION, appContext } from '../app-dir.js';
 import type { CliContext, CliPlatform } from '../context.js';
 import { PLATFORMS, takeFlag, takeOption } from '../context.js';
 import { installedVersion, isQuiescoPackage } from '../packages.js';
-import { entryFile, registeredRoot, rootSourceFiles, wrapRegisteredRoot } from '../project.js';
+import { entryFile, registeredRoot, rootSourceFiles, wrapAppRegistryRoot, wrapRegisteredRoot } from '../project.js';
 import type { AppJson, InitStep, PackageJson, StepLog } from '../setup-steps.js';
-import { DEV, RUNTIME, WEB_DEV, detectPackageManager, e2eScripts, ensureAppIds, ensureTsconfig, firstScheme, installPackages, pinsQuiescoExactly, printSteps, readJson } from '../setup-steps.js';
+import { BARE_DEV, DEV, RUNTIME, WEB_DEV, detectPackageManager, e2eScripts, ensureAppIds, ensureTsconfig, firstScheme, installPackages, pinsQuiescoExactly, printSteps, readJson } from '../setup-steps.js';
 
 export interface UpgradeDeps {
   loadConfig: (cwd: string) => Promise<QuiescoConfig>;
@@ -52,10 +53,10 @@ function packagesToInstall(pkg: PackageJson, needed: readonly string[]): { runti
 }
 
 /** Name the e2e scripts this version's init writes that the project does not have; adds none. */
-function listMissingScripts(log: StepLog, platforms: readonly CliPlatform[]): void {
+function listMissingScripts(log: StepLog, platforms: readonly CliPlatform[], bare: boolean): void {
   const { ctx, steps } = log;
   const scripts = readJson<PackageJson>(ctx, path.join(ctx.cwd, 'package.json'))?.scripts ?? {};
-  const missing = Object.keys(e2eScripts(platforms)).filter((k) => scripts[k] === undefined);
+  const missing = Object.keys(e2eScripts(platforms, '', bare ? 'react-native' : 'expo')).filter((k) => scripts[k] === undefined);
   if (missing.length > 0) steps.push({ status: 'skipped', what: 'scripts', note: `left as they are (quiesco init would add ${missing.join(', ')})` });
 }
 
@@ -114,22 +115,25 @@ function fixConfigPlaceholders(log: StepLog, app: AppJson): void {
 }
 
 /** <QuiescoRoot> around the component of registerRootComponent(App) (issue #20); other entries are listed. */
-function ensureRoot(log: StepLog): void {
+function ensureRoot(log: StepLog, bare: boolean): void {
   const { ctx, steps } = log;
-  const main = readJson<PackageJson>(ctx, path.join(ctx.cwd, 'package.json'))?.main;
+  const declared = readJson<PackageJson>(ctx, path.join(ctx.cwd, 'package.json'))?.main;
+  // React Native's own entry is index.js whatever "main" says (init does the same).
+  const main = bare ? (declared !== undefined && entryFile(ctx, declared) !== null ? declared : 'index') : declared;
   if (rootSourceFiles(ctx, main).some((f) => (ctx.readFile(f) ?? '').includes('QuiescoRoot'))) {
     steps.push({ status: 'skipped', what: '<QuiescoRoot>', note: 'the app uses it' });
     return;
   }
   const entry = entryFile(ctx, main);
   const src = entry === null ? null : ctx.readFile(entry);
-  const wrapped = entry === null || src === null ? null : wrapRegisteredRoot(ctx, entry, src);
+  const registered = bare && src !== null ? wrapAppRegistryRoot(src) : null;
+  const wrapped = entry === null || src === null ? null : (registered?.source ?? wrapRegisteredRoot(ctx, entry, src));
   if (entry === null || src === null || wrapped === null) {
-    steps.push({ status: 'todo', what: '<QuiescoRoot>', note: "wrap the root layout in <QuiescoRoot> (import { QuiescoRoot } from '@quiesco/agent'): the app connects to Quiesco from it" });
+    steps.push({ status: 'todo', what: '<QuiescoRoot>', note: "wrap the root component in <QuiescoRoot> (import { QuiescoRoot } from '@quiesco/agent'): the app connects to Quiesco from it" });
     return;
   }
   if (!log.dryRun) ctx.writeFile(entry, wrapped);
-  steps.push({ status: 'updated', what: path.basename(entry), note: `wrapped ${registeredRoot(ctx, entry, src)?.name ?? 'the root component'} in <QuiescoRoot>` });
+  steps.push({ status: 'updated', what: path.basename(entry), note: `wrapped ${registered?.name ?? registeredRoot(ctx, entry, src)?.name ?? 'the root component'} in <QuiescoRoot>` });
 }
 
 export async function upgradeCommand(args: readonly string[], ctx: CliContext, deps: UpgradeDeps = defaultUpgradeDeps): Promise<number> {
@@ -158,8 +162,9 @@ export async function upgradeCommand(args: readonly string[], ctx: CliContext, d
   const app = appContext(ctx, config, appDirOpt.value);
   const separate = app !== ctx;
   const pkg = readJson<PackageJson>(app, path.join(app.cwd, 'package.json'));
-  if (pkg === null || (pkg.dependencies?.['expo'] === undefined && pkg.devDependencies?.['expo'] === undefined)) {
-    ctx.err(`quiesco init --upgrade: ${app.cwd} is not an Expo project (no expo dependency in package.json).${separate ? '' : ' Tests in a package of their own: set appDir in quiesco.config or pass --app-dir.'}`);
+  const kind = projectKind(pkg);
+  if (pkg === null || kind === null) {
+    ctx.err(`quiesco init --upgrade: ${app.cwd} is not a React Native project (neither expo nor react-native is a dependency in package.json).${separate ? '' : ' Tests in a package of their own: set appDir in quiesco.config or pass --app-dir.'}`);
     return 1;
   }
   let platforms: CliPlatform[];
@@ -184,7 +189,10 @@ export async function upgradeCommand(args: readonly string[], ctx: CliContext, d
   const appLog: StepLog = { ...log, ctx: app };
 
   // 1. Every Quiesco package at this CLI's version: one project, or the app's in the app and the rest here.
-  const needed = [...RUNTIME, ...DEV, ...(platforms.includes('web') ? WEB_DEV : [])];
+  // Without Expo: no config plugin, and app IDs that are the native projects' own.
+  const bare = kind === 'react-native';
+  const needed = [...RUNTIME, ...(bare ? BARE_DEV : DEV), ...(platforms.includes('web') ? WEB_DEV : [])];
+  const appPackages = bare ? RUNTIME : APP_PACKAGES;
   const testPkg = separate ? readJson<PackageJson>(ctx, path.join(ctx.cwd, 'package.json')) : null;
   if (separate && testPkg === null) {
     ctx.err(`quiesco init --upgrade: no package.json in ${ctx.cwd} (the test project).`);
@@ -193,8 +201,8 @@ export async function upgradeCommand(args: readonly string[], ctx: CliContext, d
   // Exact versions stay exact (issue #95): npm and the others save a ^range unless told otherwise.
   const sets: { log: StepLog; packages: { runtime: string[]; dev: string[] }; exact: boolean }[] = separate
     ? [
-        { log: appLog, packages: packagesToInstall(pkg, APP_PACKAGES), exact: pinsQuiescoExactly(pkg) },
-        { log, packages: packagesToInstall(testPkg as PackageJson, needed.filter((n) => !APP_PACKAGES.includes(n))), exact: pinsQuiescoExactly(testPkg as PackageJson) },
+        { log: appLog, packages: packagesToInstall(pkg, appPackages), exact: pinsQuiescoExactly(pkg) },
+        { log, packages: packagesToInstall(testPkg as PackageJson, needed.filter((n) => !appPackages.includes(n))), exact: pinsQuiescoExactly(testPkg as PackageJson) },
       ]
     : [{ log, packages: packagesToInstall(pkg, needed), exact: pinsQuiescoExactly(pkg) }];
   for (const set of sets) {
@@ -219,11 +227,10 @@ export async function upgradeCommand(args: readonly string[], ctx: CliContext, d
   // 2. What older inits wrote: the test setup here, app.json and <QuiescoRoot> in the app.
   fixCucumberPaths(log);
   ensureTsconfig(log);
-  const appJson = ensureAppIds(appLog, platforms);
-  fixConfigPlaceholders(log, appJson);
+  if (!bare) fixConfigPlaceholders(log, ensureAppIds(appLog, platforms));
   // Not the e2e scripts (issue #95): init added them once; one missing now was removed on purpose.
-  listMissingScripts(log, platforms);
-  ensureRoot(appLog);
+  listMissingScripts(log, platforms, bare);
+  ensureRoot(appLog, bare);
 
   printSteps(ctx, steps);
   ctx.out('');

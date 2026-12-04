@@ -20,7 +20,7 @@ yarn quiesco <command> [options]
 
 ## `quiesco init` {#quiesco-init}
 
-在 Expo 项目中配置 Quiesco。每一步都会报告做了什么；已有文件绝不会被覆盖——当某个文件需要 Quiesco 无法安全完成的修改时，它会打印出需要添加的内容。App 低于 Expo SDK 55 时会给出警告（Quiesco 支持 SDK 55 及以上），但仍会完成配置。
+在 Expo 项目，或不使用 Expo 的 React Native 项目中配置 Quiesco（[后者的不同之处](#without-expo)）。每一步都会报告做了什么；已有文件绝不会被覆盖——当某个文件需要 Quiesco 无法安全完成的修改时，它会打印出需要添加的内容。App 低于 Expo SDK 55 时会给出警告（Quiesco 支持 SDK 55 及以上），但仍会完成配置。
 
 它首先会询问使用哪个测试运行器：Vitest（默认选中）、Jest 或 Cucumber（[测试运行器](./runners)）。`--runner` 可以预先给出答案；终端前没有人时（CI），直接使用 Vitest。
 
@@ -119,6 +119,27 @@ yarn quiesco build ios --clean
 
 构建 e2e App（以 `EXPO_PUBLIC_QUIESCO=1` 运行 `expo prebuild`，然后是面向模拟器的 `xcodebuild`，或 `gradlew assembleDebug` / `assembleRelease`），并写到 `apps.<platform>.binaryPath`。在 iOS 上，derived data 路径、构建配置和 scheme 都从这个路径（`<dir>/Build/Products/<Configuration>-iphonesimulator/<Name>.app`）中读取。如果自上次构建以来 App 配置和依赖（含已安装的版本）都没有变化，并且构建产物还在，会跳过 Debug 构建；加 `--force` 则总是构建。Release 构建包含 JS bundle，总是会构建。加 `--clean` 会运行 `expo prebuild --clean`：删除 `ios/` / `android/` 并重新生成，在其中手动做过的修改都会丢失。适合在移除原生模块之后，或原生工程状态异常时使用；此时也总是会构建。
 
+## 不使用 Expo 的项目 {#without-expo}
+
+在不使用 Expo 的 React Native 项目里（`package.json` 中没有 `expo`），`init`、`build` 和 `doctor` 用的是
+项目自己的 `ios/` 和 `android/`：不会安装或运行任何 Expo 的东西
+（[配置纯 React Native 应用](./react-native)）。
+
+- `quiesco init` 不安装 `@quiesco/expo-plugin`，也不改动 `app.json`。它从原生工程里读取应用 ID
+  （Xcode 工程的 bundle identifier、
+  `android/app/build.gradle` 里的 `applicationId`），用 `withQuiesco()` 包装 React Native 模板的 `metro.config.js`，
+  并在 `index.js` 里把 agent 变成第一个 import，用 `<QuiescoRoot>` 包住注册的组件。
+  `quiesco.config.mts` 里写的是 `devServer.url`，而不是 `devClient`。它只配置项目里有对应目录的平台；
+  项目里有 `react-native-web` 和 Vite 配置时也会配置 Web：把 `quiescoAgent()` 加进配置的 `plugins`，
+  在 Web 入口里加上 agent 的 import，并在 `quiesco.config.mts` 里写入 `apps.web.url`（[Web](./react-native#web)）。
+- `quiesco build ios` 在 `ios/` 里运行 `pod install`（项目有
+  `Gemfile.lock` 时是 `bundle exec pod install`），然后运行 `xcodebuild`。`quiesco build android` 删除 React Native 的 autolinking 列表
+  （`android/build/generated/autolinking`），然后运行 `gradlew`。两者都会设置 `EXPO_PUBLIC_QUIESCO=1`。每次都会
+  实际构建，`--clean` 只删除构建产物（derived data，或 `gradlew clean`），绝不会删除 `ios/` 或
+  `android/`。
+- `quiesco doctor` 检查的是 React Native（0.83 或更高版本），而不是 Expo SDK；没有 config plugin 这一项
+  检查；应用 ID 与原生工程比较。
+
 ## `quiesco test` {#quiesco-test}
 
 <CodeGroup>
@@ -160,7 +181,7 @@ yarn quiesco test --help
 
 在终端中，运行器的输出照常向上滚动，最后一行始终显示进度条：已完成 / 总数、通过、失败与跳过的数量、已用时间，以及当前正在运行的测试（有多个 worker 时每台设备一个）。进度由运行器发送：`quiesco test` 会自动为 cucumber-js 加上 `@quiesco/cucumber` 的 formatter，Vitest 需要 `quiescoPlugin()`，Jest 由 preset 提供（[测试运行器](./runners)）；没有接入时，运行结束会提示需要添加什么。`--no-progress` 或 `QUIESCO_PROGRESS=0` 可以关闭进度条；在 CI 中以及输出不是终端时它也会关闭。退出码就是运行器的退出码。
 
-当 App 从 Metro 加载 JS（`devClient.metroUrl`，或 `apps.web.url`）而那里没有响应时，`quiesco test` 会以 `EXPO_PUBLIC_QUIESCO=1` 启动 Metro（`npx expo start --port <port>`，输出写到 `artifacts/metro.log`），等待它就绪，并在运行器结束时（包括 Ctrl-C）停止它。已经在运行的 Metro 会直接使用。配置中的 `devServer` 可以修改命令和超时时间，或关闭这一行为（`autoStart: false`）。直接运行运行器（`npx vitest run`）时不会启动 Metro。
+当 App 从 Metro 加载 JS（`devClient.metroUrl`，或 `apps.web.url`）而那里没有响应时，`quiesco test` 会以 `EXPO_PUBLIC_QUIESCO=1` 启动 Metro（`npx expo start --port <port>`，输出写到 `artifacts/metro.log`），等待它就绪，并在运行器结束时（包括 Ctrl-C）停止它。已经在运行的 Metro 会直接使用。配置中的 `devServer` 可以修改命令和超时时间，或关闭这一行为（`autoStart: false`）。直接运行运行器（`npx vitest run`）时不会启动 Metro。不使用 Expo 的项目，Web 构建由 Vite 而不是 Metro 提供：`quiesco test` 启动的是 `npx vite --port <port> --strictPort`（输出写到 `artifacts/web-server.log`），或 `apps.web.command`。
 
 ## `quiesco ui` {#quiesco-ui}
 

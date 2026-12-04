@@ -9,6 +9,13 @@
  * did not change since the last build and the binary is still there; `--force` builds anyway. Release builds
  * embed the JS bundle, so they are always built. `--clean` runs `expo prebuild --clean` (ios/ / android/ are
  * deleted and generated again) and so builds anyway too.
+ *
+ * A React Native app without Expo (no `expo` dependency) has native projects of its own, so nothing is
+ * generated: `pod install` in ios/ (through Bundler when the project has a Gemfile.lock), or
+ * React Native's autolinking list deleted in android/, then the same xcodebuild / gradle, all with
+ * EXPO_PUBLIC_QUIESCO=1 (@quiesco/native is linked only then). It is always built (the native sources are
+ * the project's, and the tools build incrementally); `--clean` deletes the build's own output first
+ * (the derived data, or `gradlew clean`), never ios/ or android/.
  * With `appDir` (or `--app-dir`, issue #54) the app is built in that directory; `binaryPath` stays relative
  * to the working directory (the config's).
  */
@@ -20,6 +27,7 @@ import type { QuiescoConfig } from '@quiesco/core';
 import { loadConfig } from '@quiesco/core';
 
 import { APP_DIR_OPTION, appContext } from '../app-dir.js';
+import { projectKind } from '../bare.js';
 import type { CliContext } from '../context.js';
 import { takeOption } from '../context.js';
 
@@ -29,7 +37,11 @@ Builds the app for e2e tests (EXPO_PUBLIC_QUIESCO=1: expo prebuild, then xcodebu
 to apps.<platform>.binaryPath in quiesco.config. A Debug build is skipped when the native inputs (app config,
 dependencies) did not change since the last one; --force builds anyway. --clean deletes ios/ / android/ and
 generates them again (expo prebuild --clean; changes made by hand in them are lost), then builds. The app is the one in appDir
-(quiesco.config) or --app-dir when the tests are in a package of their own.`;
+(quiesco.config) or --app-dir when the tests are in a package of their own.
+
+In a React Native app without Expo nothing is generated: pod install (iOS) or a fresh autolinking list
+(Android) with EXPO_PUBLIC_QUIESCO=1, then the same xcodebuild / gradle, every time. --clean deletes the
+build's output first (the derived data / gradlew clean), not ios/ or android/.`;
 
 export interface BuildDeps {
   loadConfig: (cwd: string) => Promise<QuiescoConfig>;
@@ -95,7 +107,7 @@ export async function buildCommand(args: readonly string[], ctx: CliContext, dep
   }
   const platform = rest.value ?? rest.rest[0];
   if (platform !== 'ios' && platform !== 'android') {
-    ctx.err(`quiesco build: choose ios or android (quiesco build ios). The web needs no build: quiesco test starts Metro, or export it with EXPO_PUBLIC_QUIESCO=1 npx expo export --platform web.`);
+    ctx.err(`quiesco build: choose ios or android (quiesco build ios). The web needs no build: quiesco test starts the dev server, or build it with EXPO_PUBLIC_QUIESCO=1 (npx expo export --platform web; npx vite build in a project without Expo).`);
     return 2;
   }
   let config: QuiescoConfig;
@@ -116,9 +128,13 @@ export async function buildCommand(args: readonly string[], ctx: CliContext, dep
     ctx.err(`quiesco build: apps.ios.binaryPath must look like <dir>/Build/Products/Debug-iphonesimulator/<Name>.app (xcodebuild -derivedDataPath <dir>); it is ${binaryPath}`);
     return 2;
   }
+  const pkg = JSON.parse(app.readFile(path.join(app.cwd, 'package.json')) ?? 'null') as Parameters<typeof projectKind>[0];
+  if (projectKind(pkg) === 'react-native') return buildBare(ctx, app, platform, binaryPath, ios, clean);
   const release = platform === 'ios' ? !/^debug$/i.test(ios?.configuration ?? '') : androidVariant(binaryPath) === 'release';
   const binary = path.resolve(ctx.cwd, binaryPath);
-  const stampFile = path.join(app.cwd, '.expo', 'quiesco', `build-${platform}.json`);
+  // Next to what @quiesco/agent/metro generates; the directory ignores itself.
+  const stampDir = path.join(app.cwd, '.quiesco');
+  const stampFile = path.join(stampDir, `build-${platform}.json`);
   const fingerprint = nativeFingerprint(app, platform, binaryPath);
   if (!force && !release && ctx.exists(binary)) {
     const stamp = ctx.readFile(stampFile);
@@ -154,17 +170,86 @@ export async function buildCommand(args: readonly string[], ctx: CliContext, dep
     ctx.out(`quiesco build: ${gradlew} ${task} (in android/)`);
     code = await ctx.run(gradlew, [task], { cwd: path.join(app.cwd, 'android'), env });
     if (code !== 0) return fail(ctx, `gradle ${task}`, code);
-    const output = path.join(app.cwd, 'android', 'app', 'build', 'outputs', 'apk', variant, `app-${variant}.apk`);
-    if (path.resolve(output) !== binary) {
-      fs.mkdirSync(path.dirname(binary), { recursive: true });
-      fs.copyFileSync(output, binary);
-    }
+    copyApk(app, variant, binary);
   }
   if (!ctx.exists(binary)) {
     ctx.err(`quiesco build: the build finished but ${binaryPath} is not there; check apps.${platform}.binaryPath.`);
     return 1;
   }
+  if (!ctx.exists(path.join(stampDir, '.gitignore'))) ctx.writeFile(path.join(stampDir, '.gitignore'), '# Generated by Quiesco.\n*\n');
   ctx.writeFile(stampFile, `${JSON.stringify({ fingerprint, binaryPath, builtAt: new Date().toISOString() }, null, 2)}\n`);
+  ctx.out(`quiesco build: ${binaryPath} is ready.`);
+  return 0;
+}
+
+/** The Android SDK's APK for `variant`, copied to `binary` when binaryPath is somewhere else. */
+function copyApk(app: CliContext, variant: string, binary: string): void {
+  const output = path.join(app.cwd, 'android', 'app', 'build', 'outputs', 'apk', variant, `app-${variant}.apk`);
+  if (path.resolve(output) !== binary) {
+    fs.mkdirSync(path.dirname(binary), { recursive: true });
+    fs.copyFileSync(output, binary);
+  }
+}
+
+/** Where React Native's Gradle plugin keeps the autolinking list (until a lockfile changes). */
+export const AUTOLINKING_CACHE = path.join('android', 'build', 'generated', 'autolinking');
+
+/** The e2e build of a React Native app without Expo: its own ios/ and android/, see the file comment. */
+async function buildBare(
+  ctx: CliContext,
+  app: CliContext,
+  platform: 'ios' | 'android',
+  binaryPath: string,
+  ios: ReturnType<typeof iosBuildTarget>,
+  clean: boolean,
+  remove: (dir: string) => void = (dir) => fs.rmSync(dir, { recursive: true, force: true }),
+): Promise<number> {
+  const env = { ...ctx.env, EXPO_PUBLIC_QUIESCO: '1' };
+  const binary = path.resolve(ctx.cwd, binaryPath);
+  if (app !== ctx) ctx.out(`quiesco build: the app in ${app.cwd}`);
+  if (!app.exists(path.join(app.cwd, platform))) {
+    ctx.err(`quiesco build: ${app.cwd} has no ${platform}/ directory. A React Native app without Expo is built from its own native project.`);
+    return 1;
+  }
+  let code: number;
+  if (ios !== null) {
+    const iosDir = path.join(app.cwd, 'ios');
+    const derivedData = path.resolve(ctx.cwd, ios.derivedData);
+    if (clean) {
+      ctx.out(`quiesco build: deleting ${path.relative(ctx.cwd, derivedData) || '.'} (--clean)`);
+      remove(derivedData);
+    }
+    // The Gemfile of React Native's template pins CocoaPods: use it when the project installed it.
+    const bundler = app.exists(path.join(app.cwd, 'Gemfile.lock'));
+    const [pod, podArgs] = bundler ? ['bundle', ['exec', 'pod', 'install']] : ['pod', ['install']];
+    ctx.out(`quiesco build: ${[pod, ...podArgs].join(' ')} (in ios/, EXPO_PUBLIC_QUIESCO=1)`);
+    code = await ctx.run(pod, podArgs, { cwd: iosDir, env });
+    if (code !== 0) return fail(ctx, 'pod install', code);
+    const workspace = path.join('ios', `${ios.name}.xcworkspace`);
+    if (!app.exists(path.join(app.cwd, workspace))) {
+      ctx.err(`quiesco build: ${workspace} not found. The .app name in apps.ios.binaryPath must be the Xcode workspace and scheme (ios/<Name>.xcworkspace).`);
+      return 1;
+    }
+    const xcode = ['-workspace', workspace, '-scheme', ios.name, '-configuration', ios.configuration, '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', path.relative(app.cwd, derivedData) || '.', '-quiet', 'build'];
+    ctx.out(`quiesco build: xcodebuild ${xcode.join(' ')}`);
+    code = await ctx.run('xcodebuild', xcode, { cwd: app.cwd, env });
+    if (code !== 0) return fail(ctx, 'xcodebuild', code);
+  } else {
+    // The list is kept until a lockfile changes: one made without the variable leaves @quiesco/native out.
+    remove(path.join(app.cwd, AUTOLINKING_CACHE));
+    const variant = androidVariant(binaryPath);
+    const task = `assemble${variant === 'release' ? 'Release' : 'Debug'}`;
+    const tasks = clean ? ['clean', task] : [task];
+    const gradlew = ctx.platform === 'win32' ? 'gradlew.bat' : './gradlew';
+    ctx.out(`quiesco build: ${gradlew} ${tasks.join(' ')} (in android/, EXPO_PUBLIC_QUIESCO=1)`);
+    code = await ctx.run(gradlew, tasks, { cwd: path.join(app.cwd, 'android'), env });
+    if (code !== 0) return fail(ctx, `gradle ${task}`, code);
+    copyApk(app, variant, binary);
+  }
+  if (!ctx.exists(binary)) {
+    ctx.err(`quiesco build: the build finished but ${binaryPath} is not there; check apps.${platform}.binaryPath.`);
+    return 1;
+  }
   ctx.out(`quiesco build: ${binaryPath} is ready.`);
   return 0;
 }

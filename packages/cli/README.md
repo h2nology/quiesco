@@ -3,7 +3,7 @@
 [![npm](https://img.shields.io/npm/v/quiesco)](https://www.npmjs.com/package/quiesco)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/h2nology/quiesco/blob/main/LICENSE)
 
-Fast, steady end-to-end tests for Expo apps on **iOS, Android and the web**. A small agent inside the
+Fast, steady end-to-end tests for React Native apps, with or without Expo, on **iOS, Android and the web**. A small agent inside the
 e2e build tells the test runner when the app is idle, so each step runs the moment the app settles: no
 `sleep()`, no polling. Works with Vitest, Jest, Cucumber or any Node.js test runner.
 
@@ -41,7 +41,8 @@ method: [quiesco.dev/benchmark](https://quiesco.dev/benchmark).
 
 ## Get started
 
-Requirements: Node.js 24+, an Expo app on SDK 55 or later.
+Requirements: Node.js 24+, an Expo app on SDK 55 or later (the steps below), or a React Native app without
+Expo on 0.83 or later ([setup](https://docs.quiesco.dev/react-native)).
 
 ```sh
 npx quiesco init      # dependencies, config plugin, Metro, quiesco.config.mts and a first test

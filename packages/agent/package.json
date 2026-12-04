@@ -11,7 +11,8 @@
     "expo",
     "react-native",
     "agent",
-    "metro"
+    "metro",
+    "vite"
   ],
   "homepage": "https://quiesco.dev",
   "repository": {
@@ -35,11 +36,17 @@
   "exports": {
     ".": "./src/index.ts",
     "./stub": "./src/stub.ts",
-    "./metro": "./metro.cjs"
+    "./metro": "./metro.cjs",
+    "./vite": {
+      "types": "./vite.d.mts",
+      "default": "./vite.mjs"
+    }
   },
   "files": [
     "src",
-    "metro.cjs"
+    "metro.cjs",
+    "vite.mjs",
+    "vite.d.mts"
   ],
   "scripts": {
     "test": "vitest run"

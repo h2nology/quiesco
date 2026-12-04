@@ -126,6 +126,13 @@
           {
             "group": "Guides",
             "pages": [
+              {
+                "group": "App setup",
+                "pages": [
+                  "expo",
+                  "react-native"
+                ]
+              },
               "sync",
               "steps",
               {
@@ -139,7 +146,6 @@
               },
               "parallel",
               "eas",
-              "react-native",
               "platforms",
               "ui",
               "troubleshooting"
@@ -204,6 +210,13 @@
           {
             "group": "指南",
             "pages": [
+              {
+                "group": "应用配置",
+                "pages": [
+                  "zh/expo",
+                  "zh/react-native"
+                ]
+              },
               "zh/sync",
               "zh/steps",
               {
@@ -217,7 +230,6 @@
               },
               "zh/parallel",
               "zh/eas",
-              "zh/react-native",
               "zh/platforms",
               "zh/ui",
               "zh/troubleshooting"
@@ -282,6 +294,13 @@
           {
             "group": "ガイド",
             "pages": [
+              {
+                "group": "アプリのセットアップ",
+                "pages": [
+                  "ja/expo",
+                  "ja/react-native"
+                ]
+              },
               "ja/sync",
               "ja/steps",
               {
@@ -295,7 +314,6 @@
               },
               "ja/parallel",
               "ja/eas",
-              "ja/react-native",
               "ja/platforms",
               "ja/ui",
               "ja/troubleshooting"

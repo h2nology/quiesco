@@ -14,14 +14,14 @@ import { defaultContext } from './context.js';
 export const HELP = `Usage: quiesco <command> [options]
 
 Commands:
-  init     Set Quiesco up in this Expo project (dependencies, config plugin, Metro, entry, config, features)
+  init     Set Quiesco up in this Expo or React Native project (dependencies, Metro, entry, config, a first test)
              --platforms ios,android,web   --runner vitest|jest|cucumber (asked when not given; default vitest)
              --packages <dir> (install from tarballs)   --skip-install
              --upgrade: bring a project set up by an older version to this one (packages, config, files)
                --dry-run (list the changes only)   --app-dir <dir> (the app, when the tests are elsewhere)
   build    Build the app for e2e tests (prebuild + xcodebuild / gradle) into apps.<platform>.binaryPath
              ios|android   --force (also when the native inputs did not change)
-             --clean (delete and generate ios/ / android/ again: expo prebuild --clean)   --app-dir <dir>
+             --clean (Expo: delete and generate ios/ / android/ again; without Expo: delete the build output)   --app-dir <dir>
   test     Run the tests with the project's runner (or --runner vitest|jest|cucumber); other arguments go to the runner unchanged
              --platform ios|android|web   --workers N (N devices in parallel)   (quiesco test --help for more)
   ui       Open the test UI: run tests from the browser and watch them live (needs @quiesco/ui)

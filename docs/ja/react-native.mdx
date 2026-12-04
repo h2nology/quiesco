@@ -1,22 +1,29 @@
 ---
-title: "Expoを使わないReact Native"
-description: "Expoを使わないReact NativeアプリにQuiescoを手動で設定します。"
+title: "素のReact Nativeアプリのセットアップ"
+description: "Expoを使わないReact NativeアプリにQuiescoをセットアップします。"
 ---
 
 Quiescoのパッケージが必要とするのはReact Nativeだけです。`@quiesco/native`はReact NativeのTurboModuleで、
 `@quiesco/agent`は普通のJSパッケージです。そのため、React Native Community CLI
 （`npx @react-native-community/cli init`）で作ったアプリは、`expo`を入れなくてもiOSとAndroidでテストできます。
-アプリにはReact Native 0.83以降とNew Architectureが必要です。
+アプリにはReact Native 0.83以降とNew Architectureが必要です。Expoアプリは
+[Expoアプリのセットアップ](./expo)を見てください。
 
-Expoがあると手間が減ります。`quiesco init`と`quiesco build`はExpoプロジェクト向けのコマンドです
-（`app.json`を書き換え、`expo prebuild`を実行します）。Expoを使わない場合は、このページの手順を自分で行います。`quiesco test`、`quiesco ui`、`quiesco list`、`quiesco tree`、`quiesco devices`はExpoアプリと同じように使えます。
-リポジトリに完全なサンプルがあります。
+`quiesco init`がセットアップを行い、`quiesco build`がe2eビルドを作ります。どちらもプロジェクト自身の`ios/`と
+`android/`を使い、Expoのものは何もインストールせず、実行もしません。リポジトリに完全なサンプルがあります。
 [examples/bare-rn-app](https://github.com/h2nology/quiesco/tree/main/examples/bare-rn-app)
 
-## セットアップ {#setup}
+```sh
+npx quiesco init
+```
+
+`init`は使うテストランナー（Vitest、Jest、Cucumber）を尋ねます。既存のファイルは上書きせず、
+自分で行う作業を一覧で示します（[CLI](./cli#without-expo)）。
+
+## 設定される内容 {#setup}
 
 <Steps>
-  <Step title="パッケージをインストールする">
+  <Step title="パッケージ">
     ```sh
     npm install @quiesco/agent @quiesco/native
     npm install --save-dev quiesco @quiesco/core @quiesco/vitest vitest
@@ -24,7 +31,7 @@ Expoがあると手間が減ります。`quiesco init`と`quiesco build`はExpo�
 
     `@quiesco/vitest`はVitest用の連携パッケージです。[JestとCucumber](./runners)でも同じ手順です。
   </Step>
-  <Step title="Metroの設定をラップする">
+  <Step title="Metro">
     ```js metro.config.js
     const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
     const { withQuiesco } = require('@quiesco/agent/metro');
@@ -35,34 +42,31 @@ Expoがあると手間が減ります。`quiesco init`と`quiesco build`はExpo�
     ```
 
     `withQuiesco()`は、`EXPO_PUBLIC_QUIESCO=1`を付けて作ったバンドルにはエージェントを入れ、それ以外の
-    バンドルには何もしないスタブを入れます。Expoを使わないアプリでも変数名は同じです。
+    バンドルには何もしないスタブを入れます。Expoを使わないアプリでも変数名は同じです。`init`はReact Nativeのテンプレートの
+    設定をラップします。それ以外の設定では、追加すべき内容を表示します。
   </Step>
-  <Step title="エージェントを最初にインポートする">
+  <Step title="エントリーファイル">
     ```js index.js
-    import '@quiesco/agent'; // 必ず最初のimportにする
-
+    import { QuiescoRoot } from '@quiesco/agent'; // 必ず最初のimportにする
+    import { createElement } from 'react';
     import { AppRegistry } from 'react-native';
 
     import App from './App';
     import { name as appName } from './app.json';
 
-    AppRegistry.registerComponent(appName, () => App);
-    ```
-  </Step>
-  <Step title="ルートコンポーネントをラップする">
-    ```tsx App.tsx
-    import { QuiescoRoot } from '@quiesco/agent';
-
-    export default function App() {
-      return (
-        <QuiescoRoot>
-          <Screens />
-        </QuiescoRoot>
-      );
+    // EXPO_PUBLIC_QUIESCO=1のないビルドでは、<QuiescoRoot>はAppをそのまま描画します。
+    function QuiescoApp() {
+      return createElement(QuiescoRoot, null, createElement(App));
     }
+
+    AppRegistry.registerComponent(appName, () => QuiescoApp);
     ```
+
+    エージェントはアプリの最初のimportでなければなりません。`<QuiescoRoot>`はアプリをテスト実行に接続します。
+    React Nativeのテンプレートのエントリーファイルは、`init`がこのように書き換えます。自分で
+    `App.tsx`のルートコンポーネントを囲んでもかまいません。
   </Step>
-  <Step title="設定とテストを書く">
+  <Step title="設定ファイル">
     ```ts quiesco.config.mts
     import { defineConfig } from '@quiesco/core';
 
@@ -79,33 +83,47 @@ Expoがあると手間が減ります。`quiesco init`と`quiesco build`はExpo�
           reversePorts: [8081],
         },
       },
+      // Metroが動いていなければ、quiesco testが起動します。
+      devServer: { url: 'http://localhost:8081', command: ['npx', 'react-native', 'start', '--port', '{port}'] },
     });
     ```
 
-    ```ts vitest.config.mts
-    import { quiesco, quiescoPlugin } from '@quiesco/vitest/config';
-    import { defineConfig } from 'vitest/config';
-
-    export default defineConfig({
-      plugins: [quiescoPlugin()],
-      test: { ...quiesco(), include: ['e2e/**/*.test.ts'] },
-    });
-    ```
-
-    ```ts e2e/app.test.ts
-    import { test } from '@quiesco/vitest';
-
-    test('the home screen is shown', async ({ app }) => {
-      await app.expectVisible('home');
-    });
-    ```
+    アプリのIDはネイティブプロジェクトから読み取ります。`devServer.url`は、デバッグビルドがJSをMetroから
+    読み込むことを示します。Metroが動いていなければ、`quiesco test`が起動します。`reversePorts`は、エミュレーターから
+    Metroに届くようにします。すべてのオプションは[設定](./config)にあります。ランナー自身の設定と最初のテストは
+    [テストランナー](./runners)にあります。
   </Step>
 </Steps>
 
-## e2eテスト用のアプリをビルドする {#build}
+## ビルドして実行する {#build}
 
-e2eビルドは、`EXPO_PUBLIC_QUIESCO=1`を付けて作った通常のビルドです。この変数はネイティブプロジェクトを
-組み立てる時点で設定しておく必要があります。autolinkingが`@quiesco/native`をリンクするのはそのときだけだからです。
+<Tabs>
+  <Tab title="iOS">
+    ```sh
+    npx quiesco build ios
+    npx quiesco test --platform ios
+    ```
+  </Tab>
+  <Tab title="Android">
+    ```sh
+    npx quiesco build android
+    npx quiesco test --platform android
+    ```
+  </Tab>
+</Tabs>
+
+`quiesco build ios`は`pod install`と`xcodebuild`を実行します。`quiesco build android`はReact Nativeの
+autolinkingの一覧を削除して`gradlew`を実行します。どちらも`EXPO_PUBLIC_QUIESCO=1`を設定します。autolinkingが
+`@quiesco/native`をリンクするのはそのときだけだからです（[CLI](./cli#without-expo)）。
+
+実行ログには、アプリにネイティブモジュールが入っているかどうかが出ます（`native module true`）。
+`false`の場合は、変数を付けずにビルドしたか、以前のビルドのautolinkingの結果が使われています。
+このとき操作は[`js`モード](./api-actions)に切り替わります。
+
+## CLIを使わずにビルドする {#manual-build}
+
+`quiesco build`が実行するのは通常のReact Nativeのビルドです。CIのジョブに独自のビルド手順がある場合などは、
+同じことを手作業で行えます。
 
 <Tabs>
   <Tab title="iOS">
@@ -128,22 +146,9 @@ e2eビルドは、`EXPO_PUBLIC_QUIESCO=1`を付けて作った通常のビルド
   </Tab>
 </Tabs>
 
-デバッグビルドはJSをMetroから読み込みます。Metroもこの変数を付けて起動します。
-
-```sh
-EXPO_PUBLIC_QUIESCO=1 npx react-native start
-```
-
-リリースビルドはJSをアプリに含んでいます。この変数を付けてビルドすれば、Metroは要りません。続いてテストを実行します。
-
-```sh
-npx quiesco test --platform ios
-npx quiesco test --platform android
-```
-
-実行ログには、アプリにネイティブモジュールが入っているかどうかが出ます（`native module true`）。
-`false`の場合は、変数を付けずにビルドしたか、以前のビルドのautolinkingの結果が使われています。
-このとき操作は[`js`モード](./api-actions)に切り替わります。
+デバッグビルドはJSをMetroから読み込みます。Metroもこの変数を付けて起動します（`quiesco test`はそのように起動します）。
+リリースビルドはJSをアプリに含んでいます。この変数を付けてビルドし、
+`quiesco.config.mts`から`devServer`を削除してください。
 
 ## e2eビルド以外のビルド {#other-builds}
 
@@ -159,6 +164,48 @@ npx quiesco test --platform android
   `pod install`を`EXPO_PUBLIC_QUIESCO`なしで実行したチェックアウトから作ってください。CIでは通常そうなっています。
 </Warning>
 
+## Web {#web}
+
+`react-native-web`でブラウザーでも動くアプリは、ブラウザーでもテストできます。Webビルドはプロジェクト自身のものです。
+QuiescoはViteで作ったWebビルドに対応しています。`quiescoAgent()`は、Metroでの`withQuiesco()`と同じ役割をViteで果たします。
+
+```ts vite.config.mts
+import { quiescoAgent } from '@quiesco/agent/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [quiescoAgent()],
+  resolve: {
+    alias: [{ find: /^react-native$/, replacement: 'react-native-web' }],
+    extensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
+  },
+});
+```
+
+このプラグインは、`EXPO_PUBLIC_QUIESCO=1`付きのビルドにはエージェントを入れ、それ以外のビルドには何もしないスタブを入れます。
+Webビルドのエントリーファイル（`index.html`のモジュールスクリプト）でも、エージェントを最初のimportにする必要があります。
+
+```ts quiesco.config.mts
+import { defineConfig } from '@quiesco/core';
+
+export default defineConfig({
+  apps: {
+    web: { url: 'http://localhost:5173' },
+  },
+});
+```
+
+```sh
+npm install --save-dev @quiesco/web playwright
+npx playwright install chromium
+npx quiesco test --platform web
+```
+
+`apps.web.url`で何も応答しないとき、`quiesco test`はこの変数付きでViteの開発サーバーを起動し、終わったら停止します。
+ビルド済みのアプリをテストするには、この変数付きで実行した`vite build`の出力先を`apps.web.distDir`に設定します。
+プロジェクトに`react-native-web`とViteの設定があれば、`quiesco init`がこのセットアップを行います。
+ブラウザーではタッチとテキスト入力をPlaywrightが行うので、Webビルドに`@quiesco/native`は入りません。プラグインがあるバンドラーはViteだけです。
+
 ## Expoアプリとの違い {#differences}
 
 - アプリは`localhost`で動くテスト実行に接続できる必要があります。デバッグビルドは接続できます。リリースビルドでは、
@@ -166,6 +213,7 @@ npx quiesco test --platform android
   Androidではさらに、`localhost`への平文通信を許可するネットワークセキュリティ設定が必要です。
   Expoアプリでは`@quiesco/expo-plugin`がどちらも書き込みます。
 - `apps.<platform>.devClient`はExpoのdevelopment build用です。設定しないでください。React Nativeのデバッグビルドは
-  自分でMetroを見つけます。また、`quiesco test`はそのためのMetroを起動しません。
+  自分でMetroを見つけます。`devServer.url`は、その場所を`quiesco test`に伝えます。
 - `app.device.relaunch({ url })`は、React Nativeの`Linking.getInitialURL()`を通してリンクをアプリに渡します。
-- Webは対象外です。QuiescoのWebでの実行はExpoのWebエクスポートを使います。
+- Webビルドはプロジェクト自身がViteで作ります。ExpoのWebエクスポートは使いません（[Web](#web)）。
+- `quiesco build`は`ios/`と`android/`を生成も削除もせず、毎回ビルドします。ネイティブプロジェクトはあなたのものだからです。

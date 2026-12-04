@@ -71,7 +71,7 @@ describe('appDir (issue #54)', () => {
     const ctx = fakeContext();
     monorepo(ctx);
     const none = byName(await runChecks(ctx, undefined, doctorDeps(config({ appDir: undefined } as Partial<QuiescoConfig>))));
-    expect(none['Expo project']).toMatchObject({ status: 'fail', detail: 'expo is not a dependency' });
+    expect(none['React Native project']).toMatchObject({ status: 'fail', detail: 'neither expo nor react-native is a dependency' });
     const flag = byName(await runChecks(ctx, undefined, doctorDeps({ apps: { android: ANDROID } }), 'app'));
     expect(flag['app']).toMatchObject({ status: 'ok', detail: expect.stringMatching(/^app \(--app-dir\)/) });
     expect(flag['Expo project']?.status).toBe('ok');
@@ -92,7 +92,7 @@ describe('appDir (issue #54)', () => {
     ctx.put('app/android/app/build/outputs/apk/debug/app-debug.apk', 'apk');
     expect(await buildCommand(['android'], ctx, { loadConfig: async () => config() })).toBe(0);
     expect(ctx.calls.map((c) => [c.command, ...c.args, c.cwd ?? '.'].join(' '))).toEqual(['npx expo prebuild --platform android app', './gradlew assembleDebug app/android']);
-    expect(ctx.file('app/.expo/quiesco/build-android.json')).toContain('"binaryPath"');
+    expect(ctx.file('app/.quiesco/build-android.json')).toContain('"binaryPath"');
   });
 
   it('build for iOS hands xcodebuild the derived data relative to the app', async () => {

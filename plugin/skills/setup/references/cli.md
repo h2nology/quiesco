@@ -9,7 +9,8 @@ npx quiesco <command> [options]
 
 ## `quiesco init` {#quiesco-init}
 
-Sets Quiesco up in an Expo project. Every step reports what it did; existing files are never
+Sets Quiesco up in an Expo project, or in a React Native project without Expo
+([what differs there](#without-expo)). Every step reports what it did; existing files are never
 overwritten — when a file needs a change Quiesco cannot make safely, it prints what to add. On an app below
 Expo SDK 55 it warns (Quiesco supports SDK 55 and later) and sets the project up anyway.
 
@@ -102,6 +103,28 @@ is still there; `--force` builds anyway. Release builds embed the JS bundle and 
 by hand in them are lost. Use it after removing a native module or when the native project is in a bad
 state; it always builds.
 
+## Projects without Expo {#without-expo}
+
+In a React Native project without Expo (no `expo` in `package.json`), `init`, `build` and `doctor` work on
+the project's own `ios/` and `android/`: nothing of Expo is installed or run
+([Set up a bare React Native app](./react-native.md)).
+
+- `quiesco init` does not install `@quiesco/expo-plugin` and leaves `app.json` alone. It reads the app IDs
+  from the native projects (the bundle identifier of the Xcode project, `applicationId` in
+  `android/app/build.gradle`), wraps the `metro.config.js` of React Native's template in `withQuiesco()`,
+  and in `index.js` makes the agent the first import and wraps the registered component in `<QuiescoRoot>`.
+  `quiesco.config.mts` gets `devServer.url` in place of `devClient`. It sets up the platforms the project
+  has a directory for, and the web when the project has `react-native-web` and a Vite config: it adds
+  `quiescoAgent()` to the config's `plugins`, the agent import to the web entry and `apps.web.url` to
+  `quiesco.config.mts` ([the web](./react-native.md#web)).
+- `quiesco build ios` runs `pod install` in `ios/` (`bundle exec pod install` when the project has a
+  `Gemfile.lock`), then `xcodebuild`. `quiesco build android` deletes React Native's autolinking list
+  (`android/build/generated/autolinking`), then runs `gradlew`. Both set `EXPO_PUBLIC_QUIESCO=1`. The build
+  always runs, and `--clean` deletes only its output (the derived data, or `gradlew clean`), never `ios/` or
+  `android/`.
+- `quiesco doctor` checks React Native (0.83 or later) in place of the Expo SDK, has no config plugin
+  check, and compares the app IDs with the native projects.
+
 ## `quiesco test` {#quiesco-test}
 
 ```sh
@@ -136,6 +159,8 @@ When the app loads its JS from Metro (`devClient.metroUrl`, or `apps.web.url`) a
 `artifacts/metro.log`), waits until it is ready, and stops it when the runner ends, also on Ctrl-C. A Metro
 that is already running is used as it is. `devServer` in the config changes the command and the timeout,
 or turns this off (`autoStart: false`). Running the runner directly (`npx vitest run`) does not start Metro.
+The web build of a project without Expo is served by Vite, not Metro: `quiesco test` starts
+`npx vite --port <port> --strictPort` (its output in `artifacts/web-server.log`), or `apps.web.command`.
 
 ## `quiesco ui` {#quiesco-ui}
 

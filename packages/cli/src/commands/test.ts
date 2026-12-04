@@ -45,8 +45,9 @@ export const TEST_HELP = `Usage: quiesco test [options] [runner arguments…]
 Sets QUIESCO_PLATFORM and runs the project's test runner. Arguments Quiesco does not know go to the runner
 unchanged; everything after \`--\` goes to the runner as well (the \`--\` itself is dropped).
 
-When nothing answers at devClient.metroUrl (native) or apps.web.url (web) on this machine, it starts
-\`npx expo start\` first and stops it afterwards (config: devServer; log: artifacts/metro.log).
+When nothing answers at devClient.metroUrl or devServer.url (native) or apps.web.url (web) on this machine,
+it starts Metro first (\`npx expo start\`, or \`npx react-native start\` in a project without Expo) and stops
+it afterwards (config: devServer; log: artifacts/metro.log).
 
 Options:
   --platform ios|android|web     Platform to test (or set QUIESCO_PLATFORM)

@@ -11,7 +11,7 @@ import type { BundleInfo } from '@quiesco/protocol';
 
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
 /** Not app source: dependencies, generated output, native projects, test artifacts. */
-const SKIP_DIRS = new Set(['node_modules', '.git', '.expo', 'ios', 'android', 'dist', 'web-build', 'build', 'artifacts', 'coverage', 'reports']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.expo', '.quiesco', 'ios', 'android', 'dist', 'web-build', 'build', 'artifacts', 'coverage', 'reports']);
 /**
  * Test code is not in the app's bundle, so editing a step file needs no rebuild: the usual test
  * directories, test files, and the tool configs at the project root (quiesco.config.mts, cucumber.mjs, …).
@@ -93,7 +93,7 @@ function unknownBundleReason(ctx: BundleContext): string {
  */
 export function unknownBundleWarning(bundle: BundleInfo | undefined, ctx: BundleContext): string | null {
   if (bundle !== undefined || ctx.reusedDevServer === undefined || ctx.metroConfigUsesQuiesco !== true) return null;
-  return `The app's JS comes from the Metro dev server at ${ctx.reusedDevServer}, which Quiesco did not start, and it does not run with this project's metro.config.js as it is now (started before you upgraded Quiesco or added withQuiesco(), by another tool, or without EXPO_PUBLIC_QUIESCO=1): the app may run old code or the agent may be set up wrong. Restart it with EXPO_PUBLIC_QUIESCO=1 npx expo start, or stop it so that quiesco test starts its own.`;
+  return `The app's JS comes from the Metro dev server at ${ctx.reusedDevServer}, which Quiesco did not start, and it does not run with this project's metro.config.js as it is now (started before you upgraded Quiesco or added withQuiesco(), by another tool, or without EXPO_PUBLIC_QUIESCO=1): the app may run old code or the agent may be set up wrong. Restart it with EXPO_PUBLIC_QUIESCO=1 (npx expo start, or npx react-native start without Expo), or stop it so that quiesco test starts its own.`;
 }
 
 /** `bundle built 10:02:11, Metro watching files` for the connection log line. */
@@ -113,8 +113,8 @@ export function staleBundleWarning(bundle: BundleInfo | undefined, projectRoot: 
   if (bundle === undefined || bundle.watching) return null;
   const fix =
     bundle.reason === 'CI'
-      ? 'Start Metro without CI (EXPO_PUBLIC_QUIESCO=1 npx expo start), or restart it after each change'
-      : 'Build it again (e.g. EXPO_PUBLIC_QUIESCO=1 npx expo export --platform web)';
+      ? 'Start Metro without CI (and with EXPO_PUBLIC_QUIESCO=1), or restart it after each change'
+      : 'Build it again with EXPO_PUBLIC_QUIESCO=1 (the web: npx expo export --platform web; a release build: npx quiesco build)';
   const newest = newestSource(projectRoot);
   // A second of slack: the export reads files written just before it started.
   if (newest !== null && newest.mtimeMs > bundle.builtAt + 1000) {

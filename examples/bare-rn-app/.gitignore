@@ -74,10 +74,12 @@ yarn-error.log
 !.yarn/sdks
 !.yarn/versions
 
+# The web build (vite build)
+/dist/
+
 # Quiesco
 artifacts/
 reports/
-.expo/
 
 # Differs between e2e builds (EXPO_PUBLIC_QUIESCO=1 links QuiescoNative) and other builds.
 ios/Podfile.lock

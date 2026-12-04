@@ -1,22 +1,29 @@
 ---
-title: "React Native without Expo"
-description: "Set Quiesco up by hand in a React Native app that does not use Expo."
+title: "Set up a bare React Native app"
+description: "Set Quiesco up in a React Native app that does not use Expo."
 ---
 
 Quiesco's packages need React Native only: `@quiesco/native` is a React Native TurboModule and
 `@quiesco/agent` a plain JS package, so an app made with the React Native Community CLI
 (`npx @react-native-community/cli init`) can be tested on iOS and Android without installing `expo`.
-The app needs React Native 0.83 or later with the New Architecture.
+The app needs React Native 0.83 or later with the New Architecture. For an Expo app, see
+[Set up an Expo app](./expo).
 
-What Expo adds is convenience: `quiesco init` and `quiesco build` work on Expo projects (they edit
-`app.json` and run `expo prebuild`). Without Expo you do those steps yourself, as described here; `quiesco test`, `quiesco ui`, `quiesco list`, `quiesco tree` and `quiesco devices` work as they do for an Expo app.
-A complete example is in the repository:
+`quiesco init` does the setup and `quiesco build` makes the e2e build, in the project's own `ios/` and
+`android/`: nothing of Expo is installed or run. A complete example is in the repository:
 [examples/bare-rn-app](https://github.com/h2nology/quiesco/tree/main/examples/bare-rn-app).
 
-## Set up {#setup}
+```sh
+npx quiesco init
+```
+
+`init` asks which test runner to use (Vitest, Jest or Cucumber), never overwrites a file and lists what it
+left to you ([CLI](./cli#without-expo)).
+
+## What is set up {#setup}
 
 <Steps>
-  <Step title="Install the packages">
+  <Step title="Packages">
     ```sh
     npm install @quiesco/agent @quiesco/native
     npm install --save-dev quiesco @quiesco/core @quiesco/vitest vitest
@@ -24,7 +31,7 @@ A complete example is in the repository:
 
     `@quiesco/vitest` is the Vitest integration; [Jest and Cucumber](./runners) work the same way.
   </Step>
-  <Step title="Wrap the Metro config">
+  <Step title="Metro">
     ```js metro.config.js
     const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
     const { withQuiesco } = require('@quiesco/agent/metro');
@@ -35,34 +42,31 @@ A complete example is in the repository:
     ```
 
     `withQuiesco()` puts the agent into bundles made with `EXPO_PUBLIC_QUIESCO=1` and a no-op stub into
-    every other bundle. The variable keeps its name in apps without Expo.
+    every other bundle. The variable keeps its name in apps without Expo. `init` wraps the config of
+    React Native's template; for another one it says what to add.
   </Step>
-  <Step title="Import the agent first">
+  <Step title="The entry file">
     ```js index.js
-    import '@quiesco/agent'; // must stay the first import
-
+    import { QuiescoRoot } from '@quiesco/agent'; // must stay the first import
+    import { createElement } from 'react';
     import { AppRegistry } from 'react-native';
 
     import App from './App';
     import { name as appName } from './app.json';
 
-    AppRegistry.registerComponent(appName, () => App);
-    ```
-  </Step>
-  <Step title="Wrap the root component">
-    ```tsx App.tsx
-    import { QuiescoRoot } from '@quiesco/agent';
-
-    export default function App() {
-      return (
-        <QuiescoRoot>
-          <Screens />
-        </QuiescoRoot>
-      );
+    // <QuiescoRoot> renders App unchanged in builds without EXPO_PUBLIC_QUIESCO=1.
+    function QuiescoApp() {
+      return createElement(QuiescoRoot, null, createElement(App));
     }
+
+    AppRegistry.registerComponent(appName, () => QuiescoApp);
     ```
+
+    The agent must be the first import of the app, and `<QuiescoRoot>` connects the app to the test run.
+    `init` writes this for the entry of React Native's template; you can also wrap the root component in
+    `App.tsx` yourself.
   </Step>
-  <Step title="Write the config and a test">
+  <Step title="The config">
     ```ts quiesco.config.mts
     import { defineConfig } from '@quiesco/core';
 
@@ -79,33 +83,47 @@ A complete example is in the repository:
           reversePorts: [8081],
         },
       },
+      // quiesco test starts Metro when it is not running.
+      devServer: { url: 'http://localhost:8081', command: ['npx', 'react-native', 'start', '--port', '{port}'] },
     });
     ```
 
-    ```ts vitest.config.mts
-    import { quiesco, quiescoPlugin } from '@quiesco/vitest/config';
-    import { defineConfig } from 'vitest/config';
-
-    export default defineConfig({
-      plugins: [quiescoPlugin()],
-      test: { ...quiesco(), include: ['e2e/**/*.test.ts'] },
-    });
-    ```
-
-    ```ts e2e/app.test.ts
-    import { test } from '@quiesco/vitest';
-
-    test('the home screen is shown', async ({ app }) => {
-      await app.expectVisible('home');
-    });
-    ```
+    The app IDs are read from the native projects. `devServer.url` says that the debug builds load their
+    JS from Metro: `quiesco test` starts it when it is not running. `reversePorts` lets the emulator
+    reach it. Every option is in [configuration](./config); the runner's own config and a first test are
+    in [test runners](./runners).
   </Step>
 </Steps>
 
-## Build the app for e2e tests {#build}
+## Build and run {#build}
 
-An e2e build is an ordinary build of your app made with `EXPO_PUBLIC_QUIESCO=1`. The variable has to be
-set when the native project is put together, because autolinking takes `@quiesco/native` only then:
+<Tabs>
+  <Tab title="iOS">
+    ```sh
+    npx quiesco build ios
+    npx quiesco test --platform ios
+    ```
+  </Tab>
+  <Tab title="Android">
+    ```sh
+    npx quiesco build android
+    npx quiesco test --platform android
+    ```
+  </Tab>
+</Tabs>
+
+`quiesco build ios` runs `pod install` and `xcodebuild`; `quiesco build android` deletes React Native's
+autolinking list and runs `gradlew`. Both set `EXPO_PUBLIC_QUIESCO=1`, because autolinking takes
+`@quiesco/native` only then ([CLI](./cli#without-expo)).
+
+The log of a run says whether the native module is in the app (`native module true`). When it says
+`false`, the build was made without the variable, or with the autolinking result of an earlier build:
+actions then fall back to [`js` mode](./api-actions).
+
+## Build without the CLI {#manual-build}
+
+`quiesco build` runs ordinary React Native builds. The same by hand, for example in a CI job that has
+its own build steps:
 
 <Tabs>
   <Tab title="iOS">
@@ -128,23 +146,9 @@ set when the native project is put together, because autolinking takes `@quiesco
   </Tab>
 </Tabs>
 
-A debug build loads its JS from Metro, which must run with the variable too:
-
-```sh
-EXPO_PUBLIC_QUIESCO=1 npx react-native start
-```
-
-A release build has its JS inside; build it with the variable and no Metro is needed. Then run the
-tests:
-
-```sh
-npx quiesco test --platform ios
-npx quiesco test --platform android
-```
-
-The log of a run says whether the native module is in the app (`native module true`). When it says
-`false`, the build was made without the variable, or with the autolinking result of an earlier build:
-actions then fall back to [`js` mode](./api-actions).
+A debug build loads its JS from Metro, which must run with the variable too (`quiesco test` starts it
+that way). A release build has its JS inside; build it with the variable, and remove `devServer` from
+`quiesco.config.mts`.
 
 ## Builds that are not e2e builds {#other-builds}
 
@@ -161,6 +165,51 @@ from an e2e build:
   release builds from a checkout whose `pod install` ran without `EXPO_PUBLIC_QUIESCO`, as your CI does.
 </Warning>
 
+## The web {#web}
+
+An app that also runs in the browser with `react-native-web` is tested there too. The web build is the
+project's own. Quiesco supports one made with Vite: `quiescoAgent()` does for Vite what `withQuiesco()`
+does for Metro.
+
+```ts vite.config.mts
+import { quiescoAgent } from '@quiesco/agent/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [quiescoAgent()],
+  resolve: {
+    alias: [{ find: /^react-native$/, replacement: 'react-native-web' }],
+    extensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
+  },
+});
+```
+
+The plugin puts the agent into builds made with `EXPO_PUBLIC_QUIESCO=1` and a no-op stub into every other
+build. The agent must be the first import of the web build's entry file too (the module script of
+`index.html`).
+
+```ts quiesco.config.mts
+import { defineConfig } from '@quiesco/core';
+
+export default defineConfig({
+  apps: {
+    web: { url: 'http://localhost:5173' },
+  },
+});
+```
+
+```sh
+npm install --save-dev @quiesco/web playwright
+npx playwright install chromium
+npx quiesco test --platform web
+```
+
+`quiesco test` starts Vite's dev server with the variable when nothing answers at `apps.web.url`, and
+stops it afterwards. To test a built app, set `apps.web.distDir` to the output of `vite build`, made with
+the variable. `quiesco init` does this setup when the project has `react-native-web` and a Vite config.
+Touches and text come from Playwright in the browser, so `@quiesco/native` is not in the web build. Vite
+is the only bundler with a plugin.
+
 ## What is different from an Expo app {#differences}
 
 - The app must be able to reach the test run on `localhost`. A debug build can; a release build needs
@@ -168,6 +217,8 @@ from an e2e build:
   has it) and, on Android, a network security config that allows cleartext traffic to `localhost`.
   `@quiesco/expo-plugin` writes both for an Expo app.
 - `apps.<platform>.devClient` is for Expo development builds. Do not set it: a React Native debug build
-  finds Metro by itself, and `quiesco test` does not start Metro for it.
+  finds Metro by itself, and `devServer.url` tells `quiesco test` where that is.
 - `app.device.relaunch({ url })` gives the app the link through React Native's `Linking.getInitialURL()`.
-- The web is not covered: Quiesco's web runs use Expo's web export.
+- The web build is the project's own, made with Vite; Expo's web export is not used ([the web](#web)).
+- `quiesco build` never generates or deletes `ios/` and `android/`, and always builds: the native
+  projects are yours.

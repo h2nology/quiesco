@@ -74,3 +74,54 @@ export function wrapRegisteredRoot(ctx: CliContext, entry: string, source: strin
   ].join('\n');
   return out.replace(/registerRootComponent\(\s*[A-Za-z_$][\w$]*\s*\)/, wrapper);
 }
+
+/**
+ * A Vite config (the web build of a React Native app without Expo) with `quiescoAgent()` first in its
+ * `plugins`. Null when it already has it, is not an ES module, or has no `plugins: [` to add it to.
+ */
+export function wrapViteConfig(source: string): string | null {
+  if (source.includes('quiescoAgent') || !/^\s*(?:import|export)\s/m.test(source)) return null;
+  const plugins = /\bplugins\s*:\s*\[/.exec(source);
+  if (plugins === null) return null;
+  const at = plugins.index + plugins[0].length;
+  const empty = /^\s*\]/.test(source.slice(at));
+  return `import { quiescoAgent } from '@quiesco/agent/vite';\n${source.slice(0, at)}quiescoAgent()${empty ? '' : ', '}${source.slice(at)}`;
+}
+
+/** The module script of an `index.html` (`<script type="module" src="/src/main.tsx">`), as a relative path. */
+export function htmlModuleEntry(html: string): string | null {
+  for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) {
+    if (!/\btype\s*=\s*["']module["']/i.test(tag)) continue;
+    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    if (src !== undefined && !/^[a-z]+:\/\//i.test(src)) return src.replace(/^\.?\//, '');
+  }
+  return null;
+}
+
+/**
+ * React Native's own entry (`AppRegistry.registerComponent(appName, () => App)` with a local `App`, as in
+ * the community template): the same wrapping as wrapRegisteredRoot. Null for any other shape, or when the
+ * entry already mentions QuiescoRoot.
+ */
+export function wrapAppRegistryRoot(source: string): { source: string; name: string } | null {
+  if (source.includes('QuiescoRoot')) return null;
+  const call = /AppRegistry\.registerComponent\(\s*([^,()]+?)\s*,\s*\(\)\s*=>\s*([A-Za-z_$][\w$]*)\s*,?\s*\)/g;
+  const calls = [...source.matchAll(call)];
+  if (calls.length !== 1) return null;
+  const [whole, key, name] = calls[0] as unknown as [string, string, string];
+  if (!new RegExp(`import\\s+(?:${name}\\b|\\{[^}]*\\b(?:default\\s+as\\s+)?${name}\\b[^}]*\\})[^;'"]*from\\s+['"]\\.{1,2}/`).test(source)) return null;
+  const agentImport = /^import '@quiesco\/agent';[^\n]*\n/m;
+  const first = "import { QuiescoRoot } from '@quiesco/agent'; // first: Quiesco hooks into React before the app loads\nimport { createElement } from 'react';\n";
+  let out = agentImport.test(source) ? source.replace(agentImport, first) : `${first}${source}`;
+  const wrapper = [
+    `// <QuiescoRoot> connects the app to Quiesco and remounts it for the soft reset before each test`,
+    `// (it renders ${name} unchanged in builds without EXPO_PUBLIC_QUIESCO=1).`,
+    `function QuiescoApp() {`,
+    `  return createElement(QuiescoRoot, null, createElement(${name}));`,
+    `}`,
+    ``,
+    `AppRegistry.registerComponent(${key}, () => QuiescoApp)`,
+  ].join('\n');
+  out = out.replace(whole, wrapper);
+  return { source: out, name };
+}

@@ -573,7 +573,7 @@ export class IosProvider implements DeviceProvider {
       throw new QuiescoError('ACTION_NOT_SUPPORTED', 'setOrientation on iOS needs @quiesco/native ≥ Phase 6.6 in the app (simctl cannot rotate)', {
         action: 'setOrientation',
         platform: 'ios',
-        hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 and @quiesco/expo-plugin',
+        hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 (npx quiesco build): only an e2e build links @quiesco/native',
       });
     }
     if (r.error !== undefined) {
@@ -661,7 +661,7 @@ export class IosProvider implements DeviceProvider {
       throw new QuiescoError('ACTION_NOT_SUPPORTED', 'clipboard.set on iOS needs @quiesco/native ≥ Phase 6.6 in the app (text from simctl pbcopy makes iOS ask the user before the app may paste it)', {
         action: 'clipboard.set',
         platform: 'ios',
-        hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 and @quiesco/expo-plugin',
+        hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 (npx quiesco build): only an e2e build links @quiesco/native',
       });
     }
   }
@@ -1393,12 +1393,12 @@ export class IosProvider implements DeviceProvider {
         throw new QuiescoError(
           'ACTION_NOT_SUPPORTED',
           `openUrl on iOS needs @quiesco/native in the app: \`simctl openurl\` shows a system confirmation alert that cannot be dismissed`,
-          { action: 'openUrl', platform: 'ios', hint: 'build the app with EXPO_PUBLIC_QUIESCO=1 and @quiesco/expo-plugin, so @quiesco/native opens the URL inside the app' },
+          { action: 'openUrl', platform: 'ios', hint: 'build the app with EXPO_PUBLIC_QUIESCO=1 (npx quiesco build ios), so @quiesco/native opens the URL inside the app' },
         );
       default:
         throw new QuiescoError(
           'ACTION_NOT_SUPPORTED',
-          `Real ${input.kind} input on iOS needs @quiesco/native in the app (an e2e build with @quiesco/expo-plugin); or set actions: { mode: 'js' }`,
+          `Real ${input.kind} input on iOS needs @quiesco/native in the app (an e2e build: EXPO_PUBLIC_QUIESCO=1, npx quiesco build ios); or set actions: { mode: 'js' }`,
           { action: input.kind, platform: 'ios', hint: 'add @quiesco/native to the app and rebuild it with EXPO_PUBLIC_QUIESCO=1' },
         );
     }

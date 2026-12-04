@@ -1,10 +1,12 @@
 ---
-title: "iOS・Android・Web向けExpoアプリのe2eテスト"
+title: "iOS・Android・Web向けReact Nativeアプリのe2eテスト"
 sidebarTitle: "Quiesco"
-description: "Vitest、Jest、Cucumber、その他任意のNode.jsテストランナーから動かす、iOS・Android・Web向けExpoアプリのグレーボックスe2eテスト。"
+description: "Vitest、Jest、Cucumber、その他任意のNode.jsテストランナーから動かす、iOS・Android・Web向けReact Nativeアプリ（Expo対応）のグレーボックスe2eテスト。"
 ---
 
 アプリのe2eビルドに組み込んだ小さなエージェントが、アプリがアイドルになったこと（処理中のネットワークリクエスト、タイマー、Reactのレンダリング、アニメーションがない状態）をテストランナーに伝えます。そのため、テストでスリープやポーリングをする必要がありません。同じテストを、iOSシミュレーター、Androidエミュレーター、ブラウザー（Chromium、Firefox、WebKit）でそのまま実行できます。Vitest（推奨）、Jest、Cucumberには専用のインテグレーション（`@quiesco/vitest`、`@quiesco/jest`、`@quiesco/cucumber`。[テストランナー](./runners)）があります。
+
+QuiescoはどのReact Nativeアプリ（0.83以降、New Architecture）でも使え、Expo（SDK 55以降）にも対応しています。どちらでも`quiesco init`と`quiesco build`がセットアップとe2eビルドを行います。テストはWebでも実行できます。ExpoのWebビルド、または素のReact NativeアプリのViteビルドを使います。[Expoアプリのセットアップ](./expo)または[素のReact Nativeアプリのセットアップ](./react-native)を見てください。
 
 ```ts
 import { test } from '@quiesco/vitest';

@@ -1,10 +1,12 @@
 ---
-title: "面向 iOS、Android 和 Web 的 Expo App 端到端测试"
+title: "面向 iOS、Android 和 Web 的 React Native App 端到端测试"
 sidebarTitle: "Quiesco"
-description: "面向 Expo App 的灰盒端到端测试，覆盖 iOS、Android 和 Web，可由 Vitest、Jest、Cucumber 或任何 Node.js 测试运行器驱动。"
+description: "面向 React Native App 的灰盒端到端测试，支持 Expo，覆盖 iOS、Android 和 Web，可由 Vitest、Jest、Cucumber 或任何 Node.js 测试运行器驱动。"
 ---
 
 App 的 e2e 构建里有一个小小的 agent，它会在 App 空闲时通知测试运行器——没有待处理的网络请求、定时器、React 渲染或动画——因此测试既不用 sleep，也不用轮询。同一套测试无需修改，即可在 iOS 模拟器、Android 模拟器和浏览器（Chromium、Firefox、WebKit）中运行。Vitest（推荐）、Jest 和 Cucumber 都有现成的集成（`@quiesco/vitest`、`@quiesco/jest`、`@quiesco/cucumber`；见[测试运行器](./runners)）。
+
+Quiesco 适用于任何 React Native App（0.83 或更高版本，新架构），并支持 Expo（SDK 55 或更高版本）：两种项目都由 `quiesco init` 和 `quiesco build` 完成配置和 e2e 构建。测试还可以在 Web 上运行：用 Expo 的 Web 构建，或纯 React Native 应用的 Vite 构建。请看[配置 Expo 应用](./expo)或[配置纯 React Native 应用](./react-native)。
 
 ```ts
 import { test } from '@quiesco/vitest';

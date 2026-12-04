@@ -24,7 +24,7 @@ const T = Date.parse('2026-11-15T10:00:00');
 
 describe('stale bundle check (issue #3)', () => {
   it('finds the newest app source, leaving out dependencies, native projects and generated files', () => {
-    project({ 'src/app/index.tsx': T, 'src/store.ts': T + 5000, 'node_modules/x/index.js': T + 9000, 'ios/Pods/a.js': T + 9000, '.expo/quiesco/build-config.js': T + 9000, 'types.d.ts': T + 9000, 'app.json': T + 9000 });
+    project({ 'src/app/index.tsx': T, 'src/store.ts': T + 5000, 'node_modules/x/index.js': T + 9000, 'ios/Pods/a.js': T + 9000, '.quiesco/build-config.js': T + 9000, '.expo/devices.json': T + 9000, 'types.d.ts': T + 9000, 'app.json': T + 9000 });
     expect(newestSource(root)).toEqual({ file: path.join(root, 'src/store.ts'), mtimeMs: T + 5000 });
   });
 
@@ -72,7 +72,7 @@ describe('stale bundle check (issue #3)', () => {
   it('an unknown bundle from a reused Metro blames that Metro, not a correct metro.config.js (issue #19)', () => {
     const reused = { reusedDevServer: 'http://localhost:8081', metroConfigUsesQuiesco: true };
     expect(describeBundle(undefined, reused)).toBe('bundle unknown (the Metro at http://localhost:8081 was not started by Quiesco and runs with an unknown config)');
-    expect(unknownBundleWarning(undefined, reused)).toMatch(/^The app's JS comes from the Metro dev server at http:\/\/localhost:8081, which Quiesco did not start[\s\S]*Restart it with EXPO_PUBLIC_QUIESCO=1 npx expo start, or stop it/);
+    expect(unknownBundleWarning(undefined, reused)).toMatch(/^The app's JS comes from the Metro dev server at http:\/\/localhost:8081, which Quiesco did not start[\s\S]*Restart it with EXPO_PUBLIC_QUIESCO=1 \(npx expo start, or npx react-native start without Expo\), or stop it/);
     // the config really lacks withQuiesco(): that is the message, and no Metro warning
     expect(describeBundle(undefined, { ...reused, metroConfigUsesQuiesco: false })).toMatch(/no withQuiesco\(\) in metro\.config\.js/);
     expect(unknownBundleWarning(undefined, { ...reused, metroConfigUsesQuiesco: false })).toBeNull();

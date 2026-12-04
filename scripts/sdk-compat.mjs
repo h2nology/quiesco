@@ -34,7 +34,7 @@ const APP = path.join(ROOT, 'examples/todo-app');
 const OVERLAY_DIR = path.join(ROOT, 'scripts/sdk-compat/overlays');
 const SUPPORTED = [55, 56, 57, 58];
 /** Not copied from the example: installed, generated or built. */
-const SKIP = new Set(['node_modules', 'android', 'ios', 'dist', 'reports', 'artifacts', '.expo']);
+const SKIP = new Set(['node_modules', 'android', 'ios', 'dist', 'reports', 'artifacts', '.expo', '.quiesco']);
 
 /**
  * What the example uses from a newer SDK than the target, and its replacement there.

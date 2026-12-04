@@ -159,7 +159,7 @@ describe('quiesco init --upgrade (issues #34, #35)', () => {
   it('is reached through quiesco init --upgrade', async () => {
     const ctx = fakeContext();
     expect(await main(['init', '--upgrade', '--dry-run'], ctx)).toBe(1);
-    expect(ctx.errors.join('\n')).toMatch(/quiesco init --upgrade: .* is not an Expo project/);
+    expect(ctx.errors.join('\n')).toMatch(/quiesco init --upgrade: .* is not a React Native project/);
   });
 });
 

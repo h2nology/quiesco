@@ -1,7 +1,7 @@
 {
   "name": "quiesco",
   "version": "0.15.7",
-  "description": "Set up, write and debug Quiesco gray-box e2e tests for Expo apps (iOS, Android, web)",
+  "description": "Set up, write and debug Quiesco gray-box e2e tests for React Native apps, with or without Expo (iOS, Android, web)",
   "author": {
     "name": "h2nology",
     "url": "https://github.com/h2nology"

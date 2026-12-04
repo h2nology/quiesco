@@ -119,11 +119,15 @@ export default defineConfig(({ workerIndex, workerCount }) => ({
 `distDir` 和 `url` 二选一。
 
 <ResponseField name="apps.web.distDir" type="string">
-  `npx expo export --platform web` 的输出目录。静态导出由 Quiesco 托管（带 SPA 回退）；`web.output: "server"` 的导出用 `npx expo serve` 托管。
+  `npx expo export --platform web` 的输出目录。静态导出由 Quiesco 托管（带 SPA 回退）；`web.output: "server"` 的导出用 `npx expo serve` 托管。在不使用 Expo 的项目里，是 `vite build` 的输出目录。
 </ResponseField>
 
 <ResponseField name="apps.web.url" type="string">
-  正在运行的服务器的 URL，例如 `expo start --web` 的 `http://localhost:8081`。
+  开发服务器的 URL，例如 `expo start --web` 的 `http://localhost:8081`，或 Vite 的 `http://localhost:5173`。那里没有响应时，`quiesco test` 会启动它（[devServer](#devserver)）。
+</ResponseField>
+
+<ResponseField name="apps.web.command" type="string[]">
+  `apps.web.url` 上的服务器不是 Metro 时，启动它的命令；`{port}` 会替换成 URL 中的端口，服务器有响应即视为就绪。在不使用 Expo 的项目里，默认是 `npx vite --port {port} --strictPort`。Expo 项目不需要设置：Web 由 Metro 提供。
 </ResponseField>
 
 <ResponseField name="apps.web.path" type="string" default="'/'">
@@ -293,14 +297,20 @@ Quiesco 在每次调用前如何判断 App 已经空闲（[同步机制](./sync)
 
 ## devServer {#devserver}
 
-App 加载 JS 的 Metro 开发服务器。当 App 需要 Metro（`devClient.metroUrl` 或 `apps.web.url`）而那里没有响应时，`quiesco test` 会以 `EXPO_PUBLIC_QUIESCO=1` 启动一个 Metro，等它就绪，并在结束后停止它。你自己启动的 Metro 会直接使用。
+App 加载 JS 的 Metro 开发服务器。当 App 需要 Metro（`devClient.metroUrl`、`devServer.url` 或 `apps.web.url`）而那里没有响应时，`quiesco test` 会以 `EXPO_PUBLIC_QUIESCO=1` 启动一个 Metro，等它就绪，并在结束后停止它。你自己启动的 Metro 会直接使用。
+
+<ResponseField name="devServer.url" type="string">
+  不是 dev client 的 iOS / Android App 从哪里加载 JS：不使用 Expo 的 React Native
+  App 的 debug 构建（`http://localhost:8081`）。不设置时，认为这样的 App 已经内置了 JS，不需要 Metro。
+</ResponseField>
 
 <ResponseField name="devServer.autoStart" type="boolean" default="true">
   Metro 没有运行时自动启动。只对本机地址（`localhost`、`127.0.0.1`、`[::1]`）生效。
 </ResponseField>
 
 <ResponseField name="devServer.command" type="string[]" default="['npx', 'expo', 'start', '--port', '{port}']">
-  启动 Metro 的命令。`{port}` 会替换成 URL 中的端口。
+  启动 Metro 的命令。`{port}` 会替换成 URL 中的端口。在不使用 Expo 的项目里，
+  默认是 `npx react-native start --port {port}`。
 </ResponseField>
 
 <ResponseField name="devServer.timeoutMs" type="number" default="120000">

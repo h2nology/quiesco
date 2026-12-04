@@ -81,6 +81,43 @@ describe('the Metro dev server (issue #5)', () => {
     expect(slow.stops()).toBe(1);
   });
 
+  it('the web of a project without Expo: Vite, ready when it answers', async () => {
+    const spawned: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv; logFile: string }[] = [];
+    let up = false;
+    let stops = 0;
+    const urls: string[] = [];
+    const ctx = fakeContext(() => ({}), {
+      httpGet: async (url) => {
+        urls.push(url);
+        return up ? { status: 200, body: '<!doctype html>' } : null;
+      },
+      spawnBackground: (command, args, o) => {
+        spawned.push({ command, args, env: o.env, logFile: o.logFile });
+        up = true;
+        return { exited: new Promise(() => {}), stop: async () => void stops++ };
+      },
+    });
+    ctx.put('package.json', JSON.stringify({ dependencies: { 'react-native': '0.88.1', 'react-native-web': '^0.21.4' } }));
+    const config: QuiescoConfig = { apps: { web: { url: 'http://localhost:5173' } }, devServer: { url: 'http://localhost:8081', command: ['npx', 'react-native', 'start', '--port', '{port}'] } };
+    const s = await ensureDevServer(ctx, config, 'web');
+    // not Metro's command (devServer.command) and not Metro's /status
+    expect(spawned.map((x) => [x.command, ...x.args].join(' '))).toEqual(['npx vite --port 5173 --strictPort']);
+    expect(spawned[0]?.env['EXPO_PUBLIC_QUIESCO']).toBe('1');
+    expect(spawned[0]?.logFile).toMatch(/artifacts\/web-server\.log$/);
+    expect(urls.every((u) => u === 'http://localhost:5173')).toBe(true);
+    expect(ctx.lines.join('\n')).toContain('the web dev server is ready at http://localhost:5173');
+    await s.stop();
+    expect(stops).toBe(1);
+    // running already: used as it is
+    const again = await ensureDevServer(ctx, config, 'web');
+    expect(spawned).toHaveLength(1);
+    expect(again.env).toEqual({ QUIESCO_DEV_SERVER_REUSED: 'http://localhost:5173' });
+    // apps.web.command names another server, in any project
+    up = false;
+    await ensureDevServer(ctx, { apps: { web: { url: 'http://localhost:3000', command: ['npx', 'webpack', 'serve', '--port', '{port}'] } } }, 'web');
+    expect([spawned[1]?.command, ...(spawned[1]?.args ?? [])].join(' ')).toBe('npx webpack serve --port 3000');
+  });
+
   it('does not start one when autoStart is false, or for another machine', async () => {
     const off = metro();
     await ensureDevServer(off.ctx, ios({ devServer: { autoStart: false } }), 'ios');
