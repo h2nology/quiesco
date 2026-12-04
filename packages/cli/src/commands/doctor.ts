@@ -111,7 +111,7 @@ function projectChecks(ctx: CliContext, app: CliContext): CheckResult[] {
         name: 'project',
         status: 'fail',
         detail: `no package.json in ${app.cwd}`,
-        fix: separate ? 'appDir (quiesco.config) or --app-dir must name the Expo app\'s directory.' : 'Run quiesco in the Expo app directory, or set appDir in quiesco.config to where the app is.',
+        fix: separate ? 'appDir (quiesco.config) or --app-dir must name the app\'s directory.' : 'Run quiesco in the app\'s directory, or set appDir in quiesco.config to where the app is.',
       },
     ];
   }
@@ -505,7 +505,7 @@ async function platformChecks(ctx: CliContext, platform: CliPlatform, config: Qu
       out.push(
         ctx.exists(abs(bin))
           ? { name: 'iOS: app build', status: 'ok', detail: bin }
-          : { name: 'iOS: app build', status: 'warn', detail: `${bin} not found`, fix: 'npx quiesco build ios (or an EAS e2e build made with EXPO_PUBLIC_QUIESCO=1).' },
+          : { name: 'iOS: app build', status: 'warn', detail: `${bin} not found`, fix: 'npx quiesco build ios (or, with Expo, an EAS e2e build made with EXPO_PUBLIC_QUIESCO=1).' },
       );
     }
   }
@@ -531,7 +531,7 @@ async function platformChecks(ctx: CliContext, platform: CliPlatform, config: Qu
       out.push(
         ctx.exists(abs(bin))
           ? { name: 'Android: app build', status: 'ok', detail: bin }
-          : { name: 'Android: app build', status: 'warn', detail: `${bin} not found`, fix: 'npx quiesco build android (or an EAS e2e build made with EXPO_PUBLIC_QUIESCO=1).' },
+          : { name: 'Android: app build', status: 'warn', detail: `${bin} not found`, fix: 'npx quiesco build android (or, with Expo, an EAS e2e build made with EXPO_PUBLIC_QUIESCO=1).' },
       );
     }
   }
@@ -584,14 +584,14 @@ export async function runChecks(ctx: CliContext, only: CliPlatform | undefined, 
       ? { name: 'Node.js', status: 'ok', detail: `v${ctx.nodeVersion}` }
       : { name: 'Node.js', status: 'fail', detail: `v${ctx.nodeVersion}`, fix: `Quiesco needs Node.js ${MIN_NODE_MAJOR} or later.` },
   );
-  // Issue #3: Expo starts Metro without a file watcher when CI is set, so edits never reach the app.
+  // Issue #3: Metro is started without a file watcher when CI is set, so edits never reach the app.
   const ci = ctx.env['CI'];
   if (ctx.interactive && ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false') {
     results.push({
       name: 'CI',
       status: 'warn',
       detail: `CI=${ci} is set in this terminal`,
-      fix: 'Metro started with CI set does not watch files, so code changes do not reach the app under test. Unset it (unset CI) before EXPO_PUBLIC_QUIESCO=1 npx expo start.',
+      fix: 'Metro started with CI set does not watch files, so code changes do not reach the app under test. Unset it (unset CI) before you start Metro or run quiesco test.',
     });
   }
   // The config first: its appDir says where the app is (issue #54).

@@ -305,7 +305,8 @@ App 加载 JS 的 Metro 开发服务器。当 App 需要 Metro（`devClient.metr
 </ResponseField>
 
 <ResponseField name="devServer.command" type="string[]" default="['npx', 'expo', 'start', '--port', '{port}']">
-  启动 Metro 的命令。`{port}` 会替换成 URL 中的端口。
+  启动 Metro 的命令。`{port}` 会替换成 URL 中的端口。在不使用 Expo 的项目里，
+  默认是 `npx react-native start --port {port}`。
 </ResponseField>
 
 <ResponseField name="devServer.timeoutMs" type="number" default="120000">

@@ -298,7 +298,8 @@ until it is ready, and stops it afterwards. A Metro you started yourself is reus
   Start Metro when it is not running. Only for a URL on this machine (`localhost`, `127.0.0.1`, `[::1]`).
 
 - **`devServer.command`** (`string[]`, default `['npx', 'expo', 'start', '--port', '{port}']`):
-  The command that starts it. `{port}` is replaced with the port from the URL.
+  The command that starts it. `{port}` is replaced with the port from the URL. In a project without Expo
+  the default is `npx react-native start --port {port}`.
 
 - **`devServer.timeoutMs`** (`number`, default `120000`):
   How long to wait for it to be ready.

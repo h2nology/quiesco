@@ -14,7 +14,7 @@ import { main } from '../src/cli';
 import { buildCommand } from '../src/commands/build';
 import { runChecks } from '../src/commands/doctor';
 import { wrapTemplateMetro } from '../src/commands/init';
-import { devServerUrl } from '../src/dev-server';
+import { defaultCommand, devServerUrl } from '../src/dev-server';
 import { wrapAppRegistryRoot } from '../src/project';
 import { fakeContext } from './fake-context';
 import type { FakeContext } from './fake-context';
@@ -270,6 +270,29 @@ describe('quiesco test / doctor without Expo', () => {
     expect(devServerUrl({ apps }, 'ios')).toBeNull();
     // a dev client's own URL wins
     expect(devServerUrl({ apps: { ios: { bundleId: 'b', devClient: { metroUrl: 'http://localhost:8082' } } }, devServer: { url: 'http://localhost:8081' } }, 'ios')).toBe('http://localhost:8082');
+  });
+
+  it('Metro is started with React Native\'s own CLI when the config names no command', () => {
+    const ctx = fakeContext();
+    freshBareApp(ctx);
+    expect(defaultCommand(ctx, ctx.cwd)).toEqual(['npx', 'react-native', 'start', '--port', '{port}']);
+    ctx.put('app/package.json', JSON.stringify({ dependencies: { expo: '~58.0.0', 'react-native': '0.88.1' } }));
+    expect(defaultCommand(ctx, 'app')).toEqual(['npx', 'expo', 'start', '--port', '{port}']);
+    // no package.json there: Expo's, as before
+    expect(defaultCommand(ctx, 'nowhere')).toEqual(['npx', 'expo', 'start', '--port', '{port}']);
+  });
+
+  it('init --upgrade wraps the registered component of index.js in <QuiescoRoot>', async () => {
+    const ctx = fakeContext();
+    freshBareApp(ctx);
+    ctx.put('index.js', `import '@quiesco/agent';\n${TEMPLATE_INDEX}`);
+    const config: QuiescoConfig = { apps: { ios: { bundleId: 'com.example.myapp' } } };
+    const { upgradeCommand } = await import('../src/commands/upgrade');
+    expect(await upgradeCommand(['--skip-install'], ctx, { loadConfig: async () => config })).toBe(0);
+    expect(ctx.file('index.js')).toContain('AppRegistry.registerComponent(appName, () => QuiescoApp);');
+    expect(ctx.lines.join('\n')).toMatch(/~ index\.js — wrapped App in <QuiescoRoot>/);
+    expect(ctx.calls.flatMap((c) => c.args).join(' ')).not.toMatch(/expo/);
+    expect(JSON.parse(ctx.file('app.json') as string)).toEqual({ name: 'MyApp', displayName: 'MyApp' });
   });
 
   it('doctor checks the project as React Native: no config plugin, IDs against the native projects', async () => {

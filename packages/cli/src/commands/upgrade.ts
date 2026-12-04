@@ -23,7 +23,7 @@ import { APP_DIR_OPTION, appContext } from '../app-dir.js';
 import type { CliContext, CliPlatform } from '../context.js';
 import { PLATFORMS, takeFlag, takeOption } from '../context.js';
 import { installedVersion, isQuiescoPackage } from '../packages.js';
-import { entryFile, registeredRoot, rootSourceFiles, wrapRegisteredRoot } from '../project.js';
+import { entryFile, registeredRoot, rootSourceFiles, wrapAppRegistryRoot, wrapRegisteredRoot } from '../project.js';
 import type { AppJson, InitStep, PackageJson, StepLog } from '../setup-steps.js';
 import { BARE_DEV, DEV, RUNTIME, WEB_DEV, detectPackageManager, e2eScripts, ensureAppIds, ensureTsconfig, firstScheme, installPackages, pinsQuiescoExactly, printSteps, readJson } from '../setup-steps.js';
 
@@ -115,22 +115,25 @@ function fixConfigPlaceholders(log: StepLog, app: AppJson): void {
 }
 
 /** <QuiescoRoot> around the component of registerRootComponent(App) (issue #20); other entries are listed. */
-function ensureRoot(log: StepLog): void {
+function ensureRoot(log: StepLog, bare: boolean): void {
   const { ctx, steps } = log;
-  const main = readJson<PackageJson>(ctx, path.join(ctx.cwd, 'package.json'))?.main;
+  const declared = readJson<PackageJson>(ctx, path.join(ctx.cwd, 'package.json'))?.main;
+  // React Native's own entry is index.js whatever "main" says (init does the same).
+  const main = bare ? (declared !== undefined && entryFile(ctx, declared) !== null ? declared : 'index') : declared;
   if (rootSourceFiles(ctx, main).some((f) => (ctx.readFile(f) ?? '').includes('QuiescoRoot'))) {
     steps.push({ status: 'skipped', what: '<QuiescoRoot>', note: 'the app uses it' });
     return;
   }
   const entry = entryFile(ctx, main);
   const src = entry === null ? null : ctx.readFile(entry);
-  const wrapped = entry === null || src === null ? null : wrapRegisteredRoot(ctx, entry, src);
+  const registered = bare && src !== null ? wrapAppRegistryRoot(src) : null;
+  const wrapped = entry === null || src === null ? null : (registered?.source ?? wrapRegisteredRoot(ctx, entry, src));
   if (entry === null || src === null || wrapped === null) {
-    steps.push({ status: 'todo', what: '<QuiescoRoot>', note: "wrap the root layout in <QuiescoRoot> (import { QuiescoRoot } from '@quiesco/agent'): the app connects to Quiesco from it" });
+    steps.push({ status: 'todo', what: '<QuiescoRoot>', note: "wrap the root component in <QuiescoRoot> (import { QuiescoRoot } from '@quiesco/agent'): the app connects to Quiesco from it" });
     return;
   }
   if (!log.dryRun) ctx.writeFile(entry, wrapped);
-  steps.push({ status: 'updated', what: path.basename(entry), note: `wrapped ${registeredRoot(ctx, entry, src)?.name ?? 'the root component'} in <QuiescoRoot>` });
+  steps.push({ status: 'updated', what: path.basename(entry), note: `wrapped ${registered?.name ?? registeredRoot(ctx, entry, src)?.name ?? 'the root component'} in <QuiescoRoot>` });
 }
 
 export async function upgradeCommand(args: readonly string[], ctx: CliContext, deps: UpgradeDeps = defaultUpgradeDeps): Promise<number> {
@@ -227,7 +230,7 @@ export async function upgradeCommand(args: readonly string[], ctx: CliContext, d
   if (!bare) fixConfigPlaceholders(log, ensureAppIds(appLog, platforms));
   // Not the e2e scripts (issue #95): init added them once; one missing now was removed on purpose.
   listMissingScripts(log, platforms, bare);
-  ensureRoot(appLog);
+  ensureRoot(appLog, bare);
 
   printSteps(ctx, steps);
   ctx.out('');

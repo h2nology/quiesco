@@ -1,7 +1,7 @@
 /**
  * The Metro dev server for `quiesco test` (issue #5), like Playwright's `webServer`: when the app loads its JS
  * from Metro (`devClient.metroUrl` or `devServer.url` on iOS / Android, `apps.web.url` on the web) and nothing answers there,
- * start `expo start` with EXPO_PUBLIC_QUIESCO=1, wait until it is ready, and stop it when the run ends. A
+ * start Metro (`expo start`, or `react-native start` in a project without Expo) with EXPO_PUBLIC_QUIESCO=1, wait until it is ready, and stop it when the run ends. A
  * Metro that is already running is used as it is. Here, in the CLI, because it is the one process of the run:
  * parallel workers (cucumber-js child processes, Jest workers) would each start and stop their own.
  */
@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { QuiescoConfig } from '@quiesco/core';
 import { REUSED_DEV_SERVER_ENV } from '@quiesco/core';
 
+import { projectKind } from './bare.js';
 import type { BackgroundProcess, CliContext, CliPlatform } from './context.js';
 
 export const DEFAULT_DEV_SERVER_TIMEOUT_MS = 120_000;
@@ -57,11 +58,11 @@ export async function ensureDevServer(ctx: CliContext, config: QuiescoConfig, pl
     return NOTHING;
   }
   const port = where.port !== '' ? where.port : where.protocol === 'https:' ? '443' : '80';
-  const [command, ...args] = (opts.command ?? ['npx', 'expo', 'start', '--port', '{port}']).map((a) => a.replaceAll('{port}', port));
-  if (command === undefined) throw new Error('devServer.command is empty');
-  const logFile = path.join(ctx.cwd, config.artifacts?.dir ?? 'artifacts', 'metro.log');
   // Metro serves the app: in appDir when the tests are a package of their own (issue #54).
   const appDir = config.appDir ?? ctx.cwd;
+  const [command, ...args] = (opts.command ?? defaultCommand(ctx, appDir)).map((a) => a.replaceAll('{port}', port));
+  if (command === undefined) throw new Error('devServer.command is empty');
+  const logFile = path.join(ctx.cwd, config.artifacts?.dir ?? 'artifacts', 'metro.log');
   ctx.out(`quiesco: starting Metro (${[command, ...args].join(' ')})${appDir !== ctx.cwd ? ` in ${appDir}` : ''} with EXPO_PUBLIC_QUIESCO=1; log: ${path.relative(ctx.cwd, logFile)}`);
   const proc = ctx.spawnBackground(command, args, { cwd: appDir, env: { ...ctx.env, EXPO_PUBLIC_QUIESCO: '1' }, logFile });
   const offInterrupt = ctx.onInterrupt(() => proc.stop());
@@ -78,6 +79,17 @@ export async function ensureDevServer(ctx: CliContext, config: QuiescoConfig, pl
   });
   ctx.out(`quiesco: Metro is ready at ${url}`);
   return server;
+}
+
+/** Expo's dev server, or React Native's own in an app without Expo (there is no `expo` to run). */
+export function defaultCommand(ctx: CliContext, appDir: string): string[] {
+  let pkg: Parameters<typeof projectKind>[0] = null;
+  try {
+    pkg = JSON.parse(ctx.readFile(path.resolve(ctx.cwd, appDir, 'package.json')) ?? 'null') as Parameters<typeof projectKind>[0];
+  } catch {
+    // not JSON: Expo's, as before
+  }
+  return ['npx', ...(projectKind(pkg) === 'react-native' ? ['react-native'] : ['expo']), 'start', '--port', '{port}'];
 }
 
 async function waitReady(ctx: CliContext, url: string, proc: BackgroundProcess, timeoutMs: number, logFile: string): Promise<void> {

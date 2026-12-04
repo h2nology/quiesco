@@ -305,7 +305,8 @@ export default defineConfig(({ workerIndex, workerCount }) => ({
 </ResponseField>
 
 <ResponseField name="devServer.command" type="string[]" default="['npx', 'expo', 'start', '--port', '{port}']">
-  Metroを起動するコマンド。`{port}`はURLのポートに置き換わります。
+  Metroを起動するコマンド。`{port}`はURLのポートに置き換わります。Expoを使わないプロジェクトでは、
+  既定は`npx react-native start --port {port}`です。
 </ResponseField>
 
 <ResponseField name="devServer.timeoutMs" type="number" default="120000">

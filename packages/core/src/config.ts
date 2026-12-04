@@ -215,7 +215,10 @@ export interface QuiescoConfig {
     url?: string;
     /** Start Metro when it is not running. Default true. */
     autoStart?: boolean;
-    /** The command, with `{port}` replaced. Default `npx expo start --port {port}`. */
+    /**
+     * The command, with `{port}` replaced. Default `npx expo start --port {port}`, and
+     * `npx react-native start --port {port}` in a project without Expo.
+     */
     command?: string[];
     /** How long to wait for it to be ready. Default 120 s. */
     timeoutMs?: number;

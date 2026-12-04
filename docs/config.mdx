@@ -351,7 +351,8 @@ until it is ready, and stops it afterwards. A Metro you started yourself is reus
 </ResponseField>
 
 <ResponseField name="devServer.command" type="string[]" default="['npx', 'expo', 'start', '--port', '{port}']">
-  The command that starts it. `{port}` is replaced with the port from the URL.
+  The command that starts it. `{port}` is replaced with the port from the URL. In a project without Expo
+  the default is `npx react-native start --port {port}`.
 </ResponseField>
 
 <ResponseField name="devServer.timeoutMs" type="number" default="120000">

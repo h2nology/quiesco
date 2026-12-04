@@ -575,13 +575,13 @@ export class AndroidProvider implements DeviceProvider {
     if (!installed) {
       cause =
         `${this.pkg} (apps.android.package) is not installed on ${this.serial ?? 'the device'}. The app at apps.android.binaryPath may have ` +
-        'another applicationId: expo prebuild takes it from expo.android.package in app.json. npx quiesco doctor compares them.';
+        'another applicationId (with Expo: expo.android.package in app.json; without: android/app/build.gradle). npx quiesco doctor compares them.';
     } else if (scheme !== undefined) {
       const resolved = await this.shell(`cmd package resolve-activity --brief -a android.intent.action.VIEW -d ${shq(`${scheme}://expo-development-client`)} ${shq(this.pkg)}`).catch(() => '');
       if (!resolved.includes(`${this.pkg}/`)) {
         cause =
           `${this.pkg} is installed but does not open ${scheme}:// links. devClient.scheme must be one of the app's schemes ` +
-          '(expo.scheme in app.json, then build again), and the app must be a development build (expo-dev-client).';
+          '(expo.scheme in app.json, then build again), and the app must be an Expo development build (expo-dev-client). An app without Expo has no devClient: remove it from apps.android.';
       }
     }
     return new QuiescoError('DEVICE_ERROR', `The app could not be started${cause !== undefined ? `: ${cause}` : ''}\n  am start: ${detail}`, { package: this.pkg, installed });
@@ -869,7 +869,7 @@ export class AndroidProvider implements DeviceProvider {
       throw new QuiescoError('ACTION_NOT_SUPPORTED', 'sendNotification on Android needs @quiesco/native ≥ Phase 6.7 in the app (it posts the notification as the app)', {
         action: 'sendNotification',
         platform: 'android',
-        hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 and @quiesco/expo-plugin',
+        hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 (npx quiesco build): only an e2e build links @quiesco/native',
       });
     }
     if (r.enabled === false) {
@@ -943,7 +943,7 @@ export class AndroidProvider implements DeviceProvider {
       throw new QuiescoError('ACTION_NOT_SUPPORTED', 'system.type on Android types ASCII only without @quiesco/native in the app (other text is pasted from the clipboard, which it sets)', {
         action: 'system.type',
         platform: 'android',
-        hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 and @quiesco/expo-plugin',
+        hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 (npx quiesco build): only an e2e build links @quiesco/native',
       });
     }
     await this.shell('input keyevent KEYCODE_PASTE');
@@ -1246,7 +1246,7 @@ function clipboardNeedsNative(action: string): QuiescoError {
   return new QuiescoError('ACTION_NOT_SUPPORTED', `${action} on Android needs @quiesco/native ≥ Phase 6.6 in the app (adb has no clipboard command)`, {
     action,
     platform: 'android',
-    hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 and @quiesco/expo-plugin',
+    hint: 'rebuild the app with EXPO_PUBLIC_QUIESCO=1 (npx quiesco build): only an e2e build links @quiesco/native',
   });
 }
 

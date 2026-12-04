@@ -72,7 +72,7 @@ describe('stale bundle check (issue #3)', () => {
   it('an unknown bundle from a reused Metro blames that Metro, not a correct metro.config.js (issue #19)', () => {
     const reused = { reusedDevServer: 'http://localhost:8081', metroConfigUsesQuiesco: true };
     expect(describeBundle(undefined, reused)).toBe('bundle unknown (the Metro at http://localhost:8081 was not started by Quiesco and runs with an unknown config)');
-    expect(unknownBundleWarning(undefined, reused)).toMatch(/^The app's JS comes from the Metro dev server at http:\/\/localhost:8081, which Quiesco did not start[\s\S]*Restart it with EXPO_PUBLIC_QUIESCO=1 npx expo start, or stop it/);
+    expect(unknownBundleWarning(undefined, reused)).toMatch(/^The app's JS comes from the Metro dev server at http:\/\/localhost:8081, which Quiesco did not start[\s\S]*Restart it with EXPO_PUBLIC_QUIESCO=1 \(npx expo start, or npx react-native start without Expo\), or stop it/);
     // the config really lacks withQuiesco(): that is the message, and no Metro warning
     expect(describeBundle(undefined, { ...reused, metroConfigUsesQuiesco: false })).toMatch(/no withQuiesco\(\) in metro\.config\.js/);
     expect(unknownBundleWarning(undefined, { ...reused, metroConfigUsesQuiesco: false })).toBeNull();
