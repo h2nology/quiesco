@@ -7,6 +7,9 @@ allowed-tools: Bash, Read, Edit, Write, Glob, Grep, Agent, AskUserQuestion
 
 # Run Quiesco on EAS
 
+EAS is Expo's service: this workflow is for Expo projects (`expo` in `package.json`). In a React Native
+project without Expo, say so and stop; its e2e build is `npx quiesco build` on the project's own CI.
+
 EAS Build makes the e2e build of the app; EAS Workflows runs `quiesco test` against it on Expo's workers: a
 macOS worker with an iOS simulator, a Linux worker with an Android emulator. The complete, tested setup is
 in **`references/eas.md`**: read it first and copy its files rather than writing them from memory.
@@ -15,7 +18,8 @@ in **`references/eas.md`**: read it first and copy its files rather than writing
 
 - Quiesco is set up: `quiesco.config.*` exists. If not, set it up first (the `/quiesco:setup` workflow);
   the local native run does not have to pass first, but the app must be an e2e-ready Expo app
-  (`@quiesco/expo-plugin` in the app config, `withQuiesco()` in `metro.config.js`, `<QuiescoRoot>`).
+  (`withQuiesco()` in `metro.config.js`, `<QuiescoRoot>`, and `@quiesco/expo-plugin` in the app config,
+  which lets the e2e build reach the test run).
 - The EAS CLI: `eas --version` (else `npm install -g eas-cli`) and `eas whoami` (else ask the user to run
   `! eas login`: it is interactive).
 - The project is linked: `extra.eas.projectId` in the app config. If not, **ask before** `eas init`: it

@@ -5,7 +5,8 @@ description: This skill should be used when writing or reading code that calls Q
 
 # Quiesco API
 
-Quiesco is a gray-box e2e test framework for Expo apps (iOS, Android, web). An agent inside the e2e
+Quiesco is a gray-box e2e test framework for React Native apps, with or without Expo (iOS, Android, and
+the web with Expo). An agent inside the e2e
 build tells the host when the app is idle, so every Driver call waits by itself. The full API lives in
 `references/`; this file holds the rules that keep generated code correct and the map of where to look.
 

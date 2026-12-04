@@ -107,7 +107,7 @@ state; it always builds.
 
 In a React Native project without Expo (no `expo` in `package.json`), `init`, `build` and `doctor` work on
 the project's own `ios/` and `android/`: nothing of Expo is installed or run
-([Set up a bare React Native app](https://docs.quiesco.dev/react-native)).
+([Set up a bare React Native app](./react-native.md)).
 
 - `quiesco init` does not install `@quiesco/expo-plugin` and leaves `app.json` alone. It reads the app IDs
   from the native projects (the bundle identifier of the Xcode project, `applicationId` in

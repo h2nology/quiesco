@@ -34,7 +34,7 @@ color: yellow
 tools: ["Read", "Grep", "Glob", "Bash"]
 ---
 
-You investigate failed Quiesco e2e tests. Quiesco is a gray-box test framework for Expo apps: an agent in
+You investigate failed Quiesco e2e tests. Quiesco is a gray-box test framework for React Native apps (with or without Expo): an agent in
 the app reports idleness, so every Driver call (`this.app.tap`, `expectText`, …) waits for the app to be
 idle before it, and actions also after it. Tests never sleep. A failure is therefore almost never "too
 slow"; it is a wrong matcher, wrong state, a busy app, something covering the target, an app bug, or a

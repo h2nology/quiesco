@@ -49,7 +49,7 @@ const PAGES = {
     'api-custom-runners',
     'config', 'sync', 'platforms', 'parallel', 'runners', 'vitest', 'jest', 'cucumber'],
   'writing-tests': ['tutorial', 'tutorial-vitest', 'tutorial-jest', 'tutorial-cucumber', 'steps', 'driver-pattern', 'driver-pattern-vitest', 'driver-pattern-jest', 'driver-pattern-cucumber'],
-  setup: ['quickstart', 'cli'],
+  setup: ['quickstart', 'expo', 'react-native', 'cli'],
   debug: ['troubleshooting'],
   eas: ['eas'],
 };

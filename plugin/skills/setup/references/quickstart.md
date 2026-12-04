@@ -4,7 +4,7 @@
 
 From a new Expo app to a passing test on the web, iOS and Android.
 The quick start uses an Expo app. For a React Native app without Expo, follow
-[Set up a bare React Native app](https://docs.quiesco.dev/react-native) instead.
+[Set up a bare React Native app](./react-native.md) instead.
 
 Requirements: Node.js 24+, an Expo app on SDK 55 or later (`npx create-expo-app@latest`). For each platform
 you want to test:
