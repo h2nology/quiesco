@@ -29,7 +29,7 @@ export const JS_MARKERS = [
 ];
 
 /**
- * Android: the Expo Module name (`Name("QuiescoNative")`) is a string constant R8 does not rename;
+ * Android: the TurboModule's name (`NAME = "QuiescoNative"` of the Codegen spec) is a string constant R8 does not rename;
  * class names would be obfuscated in release builds and match nothing even in the control group.
  * @type {Marker[]}
  */

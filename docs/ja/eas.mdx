@@ -30,7 +30,7 @@ worker で動きます。手元の Mac やエミュレーターは要りませ�
 ```
 
 - `EXPO_PUBLIC_QUIESCO=1` は、ローカルで `quiesco build` が設定するのと同じものです。agent が JS バンドルに
-  残り、`@quiesco/expo-plugin` が `@quiesco/native` をリンクしてテストホストへの接続を許可します。これがないと
+  残り、autolinking が `@quiesco/native` をリンクし、`@quiesco/expo-plugin` がテストホストへの接続を許可します。これがないと
   本番ビルドになり、Quiesco はアプリに接続できません。
 - `ios.simulator` でシミュレーター用ビルド（`.app`）が、`android.buildType: "apk"` でエミュレーターに
   インストールできる APK ができます。どちらも署名の認証情報は要りません（`withoutCredentials`）。
@@ -234,7 +234,7 @@ Quiesco はグレーボックスのテストツールです。e2e ビルドに�
 |---|---|---|
 | `EXPO_PUBLIC_QUIESCO` | `"1"`（プロファイルの `env` に書く） | 設定しない |
 | JS バンドル（Metro の `withQuiesco()`） | agent | `@quiesco/agent` の代わりに何もしない stub |
-| ネイティブ（prebuild 時の `@quiesco/expo-plugin`） | `@quiesco/native` をリンクし、localhost への接続を許可 | `@quiesco/native` を autolinking から外す（Podfile、`settings.gradle`） |
+| ネイティブ（autolinking、prebuild 時の `@quiesco/expo-plugin`） | `@quiesco/native` をリンクし、localhost への接続を許可 | `@quiesco/native` は autolinking の対象外（その `react-native.config.js` による） |
 
 EAS はビルドのたびに JS をバンドルし、`ios/` / `android/` をコミットしていないプロジェクトでは、そのプロファイルの
 `env` で `expo prebuild` も実行します。そのため 2 つの切り替えはどちらもプロファイルに従います。変数なしで EAS で
@@ -247,9 +247,9 @@ Quiesco がリリースに入り込むのは、次のような場合です。
   `.env` ファイル（Expo はそこにある `EXPO_PUBLIC_*` をすべてのビルドに読み込みます）、リリースビルドが使う
   environment の EAS 環境変数、リリース用プロファイルが `extends` するプロファイルには書かないでください。
 - **ネイティブのディレクトリをコミットしている。** リポジトリに `ios/` や `android/` があると、EAS は
-  `expo prebuild` を実行せず、config plugin も動きません。`@quiesco/native` がリンクされるかどうかは、どの
-  プロファイルでも、コミットされた Podfile と `settings.gradle` のとおりになります。ネイティブのディレクトリは自動
-  生成（CNG）のままにするか、コミットしたものが何をリンクしているかを確かめてください。
+  `expo prebuild` を実行せず、config plugin も動きません。`@quiesco/native` は引き続き e2e ビルドでだけリンクされます
+  （autolinking が `pod install` と Gradle の中で決めます）が、プラグインがローカル接続のために書き込む設定は入りません。
+  ネイティブのディレクトリは自動生成（CNG）のままにするか、その設定をコミットしたディレクトリに追加してください。
 - **EAS Update。** update もビルドと同じように JS をバンドルします。変数なしで公開してください。`e2e`
   プロファイルには `channel` を付けないでおくと、e2e ビルドがリリース用の update（その stub で Quiesco との接続が
   切れます）を取得しなくなります。

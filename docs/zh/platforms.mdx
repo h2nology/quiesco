@@ -86,7 +86,7 @@ description: "iOS、Android 和 Web 并列对比：输入、权限、系统弹�
 - 键盘活动之后，iOS 会在短时间内忽略触摸；`native` 跟踪器会等待这段时间。
 - 滚轮 picker：各列的视图是使用 3D 变换布局的 UIKit 私有类；Quiesco 沿选中带做命中测试，找出每一列接收触摸的位置。每次转动都要等滚轮停下（UIDatePicker 只在停下后才报告日期），所以设置一个日期要花几秒。
 - iOS 26+ 的 slider：短距离或折返的拖动会让滑块移动得比手指少；`adjustSlider` 会带助跑地朝一个方向拖动，再根据读回的值进行修正。
-- `relaunch({ url })`：expo-router 从 expo-linking（`getLinkingURL()`）读取启动 URL，而 `@quiesco/native` 会根据 `-quiescoUrl` 设置它。React Native 自己的 `Linking.getInitialURL()` 只读取 launch options，对此会返回 `null`。该 URL 在原生模块创建后立即在主队列上设置；实际上这发生在首次渲染之前。
+- `relaunch({ url })`：expo-router 从 expo-linking（`getLinkingURL()`）读取启动 URL，而 `@quiesco/native` 会根据 `-quiescoUrl` 设置它。React Native 自己的 `Linking.getInitialURL()` 只读取 launch options，对此本会返回 `null`，所以 `@quiesco/native` 也让它返回这个 URL。两者都在 App 完成启动时设置，早于 JS 运行。
 - 在后台，iOS 会在几秒后挂起 App 的 JS；元素调用会立即以 `APP_IN_BACKGROUND` 失败，而不是等待响应。
 - 剪贴板：由其他进程（`simctl pbcopy`）放入的文本，在 App 粘贴前 iOS 会先询问用户，而 App 的读取会一直挂起，直到有人回应。因此 `clipboard.set()` 从 App 内部写入（`@quiesco/native` ≥ Phase 6.6）；App 读取自己写入的内容时不会被询问。
 - 生物识别：Face ID / Touch ID 尝试失败后，系统的重试弹窗（"Try Face ID again" / "Cancel"）会留在 App 上方；App 的 `authenticateAsync` 只有在弹窗得到回应后才会 resolve，在此期间元素调用无法到达 App。`match()` 不会关闭这个弹窗。

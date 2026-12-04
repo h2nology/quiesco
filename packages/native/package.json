@@ -1,16 +1,16 @@
 {
   "name": "@quiesco/native",
   "version": "0.15.7",
-  "description": "Quiesco native touch injection (Expo Module). e2e builds only.",
+  "description": "Quiesco native touch injection (React Native TurboModule, with or without Expo). e2e builds only.",
   "license": "MIT",
   "author": "h2nology",
   "keywords": [
     "quiesco",
     "e2e",
     "testing",
-    "expo",
     "react-native",
-    "expo-module",
+    "expo",
+    "turbomodule",
     "touch-injection"
   ],
   "homepage": "https://quiesco.dev",
@@ -39,19 +39,28 @@
     "src",
     "android/build.gradle",
     "android/src",
-    "expo-module.config.json",
     "ios/*.swift",
     "ios/*.h",
     "ios/*.m",
-    "ios/QuiescoNative.podspec"
+    "ios/*.mm",
+    "QuiescoNative.podspec",
+    "react-native.config.js"
   ],
   "scripts": {
     "test": "vitest run"
   },
   "peerDependencies": {
-    "expo": "*"
+    "react-native": ">=0.83"
   },
   "devDependencies": {
-    "expo": "~58.0.23"
+    "react-native": "0.88.1"
+  },
+  "codegenConfig": {
+    "name": "QuiescoNativeSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "dev.quiesco.nativemodule"
+    }
   }
 }

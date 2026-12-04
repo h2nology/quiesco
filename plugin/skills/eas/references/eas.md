@@ -30,7 +30,7 @@ Add an `e2e` profile to `eas.json`:
 ```
 
 - `EXPO_PUBLIC_QUIESCO=1` is what `quiesco build` sets locally: the agent stays in the JS bundle and
-  `@quiesco/expo-plugin` links `@quiesco/native` and allows the connection to the test host. Without it the
+  autolinking takes `@quiesco/native`, for which `@quiesco/expo-plugin` allows the connection to the test host. Without it the
   build is a production build and Quiesco cannot connect to the app.
 - `ios.simulator` makes a simulator build (`.app`), `android.buildType: "apk"` an APK that can be installed
   on an emulator. Neither needs signing credentials (`withoutCredentials`).
@@ -233,7 +233,7 @@ which:
 |---|---|---|
 | `EXPO_PUBLIC_QUIESCO` | `"1"`, in the profile's `env` | not set |
 | JS bundle (`withQuiesco()` in Metro) | the agent | a no-op stub in place of `@quiesco/agent` |
-| Native (`@quiesco/expo-plugin` at prebuild) | `@quiesco/native` linked, connections to localhost allowed | `@quiesco/native` left out of autolinking (Podfile, `settings.gradle`) |
+| Native (autolinking; `@quiesco/expo-plugin` at prebuild) | `@quiesco/native` linked, connections to localhost allowed | `@quiesco/native` left out of autolinking (its `react-native.config.js`) |
 
 EAS bundles the JS and, for a project without committed `ios/` / `android/` directories, runs
 `expo prebuild` in every build with that profile's `env`, so both switches follow the profile. A build of
@@ -248,9 +248,9 @@ What can let Quiesco into a release:
   variable of an environment your release builds use, and not in a profile that release profiles
   `extends`.
 - **Committed native directories.** When `ios/` or `android/` is in the repository, EAS does not run
-  `expo prebuild` and the config plugin does not run either: whether `@quiesco/native` is linked is what the
-  committed Podfile and `settings.gradle` say, for every profile. Keep the native directories generated
-  (CNG), or check what the committed ones link.
+  `expo prebuild` and the config plugin does not run either. `@quiesco/native` is still linked in e2e builds
+  only (autolinking decides at `pod install` and in Gradle), but what the plugin writes for the local
+  connection is missing. Keep the native directories generated (CNG), or add those settings to the committed ones.
 - **EAS Update.** An update is bundled like a build: publish it without the variable. Give the `e2e`
   profile no `channel`, so an e2e build never downloads a release update (whose stub would cut the
   connection to Quiesco).

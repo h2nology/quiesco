@@ -238,8 +238,8 @@ picks another. [examples/todo-app](examples/todo-app) has all three; details are
 |---|---|
 | [`quiesco`](packages/cli) | CLI: `init`, `build`, `test` (with a progress bar), `ui`, `list`, `doctor`, `tree`, `devices` ([docs](https://docs.quiesco.dev/cli)) |
 | [`@quiesco/agent`](packages/agent) | In-app agent: element queries, sync trackers, actions, reset, backdoors; `withQuiesco()` for Metro |
-| [`@quiesco/native`](packages/native) | Expo module for real touches and text input on iOS / Android (e2e builds only) |
-| [`@quiesco/expo-plugin`](packages/expo-plugin) | Config plugin: excludes the native module from production builds, allows the local connection in e2e builds |
+| [`@quiesco/native`](packages/native) | React Native TurboModule for real touches and text input on iOS / Android (e2e builds only; no Expo needed) |
+| [`@quiesco/expo-plugin`](packages/expo-plugin) | Config plugin for Expo apps: allows the local connection in e2e builds |
 | [`@quiesco/core`](packages/core) | Host side: WebSocket server, `Driver` (the `app` of a test), sessions, iOS / Android device providers. Runner-independent |
 | [`@quiesco/vitest`](packages/vitest) | Vitest: `test` with the `app` fixture, `quiesco()` config, `quiescoPlugin()` |
 | [`@quiesco/jest`](packages/jest) | Jest: preset with the Quiesco test environment, global `quiesco` |

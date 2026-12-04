@@ -192,8 +192,8 @@ When('they add a todo {string}', async function (this: QuiescoWorld, title: stri
 |---|---|
 | [`quiesco`](packages/cli) | CLI：`init`、`build`、`test`（带进度条）、`ui`、`list`、`doctor`、`tree`、`devices`（[文档](https://docs.quiesco.dev/zh/cli)） |
 | [`@quiesco/agent`](packages/agent) | App 内的 agent：元素查询、同步跟踪器、操作、重置、后门；用于 Metro 的 `withQuiesco()` |
-| [`@quiesco/native`](packages/native) | 在 iOS / Android 上注入真实触摸和文本输入的 Expo 模块（仅限 e2e 构建） |
-| [`@quiesco/expo-plugin`](packages/expo-plugin) | Config plugin：从生产构建中排除原生模块，在 e2e 构建中允许本地连接 |
+| [`@quiesco/native`](packages/native) | 在 iOS / Android 上注入真实触摸和文本输入的 React Native TurboModule（仅限 e2e 构建；不需要 Expo） |
+| [`@quiesco/expo-plugin`](packages/expo-plugin) | 面向 Expo 应用的 config plugin：在 e2e 构建中允许本地连接 |
 | [`@quiesco/core`](packages/core) | host 端：WebSocket 服务器、`Driver`（测试中的 `app`）、会话、iOS / Android 设备提供者。与运行器无关 |
 | [`@quiesco/vitest`](packages/vitest) | Vitest：带 `app` fixture 的 `test`、`quiesco()` 配置、`quiescoPlugin()` |
 | [`@quiesco/jest`](packages/jest) | Jest：带 Quiesco 测试环境的 preset、全局 `quiesco` |

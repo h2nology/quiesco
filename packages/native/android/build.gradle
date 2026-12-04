@@ -1,16 +1,45 @@
-plugins {
-  id 'com.android.library'
-  id 'expo-module-gradle-plugin'
+// A React Native library project: the app's build provides the Android, Kotlin and React Native Gradle
+// plugins. Autolinking adds it to e2e builds only (../react-native.config.js).
+
+// React Native's Gradle plugin caches the autolinking result (android/build/generated/autolinking) until
+// a lockfile changes, so this project can still be part of a build made without the switch. Such a build
+// must not go on (it would put the touch injection code into the app): stop it and drop the cache, so
+// the next build asks autolinking again and leaves this project out.
+if (providers.environmentVariable('EXPO_PUBLIC_QUIESCO').orNull != '1') {
+  def cache = new File(rootProject.projectDir, 'build/generated/autolinking')
+  project.delete(cache)
+  throw new GradleException(
+    "@quiesco/native is part of this build, but EXPO_PUBLIC_QUIESCO is not 1: its native code is for e2e builds only. " +
+    "React Native's autolinking cache still listed it from an earlier e2e build; the cache (${cache}) has been deleted. " +
+    "Run the build again (for an e2e build, set EXPO_PUBLIC_QUIESCO=1)."
+  )
 }
+
+def getExtOrDefault(name, defaultValue) {
+  return rootProject.ext.has(name) ? rootProject.ext.get(name) : defaultValue
+}
+
+apply plugin: 'com.android.library'
+
+// The Android Gradle plugin 9 compiles Kotlin itself, unless the app turned that off.
+def agpMajor = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.tokenize('.')[0].toInteger()
+def builtInKotlin = providers.gradleProperty('android.builtInKotlin').orNull
+if (agpMajor <= 8 || (builtInKotlin != null && !builtInKotlin.toBoolean())) {
+  apply plugin: 'kotlin-android'
+}
+
+// Codegen: NativeQuiescoNativeSpec from ../src/NativeQuiescoNative.ts (codegenConfig in ../package.json).
+apply plugin: 'com.facebook.react'
 
 group = 'dev.quiesco.nativemodule'
 version = '0.0.0'
 
 android {
   namespace "dev.quiesco.nativemodule"
+  compileSdkVersion getExtOrDefault('compileSdkVersion', 36)
   defaultConfig {
-    versionCode 1
-    versionName "0.0.0"
+    minSdkVersion getExtOrDefault('minSdkVersion', 24)
+    targetSdkVersion getExtOrDefault('targetSdkVersion', 36)
   }
   lintOptions {
     abortOnError false
@@ -18,7 +47,7 @@ android {
 }
 
 dependencies {
-  // UIManagerHelper / ReactContext: resolve React view tags to Android views.
+  // TurboModule base classes; UIManagerHelper: resolve React view tags to Android views.
   implementation 'com.facebook.react:react-android'
   // WebView (Phase 6.8): document-start scripts; the same library react-native-webview uses.
   implementation 'androidx.webkit:webkit:1.14.0'

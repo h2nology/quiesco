@@ -1,0 +1,171 @@
+---
+title: "不使用 Expo 的 React Native"
+description: "在不使用 Expo 的 React Native 应用中手动配置 Quiesco。"
+---
+
+Quiesco 的各个包只依赖 React Native：`@quiesco/native` 是 React Native 的 TurboModule，
+`@quiesco/agent` 是纯 JS 包。因此用 React Native Community CLI（`npx @react-native-community/cli init`）
+创建的应用不必安装 `expo`，就可以在 iOS 和 Android 上测试。
+应用需要 React Native 0.83 或更高版本，并启用新架构。
+
+Expo 带来的是便利：`quiesco init` 和 `quiesco build` 面向 Expo 项目（它们会修改
+`app.json` 并运行 `expo prebuild`）。不使用 Expo 时，这些步骤要按本页的说明自己完成；`quiesco test`、`quiesco ui`、`quiesco list`、`quiesco tree` 和 `quiesco devices` 的用法与 Expo 应用相同。
+仓库里有一个完整的示例：
+[examples/bare-rn-app](https://github.com/h2nology/quiesco/tree/main/examples/bare-rn-app)。
+
+## 配置 {#setup}
+
+<Steps>
+  <Step title="安装包">
+    ```sh
+    npm install @quiesco/agent @quiesco/native
+    npm install --save-dev quiesco @quiesco/core @quiesco/vitest vitest
+    ```
+
+    `@quiesco/vitest` 是 Vitest 的集成；[Jest 和 Cucumber](./runners) 的做法相同。
+  </Step>
+  <Step title="包装 Metro 配置">
+    ```js metro.config.js
+    const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
+    const { withQuiesco } = require('@quiesco/agent/metro');
+
+    const config = {};
+
+    module.exports = withQuiesco(mergeConfig(getDefaultConfig(__dirname), config));
+    ```
+
+    `withQuiesco()` 会把 agent 放进以 `EXPO_PUBLIC_QUIESCO=1` 生成的 bundle，其他 bundle 里放的是一个
+    空实现。在不使用 Expo 的应用里，这个变量的名字不变。
+  </Step>
+  <Step title="最先导入 agent">
+    ```js index.js
+    import '@quiesco/agent'; // 必须保持为第一个 import
+
+    import { AppRegistry } from 'react-native';
+
+    import App from './App';
+    import { name as appName } from './app.json';
+
+    AppRegistry.registerComponent(appName, () => App);
+    ```
+  </Step>
+  <Step title="包装根组件">
+    ```tsx App.tsx
+    import { QuiescoRoot } from '@quiesco/agent';
+
+    export default function App() {
+      return (
+        <QuiescoRoot>
+          <Screens />
+        </QuiescoRoot>
+      );
+    }
+    ```
+  </Step>
+  <Step title="编写配置和一个测试">
+    ```ts quiesco.config.mts
+    import { defineConfig } from '@quiesco/core';
+
+    export default defineConfig({
+      apps: {
+        ios: {
+          bundleId: 'com.example.myapp',
+          binaryPath: 'ios/build/Build/Products/Debug-iphonesimulator/MyApp.app',
+        },
+        android: {
+          package: 'com.example.myapp',
+          binaryPath: 'android/app/build/outputs/apk/debug/app-debug.apk',
+          // debug 构建从主机 localhost 上的 Metro 加载 JS。
+          reversePorts: [8081],
+        },
+      },
+    });
+    ```
+
+    ```ts vitest.config.mts
+    import { quiesco, quiescoPlugin } from '@quiesco/vitest/config';
+    import { defineConfig } from 'vitest/config';
+
+    export default defineConfig({
+      plugins: [quiescoPlugin()],
+      test: { ...quiesco(), include: ['e2e/**/*.test.ts'] },
+    });
+    ```
+
+    ```ts e2e/app.test.ts
+    import { test } from '@quiesco/vitest';
+
+    test('the home screen is shown', async ({ app }) => {
+      await app.expectVisible('home');
+    });
+    ```
+  </Step>
+</Steps>
+
+## 构建用于 e2e 测试的应用 {#build}
+
+e2e 构建就是带着 `EXPO_PUBLIC_QUIESCO=1` 完成的普通构建。这个变量必须在组装原生工程时设置，
+因为只有那时 autolinking 才会把 `@quiesco/native` 链接进来：
+
+<Tabs>
+  <Tab title="iOS">
+    ```sh
+    cd ios
+    EXPO_PUBLIC_QUIESCO=1 pod install
+    EXPO_PUBLIC_QUIESCO=1 xcodebuild -workspace MyApp.xcworkspace -scheme MyApp -configuration Debug \
+      -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build build
+    ```
+  </Tab>
+  <Tab title="Android">
+    ```sh
+    rm -rf android/build/generated/autolinking
+    cd android
+    EXPO_PUBLIC_QUIESCO=1 ./gradlew assembleDebug
+    ```
+
+    React Native 的 Gradle 插件把已链接库的列表保存在
+    `android/build/generated/autolinking` 中，直到某个 lockfile 发生变化；删除它，Gradle 就会重新查询。
+  </Tab>
+</Tabs>
+
+debug 构建从 Metro 加载 JS，Metro 也必须带着这个变量运行：
+
+```sh
+EXPO_PUBLIC_QUIESCO=1 npx react-native start
+```
+
+release 构建的 JS 已经打包在应用里；带着这个变量构建，就不需要 Metro。然后运行测试：
+
+```sh
+npx quiesco test --platform ios
+npx quiesco test --platform android
+```
+
+运行日志会显示应用里是否有原生模块（`native module true`）。如果显示的是
+`false`，说明构建时没有设置这个变量，或者用了之前某次构建的 autolinking 结果：
+这时动作会退回到 [`js` 模式](./api-actions)。
+
+## e2e 以外的构建 {#other-builds}
+
+不设置这个变量时，autolinking 不会链接 `@quiesco/native`，Metro 打包进去的也是代替 agent 的空实现，
+所以正式发布的版本里没有任何 Quiesco 的代码，应用也不需要为此做任何设置。从 e2e 构建切换回来时：
+
+- iOS：不带这个变量重新运行 `pod install`。在此之前，这个 pod 一直留在 Xcode 工程里。
+- Android：如果构建仍会按缓存的列表链接这个模块，它会带着提示信息停下，并删除那份列表；
+  再运行一次即可。
+
+<Warning>
+  `@quiesco/native` 用 UIKit 的私有 API 注入触摸，App Store 不接受这类 API。正式构建要在
+  `pod install` 没有带 `EXPO_PUBLIC_QUIESCO` 运行过的代码目录里进行，CI 上本来就是这样。
+</Warning>
+
+## 与 Expo 应用的不同之处 {#differences}
+
+- 应用必须能连接到 `localhost` 上的测试进程。debug 构建可以；release 构建需要在
+  Info.plist 的 App Transport Security 设置里有 `NSAllowsLocalNetworking`（React Native 模板里已有），
+  在 Android 上还需要一份允许对 `localhost` 使用明文流量的网络安全配置。
+  对 Expo 应用，这两项由 `@quiesco/expo-plugin` 写入。
+- `apps.<platform>.devClient` 用于 Expo 的 development build。不要设置它：React Native 的 debug 构建
+  会自己找到 Metro，`quiesco test` 也不会为它启动 Metro。
+- `app.device.relaunch({ url })` 通过 React Native 的 `Linking.getInitialURL()` 把链接交给应用。
+- 不包括 Web：Quiesco 的 Web 测试使用 Expo 的 Web 导出。

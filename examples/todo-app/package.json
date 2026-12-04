@@ -56,7 +56,7 @@
   "scripts": {
     "start": "expo start --dev-client",
     "start:e2e": "EXPO_PUBLIC_QUIESCO=1 expo start --dev-client --port 8082",
-    "build:android": "EXPO_PUBLIC_QUIESCO=1 expo prebuild --platform android --clean && cd android && ./gradlew assembleDebug",
+    "build:android": "EXPO_PUBLIC_QUIESCO=1 expo prebuild --platform android --clean && cd android && EXPO_PUBLIC_QUIESCO=1 ./gradlew assembleDebug",
     "build:ios": "EXPO_PUBLIC_QUIESCO=1 expo prebuild --platform ios --clean && xcodebuild -workspace ios/QuiescoTodo.xcworkspace -scheme QuiescoTodo -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build build",
     "mock-server": "node mock-server/server.mjs",
     "web": "expo start --web",

@@ -1,8 +1,9 @@
 # @quiesco/expo-plugin
 
-Expo config plugin for Quiesco. In e2e builds (`EXPO_PUBLIC_QUIESCO=1` at `expo prebuild`) it links
-[`@quiesco/native`](https://github.com/h2nology/quiesco/tree/main/packages/native) and allows the local connection to the test run; in
-production builds it excludes the native module.
+Expo config plugin for Quiesco. In e2e builds (`EXPO_PUBLIC_QUIESCO=1` at `expo prebuild`) it allows the
+app's local connection to the test run. In every build it makes Gradle ask autolinking again, so that
+[`@quiesco/native`](https://github.com/h2nology/quiesco/tree/main/packages/native) — which links itself
+into e2e builds only — is in the builds it belongs in after you switch between the two kinds.
 
 ```sh
 npm i -D @quiesco/expo-plugin

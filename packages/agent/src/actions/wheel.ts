@@ -175,7 +175,9 @@ function dayNumber(f: Fields): number {
 export function classifyTurn(before: number, after: number, mode: number): { unit: DateUnit; step: number } | null {
   const a = fields(before);
   const b = fields(after);
-  const sameDay = a.y === b.y && a.mo === b.mo && a.d === b.d;
+  // A time picker (mode 0) has no day: UIKit moves `date` to another day when a wheel is first turned
+  // (unless the date it was given is today), which says nothing about the column.
+  const sameDay = mode === 0 || (a.y === b.y && a.mo === b.mo && a.d === b.d);
   const sameTime = a.h === b.h && a.mi === b.mi;
   if (!sameDay && sameTime) {
     if (mode === 2) return { unit: 'date', step: 1 };

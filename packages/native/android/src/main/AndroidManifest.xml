@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Captures the launch parameters from the first activity on (QuiescoNativeInit). e2e builds only. -->
+    <provider
+      android:name="dev.quiesco.nativemodule.QuiescoNativeInit"
+      android:authorities="${applicationId}.quiesco-native-init"
+      android:exported="false" />
+  </application>
+</manifest>
