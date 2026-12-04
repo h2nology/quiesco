@@ -108,8 +108,8 @@ scenario. A permission a platform cannot pre-grant is skipped with a warning.
   one way with a run-up and corrects from the value read back.
 - `relaunch({ url })`: expo-router reads the start URL from expo-linking (`getLinkingURL()`), which
   `@quiesco/native` sets from `-quiescoUrl`. React Native's own `Linking.getInitialURL()` only reads
-  launch options and returns `null` for it. The URL is set on the main queue right after the native
-  modules are created; in practice that is before the first render.
+  launch options and would return `null` for it, so `@quiesco/native` answers it with the URL too. Both
+  are set when the app has finished launching, before JS runs.
 - In the background iOS suspends the app's JS after a few seconds; element calls fail at once with
   `APP_IN_BACKGROUND` rather than waiting for an answer.
 - Clipboard: text put there by another process (`simctl pbcopy`) makes iOS ask the user before the app

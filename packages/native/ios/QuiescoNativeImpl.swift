@@ -1,4 +1,3 @@
-import ExpoModulesCore
 import UIKit
 import WebKit
 
@@ -8,100 +7,130 @@ import WebKit
  * Targets are addressed by React view tag (Fabric sets `UIView.tag`); positions are read from the view
  * itself so native-driver animations count. Coordinates exchanged with JS are points in the window of
  * the view, the same space as `getBoundingClientRect()` (no density conversion on iOS).
+ *
+ * The TurboModule itself is QuiescoNative.mm (Codegen's protocol is Objective-C++, which Swift cannot
+ * adopt); it calls these static methods on the main thread, except `idleState` and `getLaunchParams`,
+ * which JS calls synchronously on its own thread. No dependency on React Native or Expo here.
  */
-public class QuiescoNativeModule: Module {
+@objc(QuiescoNativeImpl)
+public final class QuiescoNativeImpl: NSObject {
   static let doubleTapGapMs = 80
   static let stepMs = 16
+  private static var started = false
 
-  public func definition() -> ModuleDefinition {
-    Name("QuiescoNative")
+  /**
+   * Main thread, once per process: when the app has finished launching (QuiescoNative.mm observes it, so
+   * this does not wait for JS to ask for the module — a TurboModule is created on first use), before the
+   * bundle runs.
+   */
+  @objc public static func start() {
+    guard !started else { return }
+    started = true
+    KeyboardMotion.shared.start()
+    NativeSettleMonitor.shared.start()
+    deliverLaunchUrl()
+  }
 
-    OnCreate {
-      KeyboardMotion.shared.start()
-      DispatchQueue.main.async { NativeSettleMonitor.shared.start() }
-      Self.deliverLaunchUrl()
+  /** `-quiescoUrl <url>` of this launch (`app.device.relaunch({ url })`), or nil. */
+  @objc public static func launchUrl() -> String? {
+    guard let raw = UserDefaults.standard.string(forKey: "quiescoUrl"), URL(string: raw) != nil else { return nil }
+    return raw
+  }
+
+  /**
+   * `app.device.setOrientation()` (Phase 6.6): rotate the app's window scene with a geometry request
+   * (simctl has no rotation command). Resolves with "" when requested, or iOS's error (e.g. the app
+   * does not support that orientation). The window's size changes right after; the host waits for it.
+   */
+  @objc(setOrientation:resolve:reject:) public static func setOrientation(_ landscape: Bool, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let promise = QSPromise(resolve, reject)
+    // The pod's deployment target is the oldest one a supported React Native has (iOS 15.1).
+    guard #available(iOS 16.0, *) else {
+      promise.resolve("rotating the app needs iOS 16 or later")
+      return
     }
+    guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
+      promise.resolve("the app has no window scene")
+      return
+    }
+    scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+    let mask: UIInterfaceOrientationMask = landscape ? .landscapeRight : .portrait
+    var settled = false
+    scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+      // Called only when the request fails.
+      guard !settled else { return }
+      settled = true
+      promise.resolve(error.localizedDescription)
+    }
+    // A successful request has no callback: report it on the next run loop turn.
+    DispatchQueue.main.async {
+      guard !settled else { return }
+      settled = true
+      promise.resolve("")
+    }
+  }
 
-    /**
-     * `app.device.setOrientation()` (Phase 6.6): rotate the app's window scene with a geometry request
-     * (simctl has no rotation command). Resolves with "" when requested, or iOS's error (e.g. the app
-     * does not support that orientation). The window's size changes right after; the host waits for it.
-     */
-    AsyncFunction("setOrientation") { (landscape: Bool, promise: Promise) in
-      guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-        promise.resolve("the app has no window scene")
-        return
-      }
-      scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-      let mask: UIInterfaceOrientationMask = landscape ? .landscapeRight : .portrait
-      var settled = false
-      scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
-        // Called only when the request fails.
-        guard !settled else { return }
-        settled = true
-        promise.resolve(error.localizedDescription)
-      }
-      // A successful request has no callback: report it on the next run loop turn.
-      DispatchQueue.main.async {
-        guard !settled else { return }
-        settled = true
-        promise.resolve("")
-      }
-    }.runOnQueue(.main)
-
-    /**
-     * `app.device.sendToBackground()` (Phase 6.5): leave for the home screen like the Home button, via
-     * the private `-[UIApplication suspend]` (e2e builds only). `simctl launch` brings the app back.
-     */
-    AsyncFunction("suspend") { () -> Bool in
+  /**
+   * `app.device.sendToBackground()` (Phase 6.5): leave for the home screen like the Home button, via
+   * the private `-[UIApplication suspend]` (e2e builds only). `simctl launch` brings the app back.
+   */
+  @objc(suspend:reject:) public static func suspend(_ resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    resolve({ () -> Bool in
       let sel = NSSelectorFromString("suspend")
       guard UIApplication.shared.responds(to: sel) else { return false }
       UIApplication.shared.perform(sel)
       return true
-    }.runOnQueue(.main)
+    }())
+  }
 
-    /**
-     * `app.device.clipboard` (Phase 6.6). Written from inside the app: text another process put on the
-     * pasteboard (`simctl pbcopy`) makes iOS ask the user before the app may read it (spike 6.6), while
-     * the app reads what it wrote itself without asking. "" when the pasteboard holds no text.
-     */
-    AsyncFunction("getClipboard") { () -> String in
+  /**
+   * `app.device.clipboard` (Phase 6.6). Written from inside the app: text another process put on the
+   * pasteboard (`simctl pbcopy`) makes iOS ask the user before the app may read it (spike 6.6), while
+   * the app reads what it wrote itself without asking. "" when the pasteboard holds no text.
+   */
+  @objc(getClipboard:reject:) public static func getClipboard(_ resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    resolve({ () -> String in
       return UIPasteboard.general.string ?? ""
-    }.runOnQueue(.main)
+    }())
+  }
 
-    AsyncFunction("setClipboard") { (text: String) in
-      UIPasteboard.general.string = text
-    }.runOnQueue(.main)
+  @objc(setClipboard:resolve:reject:) public static func setClipboard(_ text: String, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    UIPasteboard.general.string = text
+    resolve(nil)
+  }
 
-    /**
-     * Synchronous (JS thread): whether native UI is still settling — a view controller transition in
-     * a window (navigation push / pop, Modal presentation) or the keyboard moving. Sampled on the main
-     * thread every frame; read by the agent's `native` idle tracker.
-     *
-     * `touchReasons`: what makes iOS drop a touch although the app is settled (the keyboard was just
-     * used, KeyboardMotion.quietSeconds). Only touches wait for it: a touch at an element through
-     * `locate` (`settling`), one at a point through this. Typing, assertions and the wait after an
-     * action do not.
-     */
-    Function("idleState") { () -> [String: Any] in
-      let (s, touch) = NativeSettleMonitor.shared.snapshot()
-      return ["settling": !s.isEmpty, "reasons": s, "touchReasons": touch]
-    }
+  /**
+   * Synchronous (JS thread): whether native UI is still settling — a view controller transition in
+   * a window (navigation push / pop, Modal presentation) or the keyboard moving. Sampled on the main
+   * thread every frame; read by the agent's `native` idle tracker.
+   *
+   * `touchReasons`: what makes iOS drop a touch although the app is settled (the keyboard was just
+   * used, KeyboardMotion.quietSeconds). Only touches wait for it: a touch at an element through
+   * `locate` (`settling`), one at a point through this. Typing, assertions and the wait after an
+   * action do not.
+   */
+  @objc public static func idleState() -> [String: Any] {
+    let (s, touch) = NativeSettleMonitor.shared.snapshot()
+    return ["settling": !s.isEmpty, "reasons": s, "touchReasons": touch]
+  }
 
-    // docs/spikes/05: `xcrun simctl launch <udid> <bundle> -quiescoPort <p> -quiescoSession <id>`;
-    // "-key value" launch arguments land in UserDefaults' NSArgumentDomain.
-    // `quiescoArgs`: base64 of the test's launch arguments as JSON (Phase 6.5).
-    Function("getLaunchParams") { () -> [String: String?] in
-      let d = UserDefaults.standard
-      return ["port": d.string(forKey: "quiescoPort"), "session": d.string(forKey: "quiescoSession"), "args": d.string(forKey: "quiescoArgs")]
-    }
+  // docs/spikes/05: `xcrun simctl launch <udid> <bundle> -quiescoPort <p> -quiescoSession <id>`;
+  // "-key value" launch arguments land in UserDefaults' NSArgumentDomain.
+  // `quiescoArgs`: base64 of the test's launch arguments as JSON (Phase 6.5).
+  @objc public static func getLaunchParams() -> [String: Any] {
+    let d = UserDefaults.standard
+    func value(_ key: String) -> Any { d.string(forKey: key) ?? NSNull() }
+    return ["port": value("quiescoPort"), "session": value("quiescoSession"), "args": value("quiescoArgs")]
+  }
 
-    /** Where a view really is, and whether a touch at its center would reach it. */
-    /**
-     * Show / hide the scroll indicators of the UIScrollView of `tag` (Phase 6.9 full-page screenshots).
-     * Returns what they were: 1 shown, 0 hidden, -1 no scroll view.
-     */
-    AsyncFunction("setScrollIndicators") { (tag: Int, visible: Bool) -> Int in
+  /** Where a view really is, and whether a touch at its center would reach it. */
+  /**
+   * Show / hide the scroll indicators of the UIScrollView of `tag` (Phase 6.9 full-page screenshots).
+   * Returns what they were: 1 shown, 0 hidden, -1 no scroll view.
+   */
+  @objc(setScrollIndicators:visible:resolve:reject:) public static func setScrollIndicators(_ tag: Double, visible: Bool, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    resolve({ () -> Int in
       guard let root = QSTouchInjector.view(withReactTag: tag) else { return -1 }
       var queue: [UIView] = [root]
       while !queue.isEmpty {
@@ -115,27 +144,34 @@ public class QuiescoNativeModule: Module {
         queue.append(contentsOf: v.subviews)
       }
       return -1
-    }.runOnQueue(.main)
+    }())
+  }
 
-    /**
-     * Where parts of the string of the text view `tag` are drawn (issue #136: a `<Text>` nested in another
-     * has no view of its own). `ranges`: flat [start, length, …] in UTF-16 units of the string without the
-     * placeholders of inline views. Returns flat [x, y, width, height, …] relative to the view's origin: the
-     * widest line of each range, width 0 for one that is not drawn (cut off by `numberOfLines`). Empty when
-     * the view is not React Native's paragraph view.
-     */
-    AsyncFunction("textRects") { (tag: Int, ranges: [Int], numberOfLines: Int, promise: Promise) in
-      guard let view = QSTouchInjector.view(withReactTag: tag) else {
-        promise.reject("E_NO_VIEW", "view \(tag) not found")
-        return
-      }
-      promise.resolve(Self.textRects(view, ranges, numberOfLines))
-    }.runOnQueue(.main)
+  /**
+   * Where parts of the string of the text view `tag` are drawn (issue #136: a `<Text>` nested in another
+   * has no view of its own). `ranges`: flat [start, length, …] in UTF-16 units of the string without the
+   * placeholders of inline views. Returns flat [x, y, width, height, …] relative to the view's origin: the
+   * widest line of each range, width 0 for one that is not drawn (cut off by `numberOfLines`). Empty when
+   * the view is not React Native's paragraph view.
+   */
+  @objc(textRects:ranges:numberOfLines:resolve:reject:) public static func textRects(_ tag: Double, ranges: [NSNumber], numberOfLines: Double, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    let ranges = ranges.map { $0.intValue }
+    let numberOfLines = Int(numberOfLines)
+    let promise = QSPromise(resolve, reject)
+    guard let view = QSTouchInjector.view(withReactTag: tag) else {
+      promise.reject("E_NO_VIEW", "view \(tag) not found")
+      return
+    }
+    promise.resolve(Self.textRects(view, ranges, numberOfLines))
+  }
 
-    // ---- Phase 6.8 WebView (spike) ----
+  // ---- Phase 6.8 WebView (spike) ----
 
-    /** The WKWebView inside the React view `tag` (react-native-webview): its rect in the window and load state. */
-    AsyncFunction("webviewInfo") { (tag: Int) -> [String: Any] in
+  /** The WKWebView inside the React view `tag` (react-native-webview): its rect in the window and load state. */
+  @objc(webviewInfo:resolve:reject:) public static func webviewInfo(_ tag: Double, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    resolve({ () -> [String: Any] in
       guard let web = Self.webView(tag), let window = web.window else { return ["found": false] }
       let r = web.convert(web.bounds, to: window)
       let inset = web.scrollView.adjustedContentInset
@@ -145,260 +181,293 @@ public class QuiescoNativeModule: Module {
         "loading": web.isLoading, "progress": web.estimatedProgress,
         "url": web.url?.absoluteString ?? "", "title": web.title ?? "",
       ]
-    }.runOnQueue(.main)
+    }())
+  }
 
-    /** Evaluate `script` (an expression) in the page's main frame; resolves with its value as a string (JSON by the caller). */
-    AsyncFunction("webviewEval") { (tag: Int, script: String, promise: Promise) in
-      guard let web = Self.webView(tag) else {
-        promise.reject("E_NO_VIEW", "no WebView in view \(tag)")
+  /** Evaluate `script` (an expression) in the page's main frame; resolves with its value as a string (JSON by the caller). */
+  @objc(webviewEval:script:resolve:reject:) public static func webviewEval(_ tag: Double, script: String, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    let promise = QSPromise(resolve, reject)
+    guard let web = Self.webView(tag) else {
+      promise.reject("E_NO_VIEW", "no WebView in view \(tag)")
+      return
+    }
+    web.evaluateJavaScript(script) { result, error in
+      if let error = error {
+        promise.reject("E_SCRIPT", error.localizedDescription)
         return
       }
-      web.evaluateJavaScript(script) { result, error in
-        if let error = error {
-          promise.reject("E_SCRIPT", error.localizedDescription)
-          return
-        }
-        promise.resolve(result.map { "\($0)" } ?? "")
-      }
-    }.runOnQueue(.main)
+      promise.resolve(result.map { "\($0)" } ?? "")
+    }
+  }
 
-    /** Run `source` at document start of every later page load in this WebView (main frame). */
-    AsyncFunction("webviewAddStartScript") { (tag: Int, source: String) -> Bool in
+  /** Run `source` at document start of every later page load in this WebView (main frame). */
+  @objc(webviewAddStartScript:source:resolve:reject:) public static func webviewAddStartScript(_ tag: Double, source: String, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    resolve({ () -> Bool in
       guard let web = Self.webView(tag) else { return false }
       web.configuration.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
       return true
-    }.runOnQueue(.main)
+    }())
+  }
 
-    AsyncFunction("locate") { (tag: Int) -> [String: Any] in
+  @objc(locate:resolve:reject:) public static func locate(_ tag: Double, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    resolve({ () -> [String: Any] in
       guard let view = QSTouchInjector.view(withReactTag: tag), view.window != nil else { return ["found": false] }
       return Self.describe(view)
-    }.runOnQueue(.main)
+    }())
+  }
 
-    /** Like `locate`'s reach fields, for a window point of `tag`'s window (taps at a point). */
-    AsyncFunction("hitAt") { (tag: Int, x: Double, y: Double) -> [String: Any] in
+  /** Like `locate`'s reach fields, for a window point of `tag`'s window (taps at a point). */
+  @objc(hitAt:x:y:resolve:reject:) public static func hitAt(_ tag: Double, x: Double, y: Double, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    resolve({ () -> [String: Any] in
       return Self.hit(tag: tag, x: x, y: y) ?? ["found": false]
-    }.runOnQueue(.main)
+    }())
+  }
 
-    /** Tap the center of `tag` (or the point `x`,`y` of the key window when tag < 0). */
-    AsyncFunction("tap") { (tag: Int, x: Double, y: Double, holdMs: Int, count: Int, promise: Promise) in
-      if let missing = QSTouchInjector.missingPrivateAPI() {
-        promise.reject("E_UNSUPPORTED", Self.unsupported(missing))
-        return
-      }
-      guard let resolved = Self.target(tag: tag, x: x, y: y) else {
-        promise.reject("E_NO_VIEW", "view \(tag) not found")
-        return
-      }
-      let (window, point) = resolved
-      var handled = true
-      // Phase 4.5 experiment: the first touch after the keyboard appears is swallowed; prime with a
-      // cancelled touch (a cancelled touch never completes a tap, even if delivered).
-      func one(_ i: Int) {
-        handled = (QSTouchInjector.touchDown(at: point, in: window, tapCount: UInt(i + 1)) != nil) && handled
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(holdMs)) {
-          handled = QSTouchInjector.touchUp() && handled
-          if i + 1 < count {
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Self.doubleTapGapMs)) { one(i + 1) }
-          } else {
-            promise.resolve(["x": point.x, "y": point.y, "handled": handled, "windowHasFocus": Self.reaches(window, point, tag)])
-          }
-        }
-      }
-      one(0)
-    }.runOnQueue(.main)
-
-    /** Drag from (fromX, fromY) to (toX, toY) in the window of `tag` over `durationMs`. */
-    AsyncFunction("swipe") { (tag: Int, fromX: Double, fromY: Double, toX: Double, toY: Double, durationMs: Int, promise: Promise) in
-      if let missing = QSTouchInjector.missingPrivateAPI() {
-        promise.reject("E_UNSUPPORTED", Self.unsupported(missing))
-        return
-      }
-      guard let window = (tag >= 0 ? QSTouchInjector.view(withReactTag: tag)?.window : nil) ?? QSTouchInjector.keyWindow() else {
-        promise.reject("E_NO_VIEW", "no window for view \(tag)")
-        return
-      }
-      let steps = max(4, durationMs / Self.stepMs)
-      let interval = max(1, durationMs / steps)
-      var handled = QSTouchInjector.touchDown(at: CGPoint(x: fromX, y: fromY), in: window, tapCount: 1) != nil
-      func step(_ i: Int) {
-        let t = Double(i) / Double(steps)
-        let p = CGPoint(x: fromX + (toX - fromX) * t, y: fromY + (toY - fromY) * t)
-        if i < steps {
-          handled = QSTouchInjector.touchMove(to: p) && handled
-          DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(interval)) { step(i + 1) }
+  /** Tap the center of `tag` (or the point `x`,`y` of the key window when tag < 0). */
+  @objc(tap:x:y:holdMs:count:resolve:reject:) public static func tap(_ tag: Double, x: Double, y: Double, holdMs: Double, count: Double, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    let holdMs = Int(holdMs)
+    let count = Int(count)
+    let promise = QSPromise(resolve, reject)
+    if let missing = QSTouchInjector.missingPrivateAPI() {
+      promise.reject("E_UNSUPPORTED", Self.unsupported(missing))
+      return
+    }
+    guard let resolved = Self.target(tag: tag, x: x, y: y) else {
+      promise.reject("E_NO_VIEW", "view \(tag) not found")
+      return
+    }
+    let (window, point) = resolved
+    var handled = true
+    // Phase 4.5 experiment: the first touch after the keyboard appears is swallowed; prime with a
+    // cancelled touch (a cancelled touch never completes a tap, even if delivered).
+    func one(_ i: Int) {
+      handled = (QSTouchInjector.touchDown(at: point, in: window, tapCount: UInt(i + 1)) != nil) && handled
+      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(holdMs)) {
+        handled = QSTouchInjector.touchUp() && handled
+        if i + 1 < count {
+          DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Self.doubleTapGapMs)) { one(i + 1) }
         } else {
-          handled = QSTouchInjector.touchMove(to: p) && handled
-          handled = QSTouchInjector.touchUp() && handled
-          promise.resolve(["handled": handled])
+          promise.resolve(["x": point.x, "y": point.y, "handled": handled, "windowHasFocus": Self.reaches(window, point, tag)])
         }
       }
-      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(interval)) { step(1) }
-    }.runOnQueue(.main)
+    }
+    one(0)
+  }
 
-    /**
-     * One finger along a timed path in the window of `tag` (key window when tag < 0): `path` is flat
-     * [x, y, tMs, x, y, tMs, ...] with t from 0, increasing. Down at the first point, up at the last;
-     * moves are interpolated every `stepMs` between points that differ, none while the finger rests
-     * (a hold). Covers taps / long presses at a point, press-and-drag and swipes from a start point.
-     */
-    AsyncFunction("gesture") { (tag: Int, path: [Double], promise: Promise) in
-      if let missing = QSTouchInjector.missingPrivateAPI() {
-        promise.reject("E_UNSUPPORTED", Self.unsupported(missing))
-        return
-      }
-      guard path.count >= 6, path.count % 3 == 0 else {
-        promise.reject("E_BAD_ARGS", "path needs at least two [x, y, tMs] points")
-        return
-      }
-      guard let window = (tag >= 0 ? QSTouchInjector.view(withReactTag: tag)?.window : nil) ?? QSTouchInjector.keyWindow() else {
-        promise.reject("E_NO_VIEW", "no window for view \(tag)")
-        return
-      }
-      let points = stride(from: 0, to: path.count, by: 3).map { (CGPoint(x: path[$0], y: path[$0 + 1]), path[$0 + 2]) }
-      // Expand into timed events: (point, ms from start).
-      var events: [(CGPoint, Double)] = []
-      for i in 1..<points.count {
-        let (a, ta) = points[i - 1]
-        let (b, tb) = points[i]
-        let steps = a == b ? 1 : max(1, Int((tb - ta) / Double(Self.stepMs)))
-        for k in 1...steps {
-          let t = Double(k) / Double(steps)
-          events.append((CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t), ta + (tb - ta) * t))
-        }
-      }
-      let start = DispatchTime.now()
-      var handled = QSTouchInjector.touchDown(at: points[0].0, in: window, tapCount: 1) != nil
-      func fire(_ i: Int) {
-        let (p, _) = events[i]
-        if i == events.count - 1 {
-          handled = QSTouchInjector.touchMove(to: p) && handled
-          handled = QSTouchInjector.touchUp() && handled
-          promise.resolve(["handled": handled])
-          return
-        }
+  /** Drag from (fromX, fromY) to (toX, toY) in the window of `tag` over `durationMs`. */
+  @objc(swipe:fromX:fromY:toX:toY:durationMs:resolve:reject:) public static func swipe(_ tag: Double, fromX: Double, fromY: Double, toX: Double, toY: Double, durationMs: Double, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    let durationMs = Int(durationMs)
+    let promise = QSPromise(resolve, reject)
+    if let missing = QSTouchInjector.missingPrivateAPI() {
+      promise.reject("E_UNSUPPORTED", Self.unsupported(missing))
+      return
+    }
+    guard let window = (tag >= 0 ? QSTouchInjector.view(withReactTag: tag)?.window : nil) ?? QSTouchInjector.keyWindow() else {
+      promise.reject("E_NO_VIEW", "no window for view \(tag)")
+      return
+    }
+    let steps = max(4, durationMs / Self.stepMs)
+    let interval = max(1, durationMs / steps)
+    var handled = QSTouchInjector.touchDown(at: CGPoint(x: fromX, y: fromY), in: window, tapCount: 1) != nil
+    func step(_ i: Int) {
+      let t = Double(i) / Double(steps)
+      let p = CGPoint(x: fromX + (toX - fromX) * t, y: fromY + (toY - fromY) * t)
+      if i < steps {
         handled = QSTouchInjector.touchMove(to: p) && handled
-        DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(Int(events[i + 1].1))) { fire(i + 1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(interval)) { step(i + 1) }
+      } else {
+        handled = QSTouchInjector.touchMove(to: p) && handled
+        handled = QSTouchInjector.touchUp() && handled
+        promise.resolve(["handled": handled])
       }
-      DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(Int(events[0].1))) { fire(0) }
-    }.runOnQueue(.main)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(interval)) { step(1) }
+  }
 
-    /**
-     * Several fingers along timed paths in the window of `tag` (key window when tag < 0). `frames` is flat:
-     * per frame [tMs, down0, x0, y0, down1, x1, y1, ...] for `fingerCount` fingers (down = 1 while the
-     * finger touches), t from 0 and increasing. A finger goes down in the first frame it is down, lifts
-     * in the first frame it is not; every finger is lifted after the last frame.
-     */
-    AsyncFunction("multiGesture") { (tag: Int, fingerCount: Int, frames: [Double], promise: Promise) in
-      if let missing = QSTouchInjector.missingPrivateAPI() {
-        promise.reject("E_UNSUPPORTED", Self.unsupported(missing))
+  /**
+   * One finger along a timed path in the window of `tag` (key window when tag < 0): `path` is flat
+   * [x, y, tMs, x, y, tMs, ...] with t from 0, increasing. Down at the first point, up at the last;
+   * moves are interpolated every `stepMs` between points that differ, none while the finger rests
+   * (a hold). Covers taps / long presses at a point, press-and-drag and swipes from a start point.
+   */
+  @objc(gesture:path:resolve:reject:) public static func gesture(_ tag: Double, path: [NSNumber], resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    let path = path.map { $0.doubleValue }
+    let promise = QSPromise(resolve, reject)
+    if let missing = QSTouchInjector.missingPrivateAPI() {
+      promise.reject("E_UNSUPPORTED", Self.unsupported(missing))
+      return
+    }
+    guard path.count >= 6, path.count % 3 == 0 else {
+      promise.reject("E_BAD_ARGS", "path needs at least two [x, y, tMs] points")
+      return
+    }
+    guard let window = (tag >= 0 ? QSTouchInjector.view(withReactTag: tag)?.window : nil) ?? QSTouchInjector.keyWindow() else {
+      promise.reject("E_NO_VIEW", "no window for view \(tag)")
+      return
+    }
+    let points = stride(from: 0, to: path.count, by: 3).map { (CGPoint(x: path[$0], y: path[$0 + 1]), path[$0 + 2]) }
+    // Expand into timed events: (point, ms from start).
+    var events: [(CGPoint, Double)] = []
+    for i in 1..<points.count {
+      let (a, ta) = points[i - 1]
+      let (b, tb) = points[i]
+      let steps = a == b ? 1 : max(1, Int((tb - ta) / Double(Self.stepMs)))
+      for k in 1...steps {
+        let t = Double(k) / Double(steps)
+        events.append((CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t), ta + (tb - ta) * t))
+      }
+    }
+    let start = DispatchTime.now()
+    var handled = QSTouchInjector.touchDown(at: points[0].0, in: window, tapCount: 1) != nil
+    func fire(_ i: Int) {
+      let (p, _) = events[i]
+      if i == events.count - 1 {
+        handled = QSTouchInjector.touchMove(to: p) && handled
+        handled = QSTouchInjector.touchUp() && handled
+        promise.resolve(["handled": handled])
         return
       }
-      let stride = 1 + 3 * fingerCount
-      guard fingerCount >= 1, frames.count >= stride, frames.count % stride == 0 else {
-        promise.reject("E_BAD_ARGS", "frames must be [t, down, x, y, ...] for \(fingerCount) fingers")
-        return
-      }
-      guard let window = (tag >= 0 ? QSTouchInjector.view(withReactTag: tag)?.window : nil) ?? QSTouchInjector.keyWindow() else {
-        promise.reject("E_NO_VIEW", "no window for view \(tag)")
-        return
-      }
-      let count = frames.count / stride
-      let start = DispatchTime.now()
-      func fire(_ f: Int) {
-        let base = f * stride
-        var points: [Any] = []
-        for i in 0..<fingerCount {
-          let o = base + 1 + 3 * i
-          points.append(frames[o] > 0.5 ? NSValue(cgPoint: CGPoint(x: frames[o + 1], y: frames[o + 2])) : NSNull())
-        }
-        QSTouchInjector.sendFingers(points, in: window)
-        if f + 1 < count {
-          DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(Int(frames[(f + 1) * stride]))) { fire(f + 1) }
-        } else {
-          QSTouchInjector.liftAllFingers()
-          promise.resolve(["handled": true])
-        }
-      }
-      DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(Int(frames[0]))) { fire(0) }
-    }.runOnQueue(.main)
+      handled = QSTouchInjector.touchMove(to: p) && handled
+      DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(Int(events[i + 1].1))) { fire(i + 1) }
+    }
+    DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(Int(events[0].1))) { fire(0) }
+  }
 
-    /**
-     * A key of the software keyboard on the text field `tag`: `enter` (the return key: a single-line
-     * field asks its delegate `textFieldShouldReturn`, which is what UIKit does for the return key and
-     * where React Native submits; a multi-line field gets a newline through UIKeyInput, where RN applies
-     * its submit behavior) or `backspace` (UIKeyInput.deleteBackward, which RN reports to onKeyPress).
-     */
-    AsyncFunction("pressKey") { (tag: Int, key: String, promise: Promise) in
-      guard let view = QSTouchInjector.view(withReactTag: tag) else {
-        promise.reject("E_NO_VIEW", "view \(tag) not found")
-        return
+  /**
+   * Several fingers along timed paths in the window of `tag` (key window when tag < 0). `frames` is flat:
+   * per frame [tMs, down0, x0, y0, down1, x1, y1, ...] for `fingerCount` fingers (down = 1 while the
+   * finger touches), t from 0 and increasing. A finger goes down in the first frame it is down, lifts
+   * in the first frame it is not; every finger is lifted after the last frame.
+   */
+  @objc(multiGesture:fingerCount:frames:resolve:reject:) public static func multiGesture(_ tag: Double, fingerCount: Double, frames: [NSNumber], resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    let fingerCount = Int(fingerCount)
+    let frames = frames.map { $0.doubleValue }
+    let promise = QSPromise(resolve, reject)
+    if let missing = QSTouchInjector.missingPrivateAPI() {
+      promise.reject("E_UNSUPPORTED", Self.unsupported(missing))
+      return
+    }
+    let stride = 1 + 3 * fingerCount
+    guard fingerCount >= 1, frames.count >= stride, frames.count % stride == 0 else {
+      promise.reject("E_BAD_ARGS", "frames must be [t, down, x, y, ...] for \(fingerCount) fingers")
+      return
+    }
+    guard let window = (tag >= 0 ? QSTouchInjector.view(withReactTag: tag)?.window : nil) ?? QSTouchInjector.keyWindow() else {
+      promise.reject("E_NO_VIEW", "no window for view \(tag)")
+      return
+    }
+    let count = frames.count / stride
+    let start = DispatchTime.now()
+    func fire(_ f: Int) {
+      let base = f * stride
+      var points: [Any] = []
+      for i in 0..<fingerCount {
+        let o = base + 1 + 3 * i
+        points.append(frames[o] > 0.5 ? NSValue(cgPoint: CGPoint(x: frames[o + 1], y: frames[o + 2])) : NSNull())
       }
-      guard let field = Self.findTextInput(view) else {
-        promise.reject("E_NOT_TEXT_INPUT", "view \(tag) is not a text field")
-        return
+      QSTouchInjector.sendFingers(points, in: window)
+      if f + 1 < count {
+        DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(Int(frames[(f + 1) * stride]))) { fire(f + 1) }
+      } else {
+        QSTouchInjector.liftAllFingers()
+        promise.resolve(["handled": true])
       }
-      let focused = field.isFirstResponder || field.becomeFirstResponder()
-      switch key {
-      case "enter":
-        if let single = field as? UITextField {
-          _ = single.delegate?.textFieldShouldReturn?(single)
-        } else {
-          field.insertText("\n")
-        }
-      case "backspace":
-        field.deleteBackward()
-      default:
-        promise.reject("E_BAD_ARGS", "unknown key \(key)")
-        return
-      }
-      KeyboardMotion.shared.touch()
-      let current = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument).flatMap { field.text(in: $0) } ?? ""
-      promise.resolve(["text": current, "focused": focused])
-    }.runOnQueue(.main)
+    }
+    DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(Int(frames[0]))) { fire(0) }
+  }
 
-    /**
-     * Type into the text field `tag` through UIKeyInput (the path the software keyboard uses), so
-     * RN's delegate callbacks and onChangeText fire. `replace` clears the field first.
-     */
-    AsyncFunction("typeText") { (tag: Int, text: String, replace: Bool, promise: Promise) in
-      guard let view = QSTouchInjector.view(withReactTag: tag) else {
-        promise.reject("E_NO_VIEW", "view \(tag) not found")
-        return
+  /**
+   * A key of the software keyboard on the text field `tag`: `enter` (the return key: a single-line
+   * field asks its delegate `textFieldShouldReturn`, which is what UIKit does for the return key and
+   * where React Native submits; a multi-line field gets a newline through UIKeyInput, where RN applies
+   * its submit behavior) or `backspace` (UIKeyInput.deleteBackward, which RN reports to onKeyPress).
+   */
+  @objc(pressKey:key:resolve:reject:) public static func pressKey(_ tag: Double, key: String, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    let promise = QSPromise(resolve, reject)
+    guard let view = QSTouchInjector.view(withReactTag: tag) else {
+      promise.reject("E_NO_VIEW", "view \(tag) not found")
+      return
+    }
+    guard let field = Self.findTextInput(view) else {
+      promise.reject("E_NOT_TEXT_INPUT", "view \(tag) is not a text field")
+      return
+    }
+    let focused = field.isFirstResponder || field.becomeFirstResponder()
+    switch key {
+    case "enter":
+      if let single = field as? UITextField {
+        _ = single.delegate?.textFieldShouldReturn?(single)
+      } else {
+        field.insertText("\n")
       }
-      guard let field = Self.findTextInput(view) else {
-        promise.reject("E_NOT_TEXT_INPUT", "view \(tag) is not a text field")
-        return
-      }
-      let focused = field.becomeFirstResponder()
-      if replace, let all = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument), !all.isEmpty {
-        field.selectedTextRange = all
-        field.deleteBackward()
-      }
-      field.insertText(text)
-      KeyboardMotion.shared.touch()
-      let current = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument).flatMap { field.text(in: $0) } ?? ""
-      promise.resolve(["text": current, "inputConnection": true, "focused": focused])
-    }.runOnQueue(.main)
+    case "backspace":
+      field.deleteBackward()
+    default:
+      promise.reject("E_BAD_ARGS", "unknown key \(key)")
+      return
+    }
+    KeyboardMotion.shared.touch()
+    let current = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument).flatMap { field.text(in: $0) } ?? ""
+    promise.resolve(["text": current, "focused": focused])
+  }
 
-    /**
-     * Open a URL from inside the app. For the app's own scheme iOS routes it through the
-     * SceneDelegate to RN Linking without the confirmation alert `simctl openurl` shows
-     * (Phase 4.0 findings), so deep links behave as when a user follows one.
-     */
-    AsyncFunction("openUrl") { (url: String, promise: Promise) in
-      guard let u = URL(string: url), u.scheme != nil else {
-        promise.reject("E_BAD_URL", "invalid URL \(url)")
-        return
-      }
-      UIApplication.shared.open(u, options: [:]) { opened in promise.resolve(["opened": opened]) }
-    }.runOnQueue(.main)
+  /**
+   * Type into the text field `tag` through UIKeyInput (the path the software keyboard uses), so
+   * RN's delegate callbacks and onChangeText fire. `replace` clears the field first.
+   */
+  @objc(typeText:text:replace:resolve:reject:) public static func typeText(_ tag: Double, text: String, replace: Bool, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    let promise = QSPromise(resolve, reject)
+    guard let view = QSTouchInjector.view(withReactTag: tag) else {
+      promise.reject("E_NO_VIEW", "view \(tag) not found")
+      return
+    }
+    guard let field = Self.findTextInput(view) else {
+      promise.reject("E_NOT_TEXT_INPUT", "view \(tag) is not a text field")
+      return
+    }
+    let focused = field.becomeFirstResponder()
+    if replace, let all = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument), !all.isEmpty {
+      field.selectedTextRange = all
+      field.deleteBackward()
+    }
+    field.insertText(text)
+    KeyboardMotion.shared.touch()
+    let current = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument).flatMap { field.text(in: $0) } ?? ""
+    promise.resolve(["text": current, "inputConnection": true, "focused": focused])
+  }
 
-    /**
-     * Geometry of the UISlider in `tag`'s view: window x of the thumb center at the minimum and at the
-     * maximum value (UISlider insets its track by half a thumb), the thumb's current x and its y.
-     * UISlider only starts tracking on a touch near the thumb, so a drag must start at `thumbX`.
-     */
-    AsyncFunction("sliderInfo") { (tag: Int) -> [String: Any] in
+  /**
+   * Open a URL from inside the app. For the app's own scheme iOS routes it through the
+   * SceneDelegate to RN Linking without the confirmation alert `simctl openurl` shows
+   * (Phase 4.0 findings), so deep links behave as when a user follows one.
+   */
+  @objc(openUrl:resolve:reject:) public static func openUrl(_ url: String, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let promise = QSPromise(resolve, reject)
+    guard let u = URL(string: url), u.scheme != nil else {
+      promise.reject("E_BAD_URL", "invalid URL \(url)")
+      return
+    }
+    UIApplication.shared.open(u, options: [:]) { opened in promise.resolve(["opened": opened]) }
+  }
+
+  /**
+   * Geometry of the UISlider in `tag`'s view: window x of the thumb center at the minimum and at the
+   * maximum value (UISlider insets its track by half a thumb), the thumb's current x and its y.
+   * UISlider only starts tracking on a touch near the thumb, so a drag must start at `thumbX`.
+   */
+  @objc(sliderInfo:resolve:reject:) public static func sliderInfo(_ tag: Double, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    resolve({ () -> [String: Any] in
       guard let view = QSTouchInjector.view(withReactTag: tag), let window = view.window,
             let slider = Self.find(UISlider.self, in: view) else { return ["found": false] }
       let track = slider.trackRect(forBounds: slider.bounds)
@@ -413,15 +482,18 @@ public class QuiescoNativeModule: Module {
         "found": true, "minX": lo.x, "maxX": hi.x, "y": cur.y, "thumbX": cur.x,
         "value": slider.value, "minimum": slider.minimumValue, "maximum": slider.maximumValue,
       ]
-    }.runOnQueue(.main)
+    }())
+  }
 
-    /**
-     * The wheels (UIPickerView, also the one inside a UIDatePicker in wheels style) in `tag`'s view: per
-     * component the selected row, row count, row height, the column's window rect and the selected row's
-     * title; for a UIDatePicker also its date (ms since epoch). `tree` lists the picker's view hierarchy
-     * (diagnostics: column views are private UIKit classes).
-     */
-    AsyncFunction("wheelInfo") { (tag: Int) -> [String: Any] in
+  /**
+   * The wheels (UIPickerView, also the one inside a UIDatePicker in wheels style) in `tag`'s view: per
+   * component the selected row, row count, row height, the column's window rect and the selected row's
+   * title; for a UIDatePicker also its date (ms since epoch). `tree` lists the picker's view hierarchy
+   * (diagnostics: column views are private UIKit classes).
+   */
+  @objc(wheelInfo:resolve:reject:) public static func wheelInfo(_ tag: Double, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    resolve({ () -> [String: Any] in
       guard let view = QSTouchInjector.view(withReactTag: tag), let window = view.window else { return ["found": false] }
       guard let picker = Self.find(UIPickerView.self, in: view) else {
         return ["found": false, "tree": Self.viewTree(view, depth: 0, maxDepth: 8)]
@@ -462,49 +534,52 @@ public class QuiescoNativeModule: Module {
         out["locale"] = (dp.locale ?? Locale.current).identifier
       }
       return out
-    }.runOnQueue(.main)
+    }())
+  }
 
-    /**
-     * Perform the accessibility action `name` on `tag`'s view the way VoiceOver does: `increment` /
-     * `decrement` through UIAccessibilityAction (the adjustable swipe), `magicTap` / `escape` through
-     * their perform methods, any other through the view's accessibilityCustomActions (the VoiceOver
-     * "Actions" rotor) at `index` — React Native lists every declared action there, named by its label
-     * (`label`, or the name when it has none; React Native before 0.88, Expo SDK 55–57: by its name).
-     */
-    AsyncFunction("accessibilityAction") { (tag: Int, name: String, label: String, index: Int, _customIndex: Int, promise: Promise) in
-      guard let view = QSTouchInjector.view(withReactTag: tag) else {
-        promise.reject("E_NO_VIEW", "view \(tag) not found")
+  /**
+   * Perform the accessibility action `name` on `tag`'s view the way VoiceOver does: `increment` /
+   * `decrement` through UIAccessibilityAction (the adjustable swipe), `magicTap` / `escape` through
+   * their perform methods, any other through the view's accessibilityCustomActions (the VoiceOver
+   * "Actions" rotor) at `index` — React Native lists every declared action there, named by its label
+   * (`label`, or the name when it has none; React Native before 0.88, Expo SDK 55–57: by its name).
+   */
+  @objc(accessibilityAction:name:label:index:customIndex:resolve:reject:) public static func accessibilityAction(_ tag: Double, name: String, label: String, index: Double, customIndex _: Double, resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let tag = Int(tag)
+    let index = Int(index)
+    let promise = QSPromise(resolve, reject)
+    guard let view = QSTouchInjector.view(withReactTag: tag) else {
+      promise.reject("E_NO_VIEW", "view \(tag) not found")
+      return
+    }
+    switch name {
+    case "increment":
+      view.accessibilityIncrement()
+      promise.resolve(["performed": true, "via": "accessibilityIncrement"])
+    case "decrement":
+      view.accessibilityDecrement()
+      promise.resolve(["performed": true, "via": "accessibilityDecrement"])
+    case "magicTap":
+      promise.resolve(["performed": view.accessibilityPerformMagicTap(), "via": "accessibilityPerformMagicTap"])
+    case "escape":
+      promise.resolve(["performed": view.accessibilityPerformEscape(), "via": "accessibilityPerformEscape"])
+    default:
+      let actions = view.accessibilityCustomActions ?? []
+      let named = { (a: UIAccessibilityCustomAction) in a.name == label || a.name == name }
+      let byIndex = index >= 0 && index < actions.count && named(actions[index]) ? actions[index] : nil
+      guard let action = byIndex ?? actions.first(where: { $0.name == label }) ?? actions.first(where: { $0.name == name }) else {
+        promise.reject("E_NO_ACTION", "view \(tag) has no accessibility custom action \"\(label)\" (has: \(actions.map { $0.name }))")
         return
       }
-      switch name {
-      case "increment":
-        view.accessibilityIncrement()
-        promise.resolve(["performed": true, "via": "accessibilityIncrement"])
-      case "decrement":
-        view.accessibilityDecrement()
-        promise.resolve(["performed": true, "via": "accessibilityDecrement"])
-      case "magicTap":
-        promise.resolve(["performed": view.accessibilityPerformMagicTap(), "via": "accessibilityPerformMagicTap"])
-      case "escape":
-        promise.resolve(["performed": view.accessibilityPerformEscape(), "via": "accessibilityPerformEscape"])
-      default:
-        let actions = view.accessibilityCustomActions ?? []
-        let named = { (a: UIAccessibilityCustomAction) in a.name == label || a.name == name }
-        let byIndex = index >= 0 && index < actions.count && named(actions[index]) ? actions[index] : nil
-        guard let action = byIndex ?? actions.first(where: { $0.name == label }) ?? actions.first(where: { $0.name == name }) else {
-          promise.reject("E_NO_ACTION", "view \(tag) has no accessibility custom action \"\(label)\" (has: \(actions.map { $0.name }))")
-          return
-        }
-        var performed = false
-        if let handler = action.actionHandler {
-          performed = handler(action)
-        } else if let target = action.target as? NSObject, target.responds(to: action.selector) {
-          _ = target.perform(action.selector, with: action)
-          performed = true
-        }
-        promise.resolve(["performed": performed, "via": "accessibilityCustomActions"])
+      var performed = false
+      if let handler = action.actionHandler {
+        performed = handler(action)
+      } else if let target = action.target as? NSObject, target.responds(to: action.selector) {
+        _ = target.perform(action.selector, with: action)
+        performed = true
       }
-    }.runOnQueue(.main)
+      promise.resolve(["performed": performed, "via": "accessibilityCustomActions"])
+    }
   }
 
   // MARK: - helpers (main thread)
@@ -512,25 +587,22 @@ public class QuiescoNativeModule: Module {
   /**
    * `app.device.relaunch({ url })` (Phase 6.5): `-quiescoUrl <url>` at launch becomes the URL the app was
    * opened with. The dev client takes `--initialUrl` as the bundle URL, and `simctl openurl` shows a
-   * confirmation alert and cannot pass launch arguments, so the link is handed to expo-linking's
-   * app-delegate subscriber (what expo-router reads on iOS: `getLinkingURL()`) before JS renders. Looked up
-   * at runtime: no build dependency on expo-linking. React Native's `Linking.getInitialURL()` reads launch
-   * options and does not see it (platforms.md).
+   * confirmation alert and cannot pass launch arguments, so the link is handed over inside the app:
+   * - to expo-linking's app-delegate subscriber (what expo-router reads on iOS: `getLinkingURL()`), here.
+   *   Looked up at runtime: no build dependency on expo-linking, and nothing to do in an app without it;
+   * - to React Native's `Linking.getInitialURL()`, which reads launch options: QuiescoNative.mm answers
+   *   it with `launchUrl()`.
+   * Main thread (app-delegate subscribers are @MainActor: creating one off the main thread traps).
    */
   static func deliverLaunchUrl() {
-    guard let raw = UserDefaults.standard.string(forKey: "quiescoUrl"), let url = URL(string: raw) else { return }
-    // App-delegate subscribers are @MainActor (creating one off the main thread traps); OnCreate runs on
-    // the module registry's thread, before the bundle runs. Async to main: in the Phase 6.5 spike it
-    // always landed before expo-router's first read (the main queue is free while JS starts).
-    DispatchQueue.main.async {
-      guard let cls = NSClassFromString("ExpoLinking.LinkingAppDelegateSubscriber") as? NSObject.Type,
-            let subscriber = cls.init() as? UIApplicationDelegate else {
-        NSLog("[quiesco] -quiescoUrl given but expo-linking's LinkingAppDelegateSubscriber was not found")
-        return
-      }
-      _ = subscriber.application?(UIApplication.shared, open: url, options: [:])
-      NSLog("[quiesco] launch URL delivered to expo-linking: \(raw)")
+    guard let raw = launchUrl(), let url = URL(string: raw) else { return }
+    guard let cls = NSClassFromString("ExpoLinking.LinkingAppDelegateSubscriber") as? NSObject.Type,
+          let subscriber = cls.init() as? UIApplicationDelegate else {
+      NSLog("[quiesco] launch URL for React Native's Linking (no expo-linking in the app): \(raw)")
+      return
     }
+    _ = subscriber.application?(UIApplication.shared, open: url, options: [:])
+    NSLog("[quiesco] launch URL delivered to expo-linking: \(raw)")
   }
 
   static func unsupported(_ missing: String) -> String {
@@ -893,6 +965,25 @@ public class QuiescoNativeModule: Module {
   }
 }
 
+/** A JS promise's two ends, as React Native hands them to a TurboModule method. */
+public typealias QSResolve = (Any?) -> Void
+public typealias QSReject = (String?, String?, Error?) -> Void
+
+struct QSPromise {
+  let resolve: QSResolve
+  private let rejecter: QSReject
+
+  init(_ resolve: @escaping QSResolve, _ reject: @escaping QSReject) {
+    self.resolve = resolve
+    self.rejecter = reject
+  }
+
+  /** `code`: a NativeErrorCode of src/index.ts (JS reads it as the error's `code`). */
+  func reject(_ code: String, _ message: String) {
+    rejecter(code, message, nil)
+  }
+}
+
 /**
  * Whether the software keyboard is sliding in or out: between UIKeyboardWill{Show,Hide,ChangeFrame} and
  * the matching Did notification. Its window covers part of the screen while it moves; afterwards a hit
@@ -1013,7 +1104,7 @@ final class NativeSettleMonitor: NSObject {
 
   @objc private func tick() {
     var r: [String] = []
-    for w in QSTouchInjector.windows() where QuiescoNativeModule.isTransitioning(w) {
+    for w in QSTouchInjector.windows() where QuiescoNativeImpl.isTransitioning(w) {
       r.append("view controller transition in \(String(describing: type(of: w)))")
     }
     var t: [String] = []

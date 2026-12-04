@@ -1,11 +1,16 @@
 /**
- * JS face of the QuiescoNative Expo Module (Android: ./android, iOS: ./ios). `null` when the native code
- * is not linked (JS-only builds, production builds where the config plugin excluded it, web).
+ * JS face of the QuiescoNative TurboModule (Android: ./android, iOS: ./ios; its Codegen spec is
+ * ./NativeQuiescoNative.ts). `null` when the native code is not linked: builds made without
+ * EXPO_PUBLIC_QUIESCO=1 (react-native.config.js leaves the package out of autolinking), and the web.
+ *
+ * Needs React Native only: an Expo app and an app without Expo link it the same way.
  *
  * Coordinates are in the window of the addressed view: dp on Android, pt on iOS — the space of
  * `getBoundingClientRect()` on both. Rejections carry one of {@link NativeErrorCode}.
  */
-import { requireOptionalNativeModule } from 'expo';
+import type { Spec } from './NativeQuiescoNative';
+
+declare const require: (id: string) => unknown;
 
 /** `code` of a rejected call. */
 export type NativeErrorCode =
@@ -198,6 +203,46 @@ export interface WebViewInfo {
   documentStartScript?: boolean;
 }
 
-export const QuiescoNative: QuiescoNativeModule | null = requireOptionalNativeModule<QuiescoNativeModule>('QuiescoNative');
+/**
+ * Every method of the spec. Codegen makes both platforms implement all of them, so the ones a platform
+ * does not have ({@link IOS_ONLY}, {@link ANDROID_ONLY}) are left out here: the agent takes a missing
+ * method as "not supported by this app".
+ */
+export const METHODS = [
+  'getLaunchParams', 'idleState', 'suspend', 'setOrientation', 'postNotification', 'getClipboard', 'setClipboard', 'locate', 'hitAt',
+  'tap', 'swipe', 'typeText', 'gesture', 'multiGesture', 'pressKey', 'openUrl', 'sliderInfo', 'wheelInfo', 'accessibilityAction',
+  'webviewInfo', 'webviewEval', 'webviewAddStartScript', 'setScrollIndicators', 'textRects',
+] as const satisfies readonly (keyof Spec)[];
+
+export const IOS_ONLY: readonly (keyof Spec)[] = ['suspend', 'setOrientation', 'openUrl', 'idleState', 'hitAt', 'wheelInfo'];
+export const ANDROID_ONLY: readonly (keyof Spec)[] = ['postNotification'];
+
+/** The TurboModule's methods of `os` as a plain object (a TurboModule is a host object: its methods are not own properties). */
+export function facade(native: Spec, os: string): QuiescoNativeModule {
+  const absent = os === 'ios' ? ANDROID_ONLY : os === 'android' ? IOS_ONLY : [];
+  const out: Record<string, unknown> = {};
+  for (const name of METHODS) {
+    if (absent.includes(name)) continue;
+    out[name] = (...args: unknown[]): unknown => (native[name] as (...a: unknown[]) => unknown)(...args);
+  }
+  return out as unknown as QuiescoNativeModule;
+}
+
+function load(): QuiescoNativeModule | null {
+  try {
+    // In a try: react-native-web has no TurboModuleRegistry, so the spec module throws on the web.
+    const native = (require('./NativeQuiescoNative') as { default: Spec | null }).default;
+    if (native !== null && native !== undefined) {
+      return facade(native, (require('react-native') as { Platform: { OS: string } }).Platform.OS);
+    }
+  } catch {
+    // not React Native
+  }
+  // An app built with @quiesco/native ≤ 0.15 (an Expo Module then) running newer JS from a dev server.
+  const legacy = (globalThis as { expo?: { modules?: Record<string, unknown> } }).expo?.modules?.['QuiescoNative'];
+  return (legacy as QuiescoNativeModule | undefined) ?? null;
+}
+
+export const QuiescoNative: QuiescoNativeModule | null = load();
 
 export default QuiescoNative;

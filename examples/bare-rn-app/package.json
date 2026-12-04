@@ -1,0 +1,37 @@
+{
+  "name": "@quiesco/example-bare-rn-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "react-native start",
+    "start:e2e": "EXPO_PUBLIC_QUIESCO=1 react-native start",
+    "build:ios": "cd ios && EXPO_PUBLIC_QUIESCO=1 pod install && EXPO_PUBLIC_QUIESCO=1 xcodebuild -workspace QuiescoBare.xcworkspace -scheme QuiescoBare -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -quiet build",
+    "build:android": "rm -rf android/build/generated/autolinking && cd android && EXPO_PUBLIC_QUIESCO=1 ./gradlew assembleDebug",
+    "test:e2e:ios": "QUIESCO_PLATFORM=ios vitest run --config vitest.e2e.config.mts",
+    "test:e2e:android": "QUIESCO_PLATFORM=android vitest run --config vitest.e2e.config.mts"
+  },
+  "dependencies": {
+    "@quiesco/agent": "workspace:*",
+    "@quiesco/native": "workspace:*",
+    "react": "19.3.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/preset-env": "^7.25.3",
+    "@babel/runtime": "^7.25.0",
+    "@quiesco/core": "workspace:*",
+    "@quiesco/vitest": "workspace:*",
+    "@react-native-community/cli": "20.2.0",
+    "@react-native-community/cli-platform-android": "20.2.0",
+    "@react-native-community/cli-platform-ios": "20.2.0",
+    "@react-native/babel-preset": "0.88.1",
+    "@react-native/metro-config": "0.88.1",
+    "@react-native/typescript-config": "0.88.1",
+    "@types/node": "24.19.2",
+    "@types/react": "~19.3.0",
+    "quiesco": "workspace:*",
+    "typescript": "~6.0.3",
+    "vitest": "5.1.0"
+  }
+}

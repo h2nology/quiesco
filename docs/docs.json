@@ -139,6 +139,7 @@
               },
               "parallel",
               "eas",
+              "react-native",
               "platforms",
               "ui",
               "troubleshooting"
@@ -216,6 +217,7 @@
               },
               "zh/parallel",
               "zh/eas",
+              "zh/react-native",
               "zh/platforms",
               "zh/ui",
               "zh/troubleshooting"
@@ -293,6 +295,7 @@
               },
               "ja/parallel",
               "ja/eas",
+              "ja/react-native",
               "ja/platforms",
               "ja/ui",
               "ja/troubleshooting"

@@ -192,8 +192,8 @@ When('they add a todo {string}', async function (this: QuiescoWorld, title: stri
 |---|---|
 | [`quiesco`](packages/cli) | CLI：`init`、`build`、`test`（進捗バー付き）、`ui`、`list`、`doctor`、`tree`、`devices`（[ドキュメント](https://docs.quiesco.dev/ja/cli)） |
 | [`@quiesco/agent`](packages/agent) | アプリ内エージェント：要素の検索、同期トラッカー、アクション、リセット、バックドア。Metro用の`withQuiesco()` |
-| [`@quiesco/native`](packages/native) | iOS / Androidで実際のタッチとテキスト入力を行うExpoモジュール（e2eビルドのみ） |
-| [`@quiesco/expo-plugin`](packages/expo-plugin) | Config plugin：本番ビルドからネイティブモジュールを除外し、e2eビルドではローカル接続を許可する |
+| [`@quiesco/native`](packages/native) | iOS / Androidで実際のタッチとテキスト入力を行うReact NativeのTurboModule（e2eビルドのみ。Expoは不要） |
+| [`@quiesco/expo-plugin`](packages/expo-plugin) | Expoアプリ向けのconfig plugin：e2eビルドでローカル接続を許可する |
 | [`@quiesco/core`](packages/core) | ホスト側：WebSocketサーバー、`Driver`（テストの`app`）、セッション、iOS / Androidのデバイスプロバイダー。ランナーに依存しない |
 | [`@quiesco/vitest`](packages/vitest) | Vitest：`app`フィクスチャー付きの`test`、`quiesco()`設定、`quiescoPlugin()` |
 | [`@quiesco/jest`](packages/jest) | Jest：Quiescoのテスト環境を含むプリセット、グローバルの`quiesco` |

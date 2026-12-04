@@ -28,7 +28,7 @@ macOS worker 上，Android 在带模拟器的 Linux worker 上。你不需要自
 ```
 
 - `EXPO_PUBLIC_QUIESCO=1` 与本地 `quiesco build` 设置的相同：agent 保留在 JS bundle 中，
-  `@quiesco/expo-plugin` 链接 `@quiesco/native` 并允许连接测试主机。没有它，构建出来的就是生产包，Quiesco
+  autolinking 会链接 `@quiesco/native`，`@quiesco/expo-plugin` 则允许连接测试主机。没有它，构建出来的就是生产包，Quiesco
   无法连接应用。
 - `ios.simulator` 生成模拟器构建（`.app`），`android.buildType: "apk"` 生成可安装到模拟器的 APK。两者都不需要
   签名凭据（`withoutCredentials`）。
@@ -224,7 +224,7 @@ Quiesco 是灰盒测试工具：e2e 构建带有 agent 和原生模块，而发�
 |---|---|---|
 | `EXPO_PUBLIC_QUIESCO` | `"1"`，写在 profile 的 `env` 中 | 不设置 |
 | JS bundle（Metro 中的 `withQuiesco()`） | agent | 用空的 stub 替代 `@quiesco/agent` |
-| 原生（prebuild 时的 `@quiesco/expo-plugin`） | 链接 `@quiesco/native`，允许连接 localhost | 把 `@quiesco/native` 排除在 autolinking 之外（Podfile、`settings.gradle`） |
+| 原生（autolinking；prebuild 时的 `@quiesco/expo-plugin`） | 链接 `@quiesco/native`，允许连接 localhost | `@quiesco/native` 不参与 autolinking（由它的 `react-native.config.js` 决定） |
 
 EAS 每次构建都会打包 JS；对于没有提交 `ios/` / `android/` 目录的项目，还会用该 profile 的 `env` 运行
 `expo prebuild`，所以两个开关都跟随 profile。在 EAS 上不带该变量构建的教程应用（模拟器 `.app` 和 release APK）
@@ -235,9 +235,9 @@ EAS 每次构建都会打包 JS；对于没有提交 `ios/` / `android/` 目录�
 - **变量设在了别处。** 只在 `e2e` profile 中设置 `EXPO_PUBLIC_QUIESCO`：不要写进提交到仓库的 `.env` 文件（Expo
   会把其中的 `EXPO_PUBLIC_*` 加载到每次构建中），不要设为发布构建所用 environment 的 EAS 环境变量，也不要写在
   发布 profile `extends` 的 profile 里。
-- **提交了原生目录。** 仓库里有 `ios/` 或 `android/` 时，EAS 不运行 `expo prebuild`，config plugin 也不会运行：
-  `@quiesco/native` 是否被链接，由提交的 Podfile 和 `settings.gradle` 决定，对所有 profile 都一样。请让原生目录
-  保持自动生成（CNG），或检查提交的目录链接了什么。
+- **提交了原生目录。** 仓库里有 `ios/` 或 `android/` 时，EAS 不运行 `expo prebuild`，config plugin 也不会运行。
+  `@quiesco/native` 仍然只在 e2e 构建中被链接（autolinking 在 `pod install` 和 Gradle 中决定），但插件为本地连接写入的设置
+  不会有。请让原生目录保持自动生成（CNG），或把这些设置加到提交的目录里。
 - **EAS Update。** update 和构建一样会打包 JS：发布时不要带这个变量。不要给 `e2e` profile 设置 `channel`，这样
   e2e 构建就不会下载发布用的 update（其中的 stub 会切断与 Quiesco 的连接）。
 

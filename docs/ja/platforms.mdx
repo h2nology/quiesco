@@ -86,7 +86,7 @@ description: "iOS、Android、Webの比較：入力、権限、システムダ�
 - キーボード操作の後、iOSはしばらくタッチを無視します。`native`トラッカーがこれを待ちます。
 - ホイールピッカー：列のビューはUIKitのプライベートクラスで、3D変換でレイアウトされています。Quiescoは選択帯に沿ってヒットテストを行い、各列がタッチを受け付ける位置を見つけます。回転操作はホイールが止まるまで待つため（UIDatePickerはその時点で初めて日付を報告します）、日付の設定には数秒かかります。
 - iOS 26以降のスライダー：短いドラッグや折り返すドラッグでは、つまみが指より少ししか動きません。`adjustSlider`は助走をつけて一方向にドラッグし、読み戻した値から補正します。
-- `relaunch({ url })`：expo-routerは開始URLをexpo-linking（`getLinkingURL()`）から読み取り、`@quiesco/native`がそれを`-quiescoUrl`から設定します。React Native自身の`Linking.getInitialURL()`は起動オプションしか読まないため、この場合は`null`を返します。URLはネイティブモジュールが作成された直後にメインキューで設定されます。実際には最初のレンダリングより前です。
+- `relaunch({ url })`：expo-routerは開始URLをexpo-linking（`getLinkingURL()`）から読み取り、`@quiesco/native`がそれを`-quiescoUrl`から設定します。React Native自身の`Linking.getInitialURL()`は起動オプションしか読まないため、本来この場合は`null`を返しますが、`@quiesco/native`がこのURLを返すようにします。どちらもアプリの起動完了時、JSが動く前に設定されます。
 - バックグラウンドでは、iOSが数秒後にアプリのJSを停止します。要素に対する呼び出しは、応答を待たずに`APP_IN_BACKGROUND`ですぐに失敗します。
 - クリップボード：別のプロセス（`simctl pbcopy`）が入れたテキストをアプリがペーストしようとすると、iOSはユーザーに確認を求め、誰かが応答するまでアプリの読み取りは止まったままになります。そのため`clipboard.set()`はアプリ内から書き込みます（`@quiesco/native` ≥ Phase 6.6）。アプリが自分で書き込んだものは、確認なしで読み取れます。
 - 生体認証：Face ID / Touch IDの試行が失敗すると、システムの再試行アラート（「Try Face ID again」/「Cancel」）がアプリの上に残ります。アプリの`authenticateAsync`はそれに応答して初めて解決し、その間は要素に対する呼び出しがアプリに届きません。`match()`ではこのアラートは閉じません。

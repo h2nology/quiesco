@@ -1,7 +1,7 @@
 {
   "name": "@quiesco/expo-plugin",
   "version": "0.15.7",
-  "description": "Quiesco Expo config plugin: links @quiesco/native into e2e builds only.",
+  "description": "Quiesco Expo config plugin: lets e2e builds reach the test run on localhost.",
   "license": "MIT",
   "author": "h2nology",
   "keywords": [
