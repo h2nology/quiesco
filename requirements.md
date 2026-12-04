@@ -1,6 +1,6 @@
 # Quiesco 需求与设计说明
 
-> React Native（Expo）用的 E2E 灰盒测试工具，覆盖 iOS、Android 与 Expo Web，以 Cucumber（Gherkin）驱动。
+> React Native 应用的 E2E 灰盒测试工具，支持 Expo 与纯 React Native 项目，覆盖 iOS、Android 与 Expo Web，以 Cucumber（Gherkin）驱动。
 > 本文档是交给 Claude Code 的开发输入。请先通读全文，再从「第 0 阶段」开始实施。
 
 ---
@@ -15,7 +15,7 @@
 
 现有替代品 Maestro 支持 Expo、易用，但它是纯黑盒工具（从 App 外部看屏幕），没有 Detox 最有价值的「灰盒同步」能力，也不以 Cucumber 驱动。
 
-**Quiesco 的定位：Detox 的灰盒能力 + Maestro 的易用性 + Cucumber 驱动 + 原生支持 Expo（iOS / Android / Web 三端）。**
+**Quiesco 的定位：Detox 的灰盒能力 + Maestro 的易用性 + Cucumber 驱动 + 面向 React Native 并原生支持 Expo（iOS / Android，Expo 项目另有 Web）。**
 
 补充：Detox 官方只支持 Jest 一种测试运行器（Detox 20 起放弃了 Mocha），Detox + Cucumber 的用法都是社区借助其 Internals API 自行接入的，资料零散、维护状况不一。Quiesco 把 Cucumber 作为一等公民官方支持，同时保持核心与运行器解耦。
 
@@ -28,7 +28,7 @@
 ### 2.1 目标
 
 1. **灰盒同步**：自动等待 App 空闲再执行动作和断言，测试代码中不需要也不应该出现 `sleep`。
-2. **原生支持 Expo**：通过 config plugin 集成，走 prebuild / CNG，不需要 eject；支持 EAS Build。
+2. **面向 React Native，原生支持 Expo**：各包只依赖 React Native，纯 React Native 项目（React Native Community CLI）不需要安装 `expo`，在项目自己的 `ios/`、`android/` 中构建；Expo 项目通过 config plugin 集成，走 prebuild / CNG，不需要 eject，支持 EAS Build。
 3. **Cucumber 驱动**：基于 cucumber-js，feature 文件用业务语言书写。
 4. **快**：单个场景的固定开销（重置 + 准备数据）以毫秒到百毫秒计，而不是 Detox 那样以秒计。
 5. **简单易用**：一条命令初始化，零配置即可在 dev client 上跑起来。
@@ -38,7 +38,7 @@
 
 ### 2.2 非目标（第一版不做）
 
-- 不支持非 Expo 的裸 RN 项目（架构上不排斥，但不作为第一版的验收对象）。
+- 纯 React Native 项目不支持 Web 端：Web 端的运行基于 Expo 的 web 导出。
 - 不支持真机（只支持 iOS Simulator 和 Android Emulator）。
 - 不做可视化录制器、云端设备农场。
 - 不测试 WebView 内部内容。
@@ -83,7 +83,7 @@
 │   ├ Actions      坐标计算，调用原生注入或 JS 快速档        │
 │   ├ Reset        清存储 + 重挂载根组件                    │
 │   └ Backdoor     App 注册的测试专用函数                   │
-│ @quiesco/native（Expo Module，薄，仅 iOS / Android）      │
+│ @quiesco/native（TurboModule，薄，仅 iOS / Android）      │
 │   └ Touch Injection                                       │
 └──────────────────────────────────────────────────────────┘
   Web 端：同一个 agent 运行在浏览器中；真实输入由 Host 侧的
@@ -107,8 +107,8 @@
 quiesco/
 ├── packages/
 │   ├── agent/          # @quiesco/agent        App 内 JS agent
-│   ├── native/         # @quiesco/native       Expo Module（触摸注入）
-│   ├── expo-plugin/    # @quiesco/expo-plugin  Expo config plugin
+│   ├── native/         # @quiesco/native       React Native TurboModule（触摸注入）
+│   ├── expo-plugin/    # @quiesco/expo-plugin  Expo config plugin（仅 Expo 项目需要）
 │   ├── core/           # @quiesco/core         Host 侧：WS Server、Driver、iOS/Android DeviceProvider（不依赖任何测试运行器）
 │   ├── web/            # @quiesco/web          Web DeviceProvider（依赖 playwright 库，按需安装）
 │   ├── cucumber/       # @quiesco/cucumber     cucumber-js 的 World / hooks 接线（第一版唯一的运行器适配器）
@@ -224,7 +224,7 @@ Web 端的 `native` 档位：由 agent 计算坐标，Host 侧通过 Playwright 
 
 - Android：在 App 进程内构造 `MotionEvent`，通过 `Activity.dispatchTouchEvent` 分发。只使用公开 API。
 - iOS：合成 `UITouch` / `UIEvent`（参考 KIF 的实现思路）。会使用私有 API，因此**必须只编入 e2e 构建**。这是技术风险最高的部分，在第 0 阶段做 spike。
-- 原生模块使用 Expo Modules API 实现。
+- 原生模块是 React Native TurboModule（Codegen），不依赖 `expo`；Expo 项目与纯 React Native 项目使用同一个模块。
 
 `js` 档位下 `type` 的实现：调用 `onChangeText`，并在可能的情况下同步更新受控组件的值。具体行为在文档中写清楚限制。
 
@@ -309,10 +309,12 @@ export default function App() {
 - 非 e2e 构建中，`QuiescoRoot` 直接返回 children，且 agent 代码被剔除。判定方式通过构建期环境变量（例如 `EXPO_PUBLIC_QUIESCO=1`）实现，第 0 阶段确定最终方案。
 - `QuiescoRoot` 负责：启动连接、安装 trackers、提供重挂载用的 key。
 
-### 6.8 Expo 集成（expo-plugin）
+### 6.8 项目集成（Expo 与纯 React Native）
 
-- 提供 config plugin，在 `app.json` / `app.config.ts` 的 `plugins` 中添加即可。
-- plugin 只在 e2e 构建（由环境变量判定）时注入原生模块和所需配置；否则不做任何修改。
+- 原生模块由 React Native 的 autolinking 链接（Expo 的 autolinking 同样会执行它），并且只在 e2e 构建（`EXPO_PUBLIC_QUIESCO=1`，纯 React Native 项目沿用同一变量名）中链接；其他构建不包含它。
+- 纯 React Native 项目不需要 config plugin：`quiesco init` 包装 `metro.config.js` 与入口文件，`quiesco build` 在项目自己的 `ios/`、`android/` 中执行 `pod install` + `xcodebuild` / `gradlew`，不生成也不删除原生工程。release 构建需要应用自己允许到 `localhost` 的连接。
+- Expo 项目提供 config plugin，在 `app.json` / `app.config.ts` 的 `plugins` 中添加即可。
+- plugin 只在 e2e 构建（由环境变量判定）时写入允许本机连接的配置（iOS 的 ATS、Android 的 network security config）；否则不做任何修改。原生模块不由 plugin 注入，而由 autolinking 链接。
 - 提供 `eas.json` 中 `e2e` 构建 profile 的示例（模拟器构建，iOS 为 simulator build，Android 为 APK）。
 - **JS-only 模式**：不安装原生模块时，自动降级为 `js` 动作档位，且能在 dev client 上运行。是否能在 Expo Go 运行，在第 0 阶段验证后写入文档。
 - **Web 构建**：支持两种被测对象：
@@ -383,7 +385,7 @@ Then 看到文本 "买牛奶"
 
 | 命令 | 作用 |
 |---|---|
-| `quiesco init` | 在 Expo 项目中初始化：添加依赖、config plugin、`QuiescoRoot` 包装说明、`features/` 目录与示例、配置文件 |
+| `quiesco init` | 在 Expo 或纯 React Native 项目中初始化：添加依赖、config plugin（仅 Expo）、`QuiescoRoot` 包装说明、`features/` 目录与示例、配置文件 |
 | `quiesco test [--platform ios\|android\|web] [cucumber 参数]` | 运行测试，透传参数给 cucumber-js |
 | `quiesco doctor` | 检查环境：Xcode / simctl、Android SDK / adb、模拟器、Playwright 浏览器、构建产物、端口 |
 | `quiesco tree` | 连接正在运行的 App，打印当前元素树（编写测试时用于查找 testID） |
@@ -451,7 +453,8 @@ export default defineConfig({
 | 项目 | 要求 |
 |---|---|
 | 语言 | TypeScript strict，Node.js 使用当前 LTS |
-| Expo | 支持开发时最新的稳定 Expo SDK；最低支持版本在第 0 阶段确定 |
+| React Native | 0.83 及以上，New Architecture |
+| Expo | 支持开发时最新的稳定 Expo SDK；最低支持 SDK 55 |
 | 架构 | 仅 New Architecture |
 | 性能 | 建立基准测试并记录：软重置耗时、单次 tap（含同步）往返耗时、示例 App 全量测试耗时 |
 | 稳定性 | 示例 App 的测试连续运行 20 次无随机失败 |

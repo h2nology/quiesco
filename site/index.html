@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n="home.title">Quiesco — e2e tests that wait for quiet</title>
-<meta name="description" data-i18n-attr="content:home.desc" content="Gray-box end-to-end testing for Expo apps on iOS, Android and the web. In a 160-run benchmark Quiesco finished the same suite in 39% less time than the next-fastest tool.">
+<meta name="description" data-i18n-attr="content:home.desc" content="Gray-box end-to-end testing for React Native apps, with or without Expo, on iOS, Android and the web. In a 160-run benchmark Quiesco finished the same suite in 39% less time than the next-fastest tool.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://quiesco.dev/">
 <meta property="og:url" content="https://quiesco.dev/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Quiesco">
 <meta property="og:title" content="Quiesco — e2e tests that wait for quiet">
-<meta property="og:description" content="Gray-box end-to-end testing for Expo apps on iOS, Android and the web. In a 160-run benchmark Quiesco finished the same suite in 39% less time than the next-fastest tool.">
+<meta property="og:description" content="Gray-box end-to-end testing for React Native apps, with or without Expo, on iOS, Android and the web. In a 160-run benchmark Quiesco finished the same suite in 39% less time than the next-fastest tool.">
 <meta property="og:image" content="https://quiesco.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -183,9 +183,9 @@
     <div class="px-bg dotgrid" aria-hidden="true"></div>
     <div class="wrap">
       <div class="hero-head">
-        <span class="hero-anno"><span class="dot running"></span><span class="v">quiesco@0.15.7</span><span class="sep"></span><span data-i18n="hero.anno">E2E testing for Expo · iOS · Android · Web</span></span>
+        <span class="hero-anno"><span class="dot running"></span><span class="v">quiesco@0.15.7</span><span class="sep"></span><span data-i18n="hero.anno">E2E testing for React Native · iOS · Android · Web</span></span>
         <h1><span data-i18n="hero.h1a">E2E tests, finally</span><span class="l2" data-i18n="hero.h1b">fast and steady.</span></h1>
-        <p class="lead" data-i18n="hero.lead">Quiesco runs each step the moment your Expo app goes idle. No sleep(), no polling, no guessing.</p>
+        <p class="lead" data-i18n="hero.lead">Quiesco runs each step the moment your React Native app goes idle. No sleep(), no polling, no guessing.</p>
         <div class="cta">
           <a class="btn btn-primary" href="https://docs.quiesco.dev/quickstart" data-docs="/quickstart" data-i18n="nav.start">Get started</a>
           <span class="install"><span class="p">$</span><span>npx quiesco init</span>
@@ -195,7 +195,7 @@
       </div>
 
       <div class="term" id="term">
-        <div class="term-bar"><span class="dot running" id="term-dot"></span><span class="title">zsh</span><span class="hide-narrow">~/my-expo-app</span><span class="r">iPhone 17 · iOS 27.0</span></div>
+        <div class="term-bar"><span class="dot running" id="term-dot"></span><span class="title">zsh</span><span class="hide-narrow">~/my-app</span><span class="r">iPhone 17 · iOS 27.0</span></div>
         <div class="term-body" aria-hidden="true"><div class="term-log" id="term-log"></div><div class="term-sticky" id="term-sticky"></div></div>
       </div>
     </div>
@@ -333,11 +333,11 @@
         <div class="section-head" style="margin:0">
           <span class="eyebrow" data-i18n="qs.eyebrow"><b>04</b> / quick start</span>
           <h2 class="h-lg" data-i18n="qs.h2">Your first test in about ten minutes.</h2>
-          <p class="lead" style="margin:0" data-i18n="qs.lead">Bring an Expo app on SDK 55 or later and Node.js 24.</p>
+          <p class="lead" style="margin:0" data-i18n="qs.lead">Bring a React Native app (0.83 or later), with or without Expo (SDK 55 or later), and Node.js 24.</p>
         </div>
         <ol class="steps">
-          <li><div><strong data-i18n="qs.1.t">Run <code>npx quiesco init</code></strong><p data-i18n="qs.1.d">Installs dependencies, the config plugin, Metro setup, <code>quiesco.config.mts</code> and a first test.</p></div></li>
-          <li><div><strong data-i18n="qs.2.t">Wrap your root layout in <code>&lt;QuiescoRoot&gt;</code></strong><p data-i18n="qs.2.d">One component turns on the agent in e2e builds only.</p></div></li>
+          <li><div><strong data-i18n="qs.1.t">Run <code>npx quiesco init</code></strong><p data-i18n="qs.1.d">Installs dependencies, sets up Metro (and the config plugin in an Expo app), and writes <code>quiesco.config.mts</code> and a first test.</p></div></li>
+          <li><div><strong data-i18n="qs.2.t">Wrap your root component in <code>&lt;QuiescoRoot&gt;</code></strong><p data-i18n="qs.2.d">One component turns on the agent in e2e builds only.</p></div></li>
           <li><div><strong data-i18n="qs.3.t">Run <code>npx quiesco test</code></strong><p data-i18n="qs.3.d">Against Chromium, an iOS simulator or an Android emulator.</p></div></li>
         </ol>
         <div class="chips">
@@ -559,7 +559,7 @@
   function staticLog() {
     logEl.innerHTML = '';
     out(`${c('c-prompt', '$')} ${esc(CMD)}`); out('');
-    out(`${c('c-badge', ' RUN ')} ${c('c-cyan', 'v5.1.0 ')}${c('c-gray', '/Users/me/my-expo-app')}`); out('');
+    out(`${c('c-badge', ' RUN ')} ${c('c-cyan', 'v5.1.0 ')}${c('c-gray', '/Users/me/my-app')}`); out('');
     FILES.forEach(fileBlock);
     const testsMs = FILES.reduce((a, f) => a + f.tests.reduce((b, t) => b + t[1], 0), 0);
     summary(clockAt(), BOOT_MS + testsMs + 820);
@@ -582,7 +582,7 @@
       bar({ phase: 'idle' });
       await wait(900);
       const startAt = clockAt();
-      out(''); out(`${c('c-badge', ' RUN ')} ${c('c-cyan', 'v5.1.0 ')}${c('c-gray', '/Users/me/my-expo-app')}`); out('');
+      out(''); out(`${c('c-badge', ' RUN ')} ${c('c-cyan', 'v5.1.0 ')}${c('c-gray', '/Users/me/my-app')}`); out('');
       // the bar's clock counts from the runner start, so it includes booting the device and the app
       let elapsed = 0, done = 0, now = FILES[0].tests[0][0];
       const st = () => ({ phase: 'running', done, elapsed, now });
