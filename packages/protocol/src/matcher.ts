@@ -56,11 +56,16 @@ export interface Matcher {
   not?: Matcher;
   /**
    * The element matches at least one of these alternatives (their own fields, `has`, `not` and `anyOf`;
-   * no `within` / `index`), besides this matcher's other fields.
+   * no `within` / `visible` / `index`), besides this matcher's other fields.
    */
   anyOf?: Matcher[];
   /** Restrict the search to descendants of the (single) element matched by this matcher. */
   within?: Matcher;
+  /**
+   * Only elements that are (`true`) or are not (`false`) visible, by the rules of `expectVisible`:
+   * on screen, not hidden by style, not on a screen below the current one. Applied before `index`.
+   */
+  visible?: boolean;
   /** Pick the n-th match (0-based, in render order) when several elements match. */
   index?: number;
 }

@@ -11,13 +11,15 @@
  *   not every View wrapping it). With `anyOf` the rule holds per alternative: a node that matches
  *   through an alternative without `text` stays, whatever its descendants match.
  * - `within` restricts the search to descendants of the single element it matches.
- * - Results are in render (pre-order) order; `index` picks one of them.
+ * - `visible` keeps the elements `expectVisible` would (or would not) call visible; it needs the viewport.
+ * - Results are in render (pre-order) order; `index` picks one of them, after `visible`.
  */
 import type { ElementSummary, Matcher, TextMatch } from '@quiesco/protocol';
 
 import { QuiescoError } from '../errors';
-import type { HostNode } from '../fiber-adapter';
+import type { HostNode, Viewport } from '../fiber-adapter';
 import { matchesType, widgetLabel } from './semantic';
+import { isVisible } from './visibility';
 
 export function toRegExp(m: TextMatch): RegExp | string {
   return typeof m === 'string' ? m : new RegExp(m.regex.source, m.regex.flags);
@@ -94,14 +96,22 @@ function hasMatchingDescendant(node: HostNode, m: Matcher): boolean {
   return false;
 }
 
+/**
+ * The window size for `visible` in a matcher (null: not known, only clipping ancestors and style count).
+ * A function, so the size is read only when a matcher asks for visibility.
+ */
+export type ViewportSource = () => Viewport | null;
+
 /** All nodes matching `m` (ignoring `index`) under `roots`. Throws if `within` is missing or ambiguous. */
-export function findAllIgnoringIndex(roots: readonly HostNode[], m: Matcher): HostNode[] {
+export function findAllIgnoringIndex(roots: readonly HostNode[], m: Matcher, viewport?: ViewportSource): HostNode[] {
   let scope = roots;
-  if (m.within !== undefined) scope = resolveOne(roots, m.within).children;
+  if (m.within !== undefined) scope = resolveOne(roots, m.within, undefined, viewport).children;
   const out: HostNode[] = [];
+  const vp = m.visible === undefined ? null : (viewport?.() ?? null);
   for (const n of preorder(scope)) {
     if (!matchesSelf(n, m)) continue;
     if (!isDeepestMatch(n, m)) continue;
+    if (m.visible !== undefined && isVisible(n, vp) !== m.visible) continue;
     out.push(n);
   }
   return out;
@@ -111,8 +121,8 @@ export function findAllIgnoringIndex(roots: readonly HostNode[], m: Matcher): Ho
  * Elements for `m`. With `index`, at most one element (empty if out of range).
  * Assertions use this directly and apply their own semantics to the count.
  */
-export function findAll(roots: readonly HostNode[], m: Matcher): HostNode[] {
-  const all = findAllIgnoringIndex(roots, m);
+export function findAll(roots: readonly HostNode[], m: Matcher, viewport?: ViewportSource): HostNode[] {
+  const all = findAllIgnoringIndex(roots, m, viewport);
   if (m.index === undefined) return all;
   const picked = all[m.index];
   return picked === undefined ? [] : [picked];
@@ -124,17 +134,40 @@ export type Summarizer = (node: HostNode) => ElementSummary;
  * Exactly one element, for actions and `within`: ELEMENT_NOT_FOUND / MULTIPLE_MATCHES otherwise.
  * `summarize` is used to list the candidates in MULTIPLE_MATCHES.
  */
-export function resolveOne(roots: readonly HostNode[], m: Matcher, summarize?: Summarizer): HostNode {
-  const found = findAll(roots, m);
+export function resolveOne(roots: readonly HostNode[], m: Matcher, summarize?: Summarizer, viewport?: ViewportSource): HostNode {
+  const found = findAll(roots, m, viewport);
   if (found.length === 0) throw new QuiescoError('ELEMENT_NOT_FOUND', `No element matches ${describeMatcher(m)}`, { matcher: m });
   if (found.length > 1) {
     throw new QuiescoError(
       'MULTIPLE_MATCHES',
-      `${found.length} elements match ${describeMatcher(m)}; add \`index\` or a more specific matcher`,
+      `${found.length} elements match ${describeMatcher(m)}; add \`visible: true\`, \`index\` or a more specific matcher`,
       { matcher: m, matches: summarize === undefined ? [] : found.map(summarize) },
     );
   }
   return found[0] as HostNode;
+}
+
+/**
+ * For "nothing matches": the same matcher with `text` read as `label` (or the other way round) finds
+ * something. An element with only an accessibilityLabel has no text, a common surprise. Empty otherwise.
+ */
+export function swappedTextLabelHint(roots: readonly HostNode[], m: Matcher, viewport?: ViewportSource): string {
+  const swap = (from: 'text' | 'label', to: 'text' | 'label'): string => {
+    const value = m[from];
+    if (value === undefined || m[to] !== undefined) return '';
+    const other: Matcher = { ...m, [to]: value };
+    delete other[from];
+    let n: number;
+    try {
+      n = findAll(roots, other, viewport).length;
+    } catch {
+      return '';
+    }
+    if (n === 0) return '';
+    const what = n === 1 ? 'an element has' : `${n} elements have`;
+    return `; ${what} ${fmt(value)} as its ${to === 'label' ? 'accessibility label' : 'text'}: match it with ${describeMatcher(other)}`;
+  };
+  return swap('text', 'label') || swap('label', 'text');
 }
 
 function fmt(t: TextMatch): string {
@@ -153,6 +186,7 @@ export function describeMatcher(m: Matcher): string {
   if (m.not !== undefined) parts.push(`not: ${describeMatcher(m.not)}`);
   if (m.anyOf !== undefined) parts.push(`anyOf: [${m.anyOf.map(describeMatcher).join(', ')}]`);
   if (m.within !== undefined) parts.push(`within: ${describeMatcher(m.within)}`);
+  if (m.visible !== undefined) parts.push(`visible: ${m.visible}`);
   if (m.index !== undefined) parts.push(`index: ${m.index}`);
   return `{ ${parts.join(', ')} }`;
 }

@@ -38,7 +38,7 @@ import { decodeLaunchArgs, resolveParams } from './connection/params';
 import { QuiescoError } from './errors';
 import { EventForwarder } from './events';
 import { FiberAdapter } from './fiber-adapter';
-import type { CompositeNode, FiberAdapterOptions, HostNode } from './fiber-adapter';
+import type { CompositeNode, FiberAdapterOptions, HostNode, Viewport } from './fiber-adapter';
 import type { AppDeps } from './platform';
 import { defaultAppDeps } from './platform';
 import { NavigationReset } from './navigation';
@@ -46,7 +46,7 @@ import { ResetManager } from './reset';
 import { appLogBox } from './reset/logbox';
 import type { LogBoxLike } from './reset/logbox';
 import { defaultStorageAdapters } from './reset/storage-defaults';
-import { describeMatcher, findAll, getTree, invisibleReason, isCenterVisible, isVisible, listElements, matchedAlternative, sizedAncestor, structureLines, summarize, toRegExp, visiblePart } from './query';
+import { describeMatcher, findAll, getTree, invisibleReason, isCenterVisible, isVisible, listElements, matchedAlternative, sizedAncestor, structureLines, summarize, swappedTextLabelHint, toRegExp, visiblePart } from './query';
 import type { Clock, FetchFn, IdleTracker, TimerGlobals } from './sync';
 import { FrameStableTracker, IdleCallbackTracker, NativeModuleTracker, NetworkTracker, OfflineGate, ReactTracker, SyncEngine, TimerTracker, ownConnection, realClock } from './sync';
 import { AGENT_VERSION } from './version';
@@ -145,6 +145,8 @@ export class AgentRuntime {
   /** `app.device.setNetwork('offline')` (Phase 6.6). */
   private readonly offline: OfflineGate;
   private readonly clock: Clock;
+  /** The window size, for `visible` in matchers. */
+  private readonly viewportSource = (): Viewport | null => this.adapter.viewport();
   private readonly global: Record<string, unknown>;
   private network: NetworkTracker | null = null;
   private nativeCalls: NativeModuleTracker | null = null;
@@ -348,7 +350,7 @@ export class AgentRuntime {
     const out = new Set<HostNode>();
     for (const m of matchers) {
       try {
-        for (const n of findAll(roots, m)) out.add(n);
+        for (const n of findAll(roots, m, this.viewportSource)) out.add(n);
       } catch {
         // e.g. a `within` that matches nothing on this screen: nothing to ignore
       }
@@ -442,7 +444,7 @@ export class AgentRuntime {
       const roots = this.adapter.getHostRoots();
       const viewport = this.adapter.viewport();
       return {
-        elements: findAll(roots, p.matcher).map((n) => {
+        elements: findAll(roots, p.matcher, this.viewportSource).map((n) => {
           const alternative = matchedAlternative(n, p.matcher);
           return alternative === undefined ? summarize(n, viewport) : { ...summarize(n, viewport), alternative };
         }),
@@ -622,9 +624,9 @@ export class AgentRuntime {
         if (!(e instanceof QuiescoError) || e.errorName !== 'SYNC_TIMEOUT') throw e;
         busy = e;
       }
-      const found = findAll(this.adapter.getHostRoots(), matcher);
+      const found = findAll(this.adapter.getHostRoots(), matcher, this.viewportSource);
       if (found.length > 1) {
-        throw new QuiescoError('MULTIPLE_MATCHES', `${found.length} elements match ${describeMatcher(matcher)}; add \`index\` or a more specific matcher`, {
+        throw new QuiescoError('MULTIPLE_MATCHES', `${found.length} elements match ${describeMatcher(matcher)}; add \`visible: true\`, \`index\` or a more specific matcher`, {
           matcher,
           matches: found.map((n) => this.summarize(n)),
         });
@@ -649,7 +651,7 @@ export class AgentRuntime {
       if (visible) return node;
       if (busy !== null || this.clock.now() >= deadline) {
         const target = describeMatcher(matcher);
-        let message = node === undefined ? `No element matches ${target}` : `The element exists but is not visible: ${target}`;
+        let message = node === undefined ? `No element matches ${target}${swappedTextLabelHint(this.adapter.getHostRoots(), matcher, this.viewportSource)}` : `The element exists but is not visible: ${target}`;
         const reason = shown === undefined ? null : invisibleReason(shown, this.adapter.viewport());
         if (reason !== null) message += `: ${reason}`;
         message += this.whereSuffix();
@@ -885,7 +887,7 @@ export class AgentRuntime {
       const before = scrollable.offset();
       if (programmatic) js.scrollToEdge(scrollable, edge);
       // Real input: fling (a fast swipe with momentum), like a user heading for the end.
-      else await performer.swipe(findAll(this.adapter.getHostRoots(), matcher)[0] ?? node, EDGE_FINGER[edge], 'fast');
+      else await performer.swipe(findAll(this.adapter.getHostRoots(), matcher, this.viewportSource)[0] ?? node, EDGE_FINGER[edge], 'fast');
       await this.syncIfNeeded(opts);
       const after = scrollable.offset();
       if (Math.abs(after.x - before.x) < 1 && Math.abs(after.y - before.y) < 1) break;
@@ -1030,7 +1032,7 @@ export class AgentRuntime {
     const horizontal = vp != null && content != null && content.width > vp.width + 1 && content.height <= vp.height + 1;
     const visibleTargets = (centered: boolean): HostNode[] => {
       const viewport = this.adapter.viewport();
-      const visible = findAll(this.adapter.getHostRoots(), target).filter((n) => (centered ? isCenterVisible(n, viewport) : isVisible(n, viewport)));
+      const visible = findAll(this.adapter.getHostRoots(), target, this.viewportSource).filter((n) => (centered ? isCenterVisible(n, viewport) : isVisible(n, viewport)));
       if (visible.length > 1) {
         throw new QuiescoError('MULTIPLE_MATCHES', `${visible.length} elements match ${describeMatcher(target)}`, { matcher: target, matches: visible.map((n) => this.summarize(n)) });
       }
@@ -1049,7 +1051,7 @@ export class AgentRuntime {
         const stepSync = this.syncSpent;
         const stepDeadline = stepStart + timeoutMs;
         const before = scrollable?.offset();
-        const current = findAll(this.adapter.getHostRoots(), container)[0] ?? containerNode;
+        const current = findAll(this.adapter.getHostRoots(), container, this.viewportSource)[0] ?? containerNode;
         let after: { x: number; y: number } | undefined;
         try {
           const full = vp == null ? undefined : (horizontal ? vp.width : vp.height) * SCROLL_TO_STEP;
@@ -1113,7 +1115,7 @@ export class AgentRuntime {
     }
     /** The target again after a scroll (hosts are read anew; a list may have rendered it again). */
     const again = (): HostNode => {
-      const found = findAll(this.adapter.getHostRoots(), target);
+      const found = findAll(this.adapter.getHostRoots(), target, this.viewportSource);
       if (found.length > 1) throw new QuiescoError('MULTIPLE_MATCHES', `${found.length} elements match ${describeMatcher(target)}`, { matcher: target, matches: found.map((n) => this.summarize(n)) });
       const one = found[0];
       if (one === undefined) throw new QuiescoError('ELEMENT_NOT_FOUND', `${describeMatcher(target)} disappeared while scrolling to it (a virtualized list unmounted it?)${this.whereSuffix()}`, { matcher: target });
@@ -1356,10 +1358,11 @@ export class AgentRuntime {
       if (this.clock.now() >= deadline) {
         let message = assertionMessage(spec, ev, timeoutMs, describeMatcher(spec.matcher));
         if (spec.type === 'visible' && ev.actual === 'not visible') {
-          const node = findAll(this.adapter.getHostRoots(), spec.matcher)[0];
+          const node = findAll(this.adapter.getHostRoots(), spec.matcher, this.viewportSource)[0];
           const reason = node === undefined ? null : invisibleReason(node, this.adapter.viewport());
           if (reason !== null) message += `: ${reason}`;
         }
+        if (ev.elements.length === 0 && spec.type !== 'notExists' && spec.type !== 'notVisible') message += swappedTextLabelHint(this.adapter.getHostRoots(), spec.matcher, this.viewportSource);
         message += this.whereSuffix();
         throw new QuiescoError('ASSERTION_FAILED', message, {
           expected: ev.expected,

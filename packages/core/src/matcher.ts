@@ -26,12 +26,18 @@ export interface ElementQuery {
   not?: ElementQuery | string;
   /**
    * The element matches at least one of these (and this matcher's other fields): "the list, the empty
-   * message or the error". An alternative takes no `within` / `index`; the outer matcher does. The
+   * message or the error". An alternative takes no `within` / `visible` / `index`; the outer matcher does. The
    * result's `alternative` is the index of the one that matched.
    */
   anyOf?: readonly (ElementQuery | string)[];
   /** Inside the single element matched by this matcher (Detox `withAncestor`). */
   within?: ElementQuery | string;
+  /**
+   * Only elements that are visible (`true`) or not (`false`), as `expectVisible` decides: on screen, not
+   * hidden by style, not on a screen kept mounted below the current one. Applied before `index`, so
+   * `{ id: 'likeBtn', visible: true, index: 0 }` is the first visible one.
+   */
+  visible?: boolean;
   /** n-th match (0-based) in render order, the same order on every platform. */
   index?: number;
 }
@@ -55,11 +61,12 @@ export function toMatcher(input: MatcherInput): Matcher {
   if (input.anyOf !== undefined) {
     if (!Array.isArray(input.anyOf) || input.anyOf.length === 0) throw new TypeError('anyOf must be a list of at least one matcher');
     m.anyOf = input.anyOf.map((a: ElementQuery | string) => {
-      if (typeof a !== 'string' && (a.within !== undefined || a.index !== undefined)) throw new TypeError('an anyOf alternative takes no within / index: put them on the matcher that has the anyOf');
+      if (typeof a !== 'string' && (a.within !== undefined || a.index !== undefined || a.visible !== undefined)) throw new TypeError('an anyOf alternative takes no within / index / visible: put them on the matcher that has the anyOf');
       return toMatcher(a);
     });
   }
   if (input.within !== undefined) m.within = toMatcher(input.within);
+  if (input.visible !== undefined) m.visible = input.visible;
   if (input.index !== undefined) m.index = input.index;
   return m;
 }
