@@ -4,9 +4,9 @@
  * error would block taps there in every later scenario. Expo's own LogBox UI (@expo/log-box) only replaces
  * the views and keeps React Native's LogBoxData, so these calls clear it too. Release builds: no-ops.
  */
-import type { LogBoxLike } from './logbox';
+import type { LogBoxLike } from './logbox-like';
 
-export type { LogBoxLike } from './logbox';
+export type { LogBoxLike } from './logbox-like';
 
 declare const require: (id: string) => unknown;
 
