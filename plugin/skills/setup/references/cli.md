@@ -103,6 +103,11 @@ is still there; `--force` builds anyway. Release builds embed the JS bundle and 
 by hand in them are lost. Use it after removing a native module or when the native project is in a bad
 state; it always builds.
 
+With Expo, a derived data directory inside `ios/` (`ios/build/...`, what `init` writes) goes with it when
+`ios/` is generated again: by `--clean`, or by `expo prebuild` when it finds the project incomplete. To keep
+a Debug and a Release build side by side, put the derived data outside `ios/`, for example
+`binaryPath: 'build/ios/Build/Products/Release-iphonesimulator/MyApp.app'`.
+
 ## Projects without Expo {#without-expo}
 
 In a React Native project without Expo (no `expo` in `package.json`), `init`, `build` and `doctor` work on

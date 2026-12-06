@@ -17,6 +17,9 @@ await app.tap({ role: 'button', text: 'Save' });
 
 On the web, `testID` is rendered as `data-testid`; matchers do not change.
 
+The object form is the type `ElementQuery`, and a target is a `MatcherInput` (`ElementQuery | string`).
+Both come from `@quiesco/core`, for helpers of your own that take a matcher.
+
 ## Matcher fields {#fields}
 
 ### `id` {#id}
@@ -40,6 +43,11 @@ await app.tap({ text: 'Sign in' });
 
 await app.expectVisible({ text: /saved \d+ items/i });
 ```
+
+A native text component that hands its text to the native view in a `text` prop, not as children
+(react-native-uitextview), has that text too. An element with only an accessibility label has no text:
+match it with [`label`](#label). When nothing matches, the error says so if the text is some element's
+label (or the label some element's text).
 
 ### `label` {#label}
 
@@ -107,7 +115,7 @@ if (shown.alternative === 1) {
 ```
 
 The matcher's other fields apply as well (`{ type: SemanticType.button, anyOf: [...] }`: a button that is
-one of them), and `within` / `index` go on the matcher that has the `anyOf`, not on an alternative. An
+one of them), and `within` / `visible` / `index` go on the matcher that has the `anyOf`, not on an alternative. An
 alternative with `text` gives the deepest element with that text, like [`text`](#text) does on its own.
 
 ### `within` {#within}
@@ -119,10 +127,23 @@ The element is inside the single element matched by this matcher (Detox `withAnc
 await app.tap({ text: 'Delete', within: 'todo-item-3' });
 ```
 
+### `visible` {#visible}
+
+Only elements that are visible (`true`) or not (`false`), by the same rules as `expectVisible`
+([visibility](#visibility)). Apps often keep copies of an element that are not on screen: the screens
+below the current one in a stack, a header rendered twice, the other pages of a pager. `visible: true`
+leaves them out, and `index` counts only what is left.
+
+```ts
+// the like button of the first post on screen, not of a screen below
+await app.tap({ id: 'likeBtn', visible: true, index: 0 });
+```
+
 ### `index` {#index}
 
-The n-th match, counting from `0`, in render order. The order is the same on every platform (Detox's
-`atIndex` order differs between iOS and Android).
+The n-th match, counting from `0`, in render order, after [`visible`](#visible). The order is the same on
+every platform (Detox's `atIndex` order differs between iOS and Android). Render order is not always the
+order on screen: rows a list places with `transform` are drawn where the transform puts them.
 
 ```ts
 // the first of several todo rows

@@ -15,6 +15,8 @@ await app.tap({ role: 'button', text: 'Save' });
 
 Webでは`testID`は`data-testid`として描画されます。マッチャーは変わりません。
 
+オブジェクト形式の型は`ElementQuery`、ターゲットの型は`MatcherInput`（`ElementQuery | string`）です。どちらも`@quiesco/core`から使えるので、マッチャーを受け取る自前のヘルパーに使えます。
+
 ## マッチャーのフィールド {#fields}
 
 ### `id` {#id}
@@ -37,6 +39,8 @@ await app.tap({ text: 'Sign in' });
 
 await app.expectVisible({ text: /saved \d+ items/i });
 ```
+
+文字を子要素ではなく`text` propでネイティブビューに渡すネイティブのテキストコンポーネント（react-native-uitextviewなど）も、その文字をテキストとして持ちます。アクセシビリティラベルしかない要素はテキストを持たないので、[`label`](#label)でマッチさせます。何もマッチしないとき、その文字がどれかの要素のラベルなら（またはラベルがどれかの要素のテキストなら）、エラーがそのことを示します。
 
 ### `label` {#label}
 
@@ -99,7 +103,7 @@ if (shown.alternative === 1) {
 }
 ```
 
-マッチャーのほかのフィールドも一緒に効きます（`{ type: SemanticType.button, anyOf: [...] }`：候補のどれかであるボタン）。`within` / `index`は候補ではなく、`anyOf`を持つマッチャーに書きます。`text`を持つ候補は、[`text`](#text)を単独で使うときと同じく、そのテキストを持つ最も深い要素を返します。
+マッチャーのほかのフィールドも一緒に効きます（`{ type: SemanticType.button, anyOf: [...] }`：候補のどれかであるボタン）。`within` / `visible` / `index`は候補ではなく、`anyOf`を持つマッチャーに書きます。`text`を持つ候補は、[`text`](#text)を単独で使うときと同じく、そのテキストを持つ最も深い要素を返します。
 
 ### `within` {#within}
 
@@ -110,9 +114,18 @@ if (shown.alternative === 1) {
 await app.tap({ text: 'Delete', within: 'todo-item-3' });
 ```
 
+### `visible` {#visible}
+
+見えている要素（`true`）か、見えていない要素（`false`）だけを残します。判定のルールは`expectVisible`と同じです（[可視性](#visibility)）。アプリには、画面に出ていない同じ要素がよくあります。スタックで今の画面の下にある画面、2つ描画されたヘッダー、pagerのほかのページなどです。`visible: true`はそれらを除き、`index`は残った要素だけを数えます。
+
+```ts
+// 下の画面のものではなく、画面に出ている最初の投稿のいいねボタン
+await app.tap({ id: 'likeBtn', visible: true, index: 0 });
+```
+
 ### `index` {#index}
 
-`0`から数えてn番目のマッチで、描画順に従います。順序はどのプラットフォームでも同じです（Detoxの`atIndex`の順序はiOSとAndroidで異なります）。
+`0`から数えてn番目のマッチで、描画順に従い、[`visible`](#visible)の後に数えます。順序はどのプラットフォームでも同じです（Detoxの`atIndex`の順序はiOSとAndroidで異なります）。描画順が画面上の順序と同じとは限りません。リストが`transform`で配置した行は、transformで移した位置に表示されます。
 
 ```ts
 // 複数あるtodo行のうち最初のもの
