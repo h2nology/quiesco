@@ -4,7 +4,7 @@
  * - Only HostComponent fibers become nodes; composite fibers are transparent.
  * - Text = HostText fibers + `memoizedProps.children` (string/number) of hosts WITHOUT child fibers
  *   (react-dom's shouldSetTextContent case; reading it only when there are no child fibers avoids
- *   double counting on Fabric).
+ *   double counting on Fabric). Native: else a string `text` prop of such a host (HostPlatform.propText).
  * - HostSingleton (html/head/body) is transparent; HostHoistable (<title>, <link>, ...) is skipped.
  */
 import type { Rect } from '@quiesco/protocol';
@@ -259,10 +259,11 @@ function isHostBoundary(f: Fiber): boolean {
   return f.tag === WorkTag.HostComponent || f.tag === WorkTag.HostRoot || f.tag === WorkTag.HostPortal;
 }
 
-function stringChildren(fiber: Fiber): string {
+function stringChildren(fiber: Fiber, platform: HostPlatform, type: string): string {
   if (fiber.child !== null || !isObject(fiber.memoizedProps)) return '';
   const c = fiber.memoizedProps['children'];
-  return typeof c === 'string' || typeof c === 'number' ? String(c) : '';
+  if (typeof c === 'string' || typeof c === 'number') return String(c);
+  return platform.propText?.(type, fiber.memoizedProps) ?? '';
 }
 
 /** Text gathered while collecting the host nodes below one parent host. */
@@ -295,7 +296,7 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
     switch (f.tag) {
       case WorkTag.HostComponent: {
         const node = new Node(f, platform, parent, viaComponent, viaPortal);
-        const mine = stringChildren(f);
+        const mine = stringChildren(f, platform, node.type);
         const inner: TextAcc = { text: mine, own: mine, display: mine, lastBlock: false, run: mine.length };
         collect(f.child, node, platform, node.children, inner);
         node.runStart = acc.run;

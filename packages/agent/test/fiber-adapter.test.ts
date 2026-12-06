@@ -214,6 +214,23 @@ describe('host tree (native)', () => {
     expect(row?.children[2]?.displayText).toBe('2012年5月20日（14 岁）');
   });
 
+  it('a leaf host that passes its text in a `text` prop has that text (react-native-uitextview); a text input does not', () => {
+    const { adapter, target } = setup();
+    renderWith(
+      target,
+      makeRoot(
+        host('RCTView', { testID: 'bio' },
+          host('RNUITextView', {}, host('RNUITextViewChild', { text: 'One cool ' }), host('RNUITextViewChild', { text: 'hacker' })),
+          host('RCTSinglelineTextInputView', { text: 'typed', testID: 'input' }),
+        ),
+      ),
+    );
+    const [bio] = adapter.getHostRoots();
+    expect(bio?.children[0]?.text).toBe('One cool hacker');
+    expect(bio?.children[0]?.children.map((c) => c.ownText)).toEqual(['One cool ', 'hacker']);
+    expect(bio?.children[1]?.text).toBe('');
+  });
+
   it('flags display:none and opacity:0 from (nested) style arrays', () => {
     const { adapter, target } = setup();
     renderWith(target, makeRoot(

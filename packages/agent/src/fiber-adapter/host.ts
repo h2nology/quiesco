@@ -24,6 +24,12 @@ export interface HostPlatform {
    * continues its parent's text, while separate texts are separate blocks (display text, issue #33).
    */
   inlineText(type: string): boolean;
+  /**
+   * Text a leaf host hands to its native view in a prop instead of as children: a string `text` prop
+   * (react-native-uitextview's RNUITextViewChild, other native text components). Not for text inputs,
+   * whose text is their value. Absent on the web, where the DOM holds the text.
+   */
+  propText?(type: string, props: Record<string, unknown>): string;
   /** Whether the host has the input focus. */
   isFocused(fiber: Fiber): boolean;
   /** Focus the host (text inputs); false when it has no way to be focused. */
@@ -161,6 +167,7 @@ export function nativePlatform(deps: PlatformDeps): HostPlatform {
     zIndex: (_fiber, p) => zIndexOf(flattenStyle(p['style'])['zIndex']),
     // <Text> inside a <Text> renders NativeVirtualText.
     inlineText: (type) => type === 'RCTVirtualText',
+    propText: (type, p) => (NATIVE_TEXT_INPUTS.has(type) ? '' : (str(p['text']) ?? '')),
     isFocused(fiber) {
       const focused = focusedElement(deps);
       return focused !== null && focused !== undefined && focused === publicInstance(fiber);
