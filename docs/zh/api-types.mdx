@@ -34,10 +34,12 @@ interface ElementQuery {
   has?: ElementQuery | string;
   /** 元素自身不匹配。 */
   not?: ElementQuery | string;
-  /** 元素与其中至少一个相符（同时满足该匹配器的其他字段）：「列表、空提示或错误提示」。备选里不能写 `within` / `index`，它们写在外层匹配器上。结果的 `alternative` 是相符的那个备选的序号。 */
+  /** 元素与其中至少一个相符（同时满足该匹配器的其他字段）：「列表、空提示或错误提示」。备选里不能写 `within` / `visible` / `index`，它们写在外层匹配器上。结果的 `alternative` 是相符的那个备选的序号。 */
   anyOf?: readonly (ElementQuery | string)[];
   /** 位于该匹配器匹配到的唯一元素内部（Detox 的 `withAncestor`）。 */
   within?: ElementQuery | string;
+  /** 只保留可见（`true`）或不可见（`false`）的元素，按 `expectVisible` 的规则判断：在屏幕上、没有被样式隐藏、不在当前页面下面仍挂载着的页面上。在 `index` 之前应用，所以 `{ id: 'likeBtn', visible: true, index: 0 }` 是第一个可见的元素。 */
+  visible?: boolean;
   /** 第 n 个匹配（从 0 开始），按渲染顺序，在所有平台上顺序相同。 */
   index?: number;
 }

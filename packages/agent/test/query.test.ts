@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { QuiescoError } from '../src/errors';
-import { describeMatcher, findAll, getTree, isVisible, matchedAlternative, resolveOne, serializableProps, structureLines, summarize } from '../src/query';
+import { describeMatcher, findAll, getTree, swappedTextLabelHint, isVisible, matchedAlternative, resolveOne, serializableProps, structureLines, summarize } from '../src/query';
 import { node, tree } from './helpers/nodes';
 
 const VIEWPORT = { width: 400, height: 800 };
@@ -87,6 +87,38 @@ describe('Matcher', () => {
     expect(findAll(roots, { id: 'row', index: 1 }).map((n) => n.text)).toEqual(['Walk dog']);
     expect(findAll(roots, { id: 'row', index: 5 })).toEqual([]);
     expect(findAll(roots, { text: 'Walk dog', within: { id: 'row', index: 1 } })).toHaveLength(1);
+  });
+
+  it('visible keeps the elements expectVisible would call visible, before index (a header rendered twice, a screen below)', () => {
+    const roots = tree({
+      testID: 'screen',
+      rect: { x: 0, y: 0, width: 400, height: 800 },
+      children: [
+        { testID: 'edit', hidden: true, rect: { x: 0, y: 0, width: 100, height: 40 } },
+        { testID: 'edit', rect: { x: 0, y: 900, width: 100, height: 40 } },
+        { testID: 'edit', rect: { x: 0, y: 100, width: 100, height: 40 } },
+      ],
+    });
+    const vp = () => VIEWPORT;
+    const all = findAll(roots, { id: 'edit' });
+    expect(findAll(roots, { id: 'edit', visible: true }, vp)).toEqual([all[2]]);
+    expect(findAll(roots, { id: 'edit', visible: true, index: 0 }, vp)).toEqual([all[2]]);
+    expect(findAll(roots, { id: 'edit', visible: false }, vp)).toEqual([all[0], all[1]]);
+    // without a viewport only style and clipping count: the one below the window is visible too
+    expect(findAll(roots, { id: 'edit', visible: true })).toEqual([all[1], all[2]]);
+    expect(resolveOne(roots, { id: 'edit', visible: true }, undefined, vp)).toBe(all[2]);
+    expect(describeMatcher({ id: 'edit', visible: true, index: 0 })).toBe('{ id: "edit", visible: true, index: 0 }');
+  });
+
+  it('nothing matches: says when the text is an accessibility label, or the label a text', () => {
+    const roots = tree({ testID: 'screen', children: [
+      { testID: 'pin', role: 'button', label: 'Pin to Home' },
+      { type: 'RCTText', text: 'New list' },
+    ] });
+    expect(swappedTextLabelHint(roots, { text: 'Pin to Home' })).toBe('; an element has "Pin to Home" as its accessibility label: match it with { label: "Pin to Home" }');
+    expect(swappedTextLabelHint(roots, { label: 'New list' })).toBe('; an element has "New list" as its text: match it with { text: "New list" }');
+    expect(swappedTextLabelHint(roots, { text: 'Nothing' })).toBe('');
+    expect(swappedTextLabelHint(roots, { text: 'Pin to Home', label: 'x' })).toBe('');
   });
 
   it('within must resolve to exactly one element', () => {

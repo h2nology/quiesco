@@ -79,7 +79,7 @@ export function evaluate(roots: readonly HostNode[], spec: AssertionSpec, viewpo
 function evaluatePositive(roots: readonly HostNode[], spec: AssertionSpec, viewport: Viewport | null): Evaluation {
   let nodes: HostNode[];
   try {
-    nodes = findAll(roots, spec.matcher);
+    nodes = findAll(roots, spec.matcher, () => viewport);
   } catch (e) {
     // `within` did not resolve to exactly one element: same as "no match" for this evaluation.
     if (!(e instanceof QuiescoError)) throw e;

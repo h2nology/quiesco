@@ -214,6 +214,38 @@ describe('host tree (native)', () => {
     expect(row?.children[2]?.displayText).toBe('2012年5月20日（14 岁）');
   });
 
+  it('a leaf host that passes its text in a `text` prop has that text (react-native-uitextview); a text input does not', () => {
+    const { adapter, target } = setup();
+    renderWith(
+      target,
+      makeRoot(
+        host('RCTView', { testID: 'bio' },
+          host('RNUITextView', {}, host('RNUITextViewChild', { text: 'One cool ' }), host('RNUITextViewChild', { text: 'hacker' })),
+          host('RCTSinglelineTextInputView', { text: 'typed', testID: 'input' }),
+        ),
+      ),
+    );
+    const [bio] = adapter.getHostRoots();
+    expect(bio?.children[0]?.text).toBe('One cool hacker');
+    expect(bio?.children[0]?.children.map((c) => c.ownText)).toEqual(['One cool ', 'hacker']);
+    expect(bio?.children[1]?.text).toBe('');
+  });
+
+  it('measures a text-prop child (0×0, its parent draws the text) where its parent is', () => {
+    const { adapter, target } = setup();
+    const zero = { x: 16, y: 298, width: 0, height: 0 };
+    renderWith(target, makeRoot(
+      host('RNUITextView', { __rect: { x: 16, y: 298, width: 370, height: 20 } }, host('RNUITextViewChild', { text: 'One cool hacker', __rect: zero })),
+      host('RNUITextView', { __rect: zero }, host('RNUITextViewChild', { text: 'nowhere', __rect: zero })),
+      host('RCTView', { __rect: { x: 0, y: 0, width: 50, height: 50 } }, host('RCTView', { __rect: zero })),
+    ));
+    const [drawn, undrawn, view] = adapter.getHostRoots();
+    expect(drawn?.children[0]?.measure()).toEqual({ x: 16, y: 298, width: 370, height: 20 });
+    expect(undrawn?.children[0]?.measure()).toEqual(zero);
+    // only text children: an empty view stays without size
+    expect(view?.children[0]?.measure()).toEqual(zero);
+  });
+
   it('flags display:none and opacity:0 from (nested) style arrays', () => {
     const { adapter, target } = setup();
     renderWith(target, makeRoot(

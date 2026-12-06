@@ -40,12 +40,18 @@ interface ElementQuery {
   not?: ElementQuery | string;
   /**
    * The element matches at least one of these (and this matcher's other fields): "the list, the empty
-   * message or the error". An alternative takes no `within` / `index`; the outer matcher does. The
+   * message or the error". An alternative takes no `within` / `visible` / `index`; the outer matcher does. The
    * result's `alternative` is the index of the one that matched.
    */
   anyOf?: readonly (ElementQuery | string)[];
   /** Inside the single element matched by this matcher (Detox `withAncestor`). */
   within?: ElementQuery | string;
+  /**
+   * Only elements that are visible (`true`) or not (`false`), as `expectVisible` decides: on screen, not
+   * hidden by style, not on a screen kept mounted below the current one. Applied before `index`, so
+   * `{ id: 'likeBtn', visible: true, index: 0 }` is the first visible one.
+   */
+  visible?: boolean;
   /** n-th match (0-based) in render order, the same order on every platform. */
   index?: number;
 }

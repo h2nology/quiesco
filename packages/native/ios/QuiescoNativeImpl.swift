@@ -1037,8 +1037,6 @@ final class KeyboardMotion {
     pending = nil
     touch()
   }
-  /** Between UIKeyboardWillShow and UIKeyboardDidHide. */
-  private(set) var visible = false
   /**
    * iOS ignores touches outside the keyboard shortly after keyboard activity (typing, the keyboard
    * appearing or changing): measured on iOS 27, a tap 0 ms after typing is dropped, 300 ms later it
@@ -1053,19 +1051,20 @@ final class KeyboardMotion {
     lastActivity = CACurrentMediaTime()
   }
 
-  /** Within the quiet period after keyboard activity, while the keyboard is shown. */
+  /**
+   * Within the quiet period after keyboard activity. Also when no software keyboard is shown (it does
+   * not always come up, e.g. for a text input in a pageSheet Modal): a tap ~100 ms after typing there
+   * was dropped too.
+   */
   var recentlyActive: Bool {
-    visible && CACurrentMediaTime() - lastActivity < Self.quietSeconds
+    CACurrentMediaTime() - lastActivity < Self.quietSeconds
   }
   private var observers: [NSObjectProtocol] = []
 
   func start() {
     guard observers.isEmpty else { return }
     let center = NotificationCenter.default
-    observers.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] note in
-      self?.visible = true
-      self?.willMove("willShow", note)
-    })
+    observers.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] note in self?.willMove("willShow", note) })
     observers.append(center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] note in self?.willMove("willHide", note) })
     observers.append(center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in self?.didMove() })
     // The keyboard also changes height while shown (e.g. a secure field switches the suggestion bar).
@@ -1074,10 +1073,7 @@ final class KeyboardMotion {
       self?.willMove(self?.pending ?? "willChangeFrame", note)
     })
     observers.append(center.addObserver(forName: UIResponder.keyboardDidChangeFrameNotification, object: nil, queue: .main) { [weak self] _ in self?.didMove() })
-    observers.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
-      self?.visible = false
-      self?.didMove()
-    })
+    observers.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in self?.didMove() })
   }
 }
 

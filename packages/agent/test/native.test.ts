@@ -236,6 +236,41 @@ describe('nativePerformer', () => {
     await a;
   });
 
+  it('iOS: UIKit\'s hit test decides; a cover only React\'s layout sees (transform, pager page off screen) does not fail the tap', async () => {
+    const roots = tree(
+      { testID: 'btn', tag: 7, rect: { x: 0, y: 0, width: 100, height: 40 } },
+      { type: 'RCTView', tag: 8, rect: { x: 0, y: 0, width: 400, height: 60 } },
+    );
+    const b = bridge([{ hitTags: [7, 1] }]);
+    const { p } = setup(b, roots);
+    const r = p.tap(roots[0]!);
+    await vi.advanceTimersByTimeAsync(100);
+    await r;
+    expect(b.tap).toHaveBeenCalledTimes(1);
+
+    // UIKit sees the cover too: obscured, named from React's side
+    const covered = bridge([{ windowHasFocus: false, hitTags: [8, 1] }]);
+    const c = setup(covered, roots);
+    const rc = c.p.tap(roots[0]!);
+    const ac = expect(rc).rejects.toMatchObject({ errorName: 'ELEMENT_OBSCURED' });
+    await vi.advanceTimersByTimeAsync(100);
+    await ac;
+    expect(covered.tap).not.toHaveBeenCalled();
+  });
+
+  it('an anonymous cover is described by its place, its component and the nearest ancestor with a testID', async () => {
+    const roots = tree(
+      { testID: 'btn', tag: 7, rect: { x: 0, y: 0, width: 100, height: 40 } },
+      { testID: 'pager', rect: { x: 0, y: 0, width: 400, height: 800 }, children: [{ type: 'RCTView', ownerNames: ['PagerPage'], rect: { x: 0, y: 0, width: 400, height: 60 } }] },
+    );
+    const b = bridge();
+    const { p } = setup(b, roots);
+    const r = p.tap(roots[0]!);
+    const a = expect(r).rejects.toMatchObject({ errorName: 'ELEMENT_OBSCURED', message: expect.stringContaining('<RCTView> (at x=0 y=0 400x60, rendered by PagerPage, inside testID="pager")') });
+    await vi.advanceTimersByTimeAsync(100);
+    await a;
+  });
+
   it('keeps waiting while the native side reports settling (iOS view controller transition), even if the view does not move', async () => {
     const b = bridge([{ settling: true }, { settling: true }, { settling: true }, { settling: false }]);
     const { p, target } = setup(b);

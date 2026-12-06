@@ -15,6 +15,8 @@ await app.tap({ role: 'button', text: 'Save' });
 
 在 web 上，`testID` 渲染为 `data-testid`；匹配器不变。
 
+对象形式的类型是 `ElementQuery`，目标的类型是 `MatcherInput`（`ElementQuery | string`）。两者都从 `@quiesco/core` 导出，可用于自己编写的、接收匹配器的辅助函数。
+
 ## 匹配器字段 {#fields}
 
 ### `id` {#id}
@@ -37,6 +39,8 @@ await app.tap({ text: 'Sign in' });
 
 await app.expectVisible({ text: /saved \d+ items/i });
 ```
+
+有些原生文本组件不是把文字作为子节点，而是通过 `text` prop 交给原生视图（例如 react-native-uitextview），这样的文字同样算作元素的文本。只有无障碍标签的元素没有文本，要用 [`label`](#label) 匹配。没有元素匹配时，如果这段文字是某个元素的 label（或这个 label 是某个元素的文本），错误信息会指出来。
 
 ### `label` {#label}
 
@@ -99,7 +103,7 @@ if (shown.alternative === 1) {
 }
 ```
 
-匹配器的其他字段同样生效（`{ type: SemanticType.button, anyOf: [...] }`：是其中之一的按钮）；`within` / `index` 写在带 `anyOf` 的匹配器上，不写在备选里。带 `text` 的备选返回带有该文本的最深层元素，和单独使用 [`text`](#text) 时一样。
+匹配器的其他字段同样生效（`{ type: SemanticType.button, anyOf: [...] }`：是其中之一的按钮）；`within` / `visible` / `index` 写在带 `anyOf` 的匹配器上，不写在备选里。带 `text` 的备选返回带有该文本的最深层元素，和单独使用 [`text`](#text) 时一样。
 
 ### `within` {#within}
 
@@ -110,9 +114,18 @@ if (shown.alternative === 1) {
 await app.tap({ text: 'Delete', within: 'todo-item-3' });
 ```
 
+### `visible` {#visible}
+
+只保留可见（`true`）或不可见（`false`）的元素，判断规则和 `expectVisible` 相同（[可见性](#visibility)）。App 里常有不在屏幕上的同一元素：导航栈里当前页面下面的页面、渲染了两份的头部、pager 的其他页。`visible: true` 会把它们排除，`index` 只在剩下的元素里计数。
+
+```ts
+// 屏幕上第一条帖子的点赞按钮，而不是下层页面上的
+await app.tap({ id: 'likeBtn', visible: true, index: 0 });
+```
+
 ### `index` {#index}
 
-第 n 个匹配，从 `0` 开始，按渲染顺序计数。该顺序在所有平台上都相同（Detox 的 `atIndex` 顺序在 iOS 和 Android 之间不同）。
+第 n 个匹配，从 `0` 开始，按渲染顺序计数，在 [`visible`](#visible) 之后计算。该顺序在所有平台上都相同（Detox 的 `atIndex` 顺序在 iOS 和 Android 之间不同）。渲染顺序不一定是屏幕上的顺序：列表用 `transform` 摆放的行，显示在 transform 移到的位置。
 
 ```ts
 // 多个待办行中的第一个

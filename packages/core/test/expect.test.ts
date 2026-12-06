@@ -44,8 +44,13 @@ describe('toMatcher() (Phase 6.1 fields)', () => {
       within: { id: 'app' },
     });
     expect(() => toMatcher({ anyOf: [] })).toThrow(/at least one matcher/);
-    expect(() => toMatcher({ anyOf: [{ id: 'a', index: 0 }] })).toThrow(/no within \/ index/);
-    expect(() => toMatcher({ anyOf: [{ id: 'a', within: 'b' }] })).toThrow(/no within \/ index/);
+    expect(() => toMatcher({ anyOf: [{ id: 'a', index: 0 }] })).toThrow(/no within \/ index \/ visible/);
+    expect(() => toMatcher({ anyOf: [{ id: 'a', within: 'b' }] })).toThrow(/no within \/ index \/ visible/);
+    expect(() => toMatcher({ anyOf: [{ id: 'a', visible: true }] })).toThrow(/no within \/ index \/ visible/);
+  });
+
+  it('visible passes through, next to index', () => {
+    expect(toMatcher({ id: 'likeBtn', visible: true, index: 1 })).toEqual({ id: 'likeBtn', visible: true, index: 1 });
   });
 });
 

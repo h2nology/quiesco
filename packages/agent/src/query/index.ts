@@ -1,4 +1,4 @@
-export { describeMatcher, findAll, findAllIgnoringIndex, matchedAlternative, matchesSelf, resolveOne, toRegExp } from './matcher';
+export { describeMatcher, findAll, findAllIgnoringIndex, matchedAlternative, matchesSelf, resolveOne, swappedTextLabelHint, toRegExp } from './matcher';
 export type { Summarizer } from './matcher';
 export { getTree, listElements, serializableProps, structureLines, summarize, toJsonValue, toTreeNode } from './tree';
 export { hiddenByAncestorStyle, intersectsViewport, invisibleReason, isCenterVisible, screenNotOnTop, isVisible, sizedAncestor, visibleCenterPoint, visiblePart, visibleRatio } from './visibility';

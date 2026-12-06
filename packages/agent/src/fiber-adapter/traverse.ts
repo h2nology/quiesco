@@ -4,7 +4,7 @@
  * - Only HostComponent fibers become nodes; composite fibers are transparent.
  * - Text = HostText fibers + `memoizedProps.children` (string/number) of hosts WITHOUT child fibers
  *   (react-dom's shouldSetTextContent case; reading it only when there are no child fibers avoids
- *   double counting on Fabric).
+ *   double counting on Fabric). Native: else a string `text` prop of such a host (HostPlatform.propText).
  * - HostSingleton (html/head/body) is transparent; HostHoistable (<title>, <link>, ...) is skipped.
  */
 import type { Rect } from '@quiesco/protocol';
@@ -35,6 +35,8 @@ class Node implements HostNode {
    */
   runStart = 0;
   runLength = 0;
+  /** Its text came from a `text` prop (HostPlatform.propText): a virtual child its parent draws. */
+  textFromProp = false;
 
   constructor(
     private readonly fiber: Fiber,
@@ -79,6 +81,12 @@ class Node implements HostNode {
   measure(): Rect | null {
     const own = this.platform.measure(this.fiber);
     if (own !== null && own.width > 0 && own.height > 0) return own;
+    // react-native-uitextview's RNUITextViewChild has no frame of its own (0×0): its parent draws the
+    // text, so the text is where the parent is.
+    if (this.textFromProp && this.parent !== null) {
+      const at = this.parent.measure();
+      if (at !== null && at.width > 0 && at.height > 0) return at;
+    }
     // Issue #136: a text nested in a text has no view, so no rect of its own.
     const run = this.runInParagraph();
     if (run === null) return own;
@@ -259,10 +267,12 @@ function isHostBoundary(f: Fiber): boolean {
   return f.tag === WorkTag.HostComponent || f.tag === WorkTag.HostRoot || f.tag === WorkTag.HostPortal;
 }
 
-function stringChildren(fiber: Fiber): string {
-  if (fiber.child !== null || !isObject(fiber.memoizedProps)) return '';
+function stringChildren(fiber: Fiber, platform: HostPlatform, type: string): { text: string; fromProp: boolean } {
+  if (fiber.child !== null || !isObject(fiber.memoizedProps)) return { text: '', fromProp: false };
   const c = fiber.memoizedProps['children'];
-  return typeof c === 'string' || typeof c === 'number' ? String(c) : '';
+  if (typeof c === 'string' || typeof c === 'number') return { text: String(c), fromProp: false };
+  const text = platform.propText?.(type, fiber.memoizedProps) ?? '';
+  return { text, fromProp: text !== '' };
 }
 
 /** Text gathered while collecting the host nodes below one parent host. */
@@ -295,7 +305,8 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
     switch (f.tag) {
       case WorkTag.HostComponent: {
         const node = new Node(f, platform, parent, viaComponent, viaPortal);
-        const mine = stringChildren(f);
+        const { text: mine, fromProp } = stringChildren(f, platform, node.type);
+        node.textFromProp = fromProp;
         const inner: TextAcc = { text: mine, own: mine, display: mine, lastBlock: false, run: mine.length };
         collect(f.child, node, platform, node.children, inner);
         node.runStart = acc.run;

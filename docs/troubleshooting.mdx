@@ -67,6 +67,11 @@ Typical causes: a dialog or sheet still open, a toast, content under a transluce
 automatically. Elements React Native draws over the app outside `<QuiescoRoot>` count too: LogBox's toast
 is named as such ([below](#logbox)), anything else as "drawn over the app outside `<QuiescoRoot>`".
 
+On iOS the check is UIKit's own hit test at the touch point, so a `transform`, the off-screen pages of a
+pager and the screens kept mounted below the current one are taken as they are on screen. On Android it is
+made from React's layout. A cover with no testID and no text is described by its place, the component that
+renders it and its nearest ancestor with a testID or label.
+
 On iOS, `(the touch would reach UIView)` with a **"Refreshing..."** bar at the top of `failure.png` is the
 dev client reloading after a file Metro watches changed. Something writes into the project while the tests
 run: usually artifacts in a directory other than `artifacts/` (pass the same path to

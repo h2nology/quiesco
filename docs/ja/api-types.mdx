@@ -34,10 +34,12 @@ interface ElementQuery {
   has?: ElementQuery | string;
   /** 要素自身は一致しない。 */
   not?: ElementQuery | string;
-  /** これらのうち少なくとも1つにマッチする要素（このマッチャーのほかのフィールドも満たす）：「リスト、空のメッセージ、エラーのいずれか」。候補には`within` / `index`を書けず、外側のマッチャーに書く。結果の`alternative`はマッチした候補のインデックス。 */
+  /** これらのうち少なくとも1つにマッチする要素（このマッチャーのほかのフィールドも満たす）：「リスト、空のメッセージ、エラーのいずれか」。候補には`within` / `visible` / `index`を書けず、外側のマッチャーに書く。結果の`alternative`はマッチした候補のインデックス。 */
   anyOf?: readonly (ElementQuery | string)[];
   /** このマッチャーに一致する唯一の要素の内側（Detoxの `withAncestor`）。 */
   within?: ElementQuery | string;
+  /** 見えている要素（`true`）か、見えていない要素（`false`）だけを残します。判定は`expectVisible`と同じで、画面上にあること、スタイルで隠されていないこと、今の画面の下にマウントされたままの画面にないことです。`index`より先に適用するので、`{ id: 'likeBtn', visible: true, index: 0 }`は最初の見えている要素です。 */
+  visible?: boolean;
   /** n番目の一致（0始まり）。レンダリング順で、どのプラットフォームでも同じ順序。 */
   index?: number;
 }
