@@ -1,6 +1,6 @@
 {
   "name": "@quiesco/native",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Quiesco native touch injection (React Native TurboModule, with or without Expo). e2e builds only.",
   "license": "MIT",
   "author": "h2nology",
