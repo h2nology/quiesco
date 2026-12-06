@@ -42,11 +42,36 @@ function ownedBy(n: HostNode, re: RegExp): boolean {
  * component names, and LogBox exists only there).
  */
 export function describeCover(top: HostNode, scoped: readonly HostNode[]): string {
-  if (within(scoped, top)) return describe(top);
+  if (within(scoped, top)) return describe(top) + whereIs(top);
   if (ownedBy(top, /LogBox/)) {
     return `React Native's LogBox ${describe(top)}: the toast a console.error opened (appErrors.logBox: 'clear', the default, removes it on every soft reset; fix the error in the app)`;
   }
   return `${describe(top)}, drawn over the app outside <QuiescoRoot>`;
+}
+
+/**
+ * For a cover with nothing of its own to name it by (a plain `<RCTView>`): its rect, the component that
+ * renders it and the nearest ancestor with a testID or label, so it can be found in the app.
+ */
+function whereIs(n: HostNode): string {
+  if (n.testID !== undefined || n.displayText !== '') return '';
+  const parts: string[] = [];
+  const r = n.measure();
+  if (r !== null) parts.push(`at x=${Math.round(r.x)} y=${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+  for (let h: HostNode | null = n; h !== null; h = h.parent) {
+    const name = h.ownerNames()[0];
+    if (name !== undefined) {
+      parts.push(`rendered by ${name}`);
+      break;
+    }
+  }
+  for (let h: HostNode | null = n.parent; h !== null; h = h.parent) {
+    if (h.testID !== undefined || h.label !== undefined) {
+      parts.push(`inside ${h.testID !== undefined ? `testID="${h.testID}"` : `label="${(h.label ?? '').slice(0, 40)}"`}`);
+      break;
+    }
+  }
+  return parts.length > 0 ? ` (${parts.join(', ')})` : '';
 }
 
 /** Hosts in the order they are drawn: by `zIndex` among siblings, then by render order. */

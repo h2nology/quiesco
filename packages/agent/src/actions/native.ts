@@ -7,8 +7,9 @@
  *    not report it as settling (iOS: a view controller transition such as a Modal fading in drops
  *    touches without moving the view);
  * 2. its window must have the input focus (otherwise e.g. a Modal is on top) → ELEMENT_OBSCURED;
- * 3. within the window, the topmost element at its center must be the element or a descendant
- *    (elements with pointerEvents none / box-none are transparent) → ELEMENT_OBSCURED.
+ * 3. the touch must reach the element → ELEMENT_OBSCURED. iOS: UIKit's hit test at the point must land
+ *    in the element's React subtree. Elsewhere: within the window, the topmost element at its center in
+ *    React's layout must be the element or a descendant (pointerEvents none / box-none are transparent).
  * The touch point itself is computed natively from the view (docs/spikes, Phase 2.0 findings).
  */
 import type { ActionType, Direction, KeyName, Matcher, Point, Rect, Speed } from '@quiesco/protocol';
@@ -227,13 +228,17 @@ export function nativePerformer(ctx: NativeContext): ActionPerformer {
         const js = node.measure() ?? rect;
         const top = hitTest((ctx.hitRoots ?? ctx.roots)(), point === undefined ? center(js) : { x: js.x + point.x, y: js.y + point.y });
         const coveredInJs = top !== null && !isAncestor(node, top);
-        if (reach.windowHasFocus === false && !hitInside(node, reach.hitTags)) {
+        const reachesNatively = reach.windowHasFocus !== false || hitInside(node, reach.hitTags);
+        if (!reachesNatively) {
           // Name what covers it when React knows it (LogBox's toast on iOS, issue #38); the native data stays.
           if (coveredInJs) throw obscured(node, describeCover(top, ctx.roots()), { ...loc, ...reach });
           const what = reach.hitClass !== undefined && reach.hitClass !== '' ? ` (the touch would reach ${reach.hitClass})` : '';
           throw obscured(node, `another window or native view, e.g. a Modal, dialog or navigation bar${what}`, { ...loc, ...reach });
         }
-        if (coveredInJs) throw obscured(node, describeCover(top, ctx.roots()));
+        // iOS answers with UIKit's own hit test (hitTags), which sees transforms, pager pages off screen
+        // and screens kept mounted under the current one; React's layout does not, so the JS hit test
+        // only decides where there is no native one (Android, older builds).
+        if (coveredInJs && reach.hitTags === undefined) throw obscured(node, describeCover(top, ctx.roots()));
         return { tag, rect };
       }
       prev = rect;
