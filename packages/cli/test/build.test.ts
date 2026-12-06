@@ -1,10 +1,11 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import type { QuiescoConfig } from '@quiesco/core';
 
-import { androidVariant, buildCommand, iosBuildTarget } from '../src/commands/build';
+import { QUIESCO_NATIVE_SOURCES, androidVariant, buildCommand, iosBuildTarget } from '../src/commands/build';
 import { fakeContext } from './fake-context';
 import type { FakeContext } from './fake-context';
 
@@ -59,6 +60,18 @@ describe('quiesco build (issue #5)', () => {
     ctx.put('node_modules/@quiesco/native/package.json', JSON.stringify({ version: '0.2.1' }));
     expect(await buildCommand(['ios'], ctx, deps)).toBe(0);
     expect(steps()).toHaveLength(2);
+    // same version, other native sources (a local tarball, a patch): builds again
+    ctx.calls.length = 0;
+    ctx.put('node_modules/@quiesco/native/ios/QuiescoNativeImpl.swift', '// patched');
+    expect(await buildCommand(['ios'], ctx, deps)).toBe(0);
+    expect(steps()).toHaveLength(2);
+  });
+
+  it("QUIESCO_NATIVE_SOURCES lists @quiesco/native's native sources", () => {
+    const root = path.resolve(__dirname, '../../native');
+    const walk = (dir: string): string[] => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+    const native = [...walk('ios'), ...walk('android/src'), 'android/build.gradle', 'QuiescoNative.podspec'].map((f) => f.split(path.sep).join('/'));
+    expect([...QUIESCO_NATIVE_SOURCES].sort()).toEqual([...new Set(native)].sort());
   });
 
   it('Android: gradle assembleDebug, the APK copied to binaryPath when it is elsewhere; release is always built', async () => {

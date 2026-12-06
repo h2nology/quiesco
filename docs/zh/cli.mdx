@@ -117,7 +117,7 @@ yarn quiesco build ios --clean
 ```
 </CodeGroup>
 
-构建 e2e App（以 `EXPO_PUBLIC_QUIESCO=1` 运行 `expo prebuild`，然后是面向模拟器的 `xcodebuild`，或 `gradlew assembleDebug` / `assembleRelease`），并写到 `apps.<platform>.binaryPath`。在 iOS 上，derived data 路径、构建配置和 scheme 都从这个路径（`<dir>/Build/Products/<Configuration>-iphonesimulator/<Name>.app`）中读取。如果自上次构建以来 App 配置和依赖（含已安装的版本）都没有变化，并且构建产物还在，会跳过 Debug 构建；加 `--force` 则总是构建。Release 构建包含 JS bundle，总是会构建。加 `--clean` 会运行 `expo prebuild --clean`：删除 `ios/` / `android/` 并重新生成，在其中手动做过的修改都会丢失。适合在移除原生模块之后，或原生工程状态异常时使用；此时也总是会构建。
+构建 e2e App（以 `EXPO_PUBLIC_QUIESCO=1` 运行 `expo prebuild`，然后是面向模拟器的 `xcodebuild`，或 `gradlew assembleDebug` / `assembleRelease`），并写到 `apps.<platform>.binaryPath`。在 iOS 上，derived data 路径、构建配置和 scheme 都从这个路径（`<dir>/Build/Products/<Configuration>-iphonesimulator/<Name>.app`）中读取。如果自上次构建以来 App 配置、依赖（含已安装的版本）和 `@quiesco/native` 的原生源码都没有变化，并且构建产物还在，会跳过 Debug 构建（其他依赖在版本号不变的情况下被打补丁或替换时察觉不到，请加 `--force`）；加 `--force` 则总是构建。Release 构建包含 JS bundle，总是会构建。加 `--clean` 会运行 `expo prebuild --clean`：删除 `ios/` / `android/` 并重新生成，在其中手动做过的修改都会丢失。适合在移除原生模块之后，或原生工程状态异常时使用；此时也总是会构建。
 
 使用 Expo 时，放在 `ios/` 里面的 derived data 目录（`ios/build/...`，也就是 `init` 写入的路径）会在 `ios/` 重新生成时一起被删掉：`--clean` 会这样，`expo prebuild` 发现工程不完整时也会这样。要让 Debug 和 Release 的构建并存，把 derived data 放到 `ios/` 外面，例如 `binaryPath: 'build/ios/Build/Products/Release-iphonesimulator/MyApp.app'`。
 

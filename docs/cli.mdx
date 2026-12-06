@@ -148,8 +148,9 @@ Builds the e2e app (`expo prebuild` with `EXPO_PUBLIC_QUIESCO=1`, then `xcodebui
 `gradlew assembleDebug` / `assembleRelease`) and writes it to `apps.<platform>.binaryPath`. On iOS the
 derived data path, configuration and scheme come from that path
 (`<dir>/Build/Products/<Configuration>-iphonesimulator/<Name>.app`). A Debug build is skipped when the app
-config and the dependencies (with their installed versions) did not change since the last one and the build
-is still there; `--force` builds anyway. Release builds embed the JS bundle and are always built.
+config, the dependencies (with their installed versions) and the native sources of `@quiesco/native` did
+not change since the last one and the build is still there (another dependency patched or replaced under
+the same version is not noticed: use `--force`); `--force` builds anyway. Release builds embed the JS bundle and are always built.
 `--clean` runs `expo prebuild --clean`: `ios/` / `android/` are deleted and generated again, so changes made
 by hand in them are lost. Use it after removing a native module or when the native project is in a bad
 state; it always builds.

@@ -5,8 +5,8 @@
  *   `apps.ios.binaryPath` (`<derivedData>/Build/Products/<Configuration>-iphonesimulator/<Name>.app`);
  * - Android: `gradlew assemble<Variant>` (debug / release from `apps.android.binaryPath`), the APK copied to
  *   `binaryPath` when that is somewhere else.
- * A Debug build is skipped when its native inputs (app config, dependencies and their installed versions)
- * did not change since the last build and the binary is still there; `--force` builds anyway. Release builds
+ * A Debug build is skipped when its native inputs (app config, dependencies and their installed versions,
+ * @quiesco/native's native sources) did not change since the last build and the binary is still there; `--force` builds anyway. Release builds
  * embed the JS bundle, so they are always built. `--clean` runs `expo prebuild --clean` (ios/ / android/ are
  * deleted and generated again) and so builds anyway too.
  *
@@ -66,8 +66,26 @@ export function androidVariant(binaryPath: string): 'debug' | 'release' {
 const APP_CONFIGS = ['app.json', 'app.config.js', 'app.config.ts', 'app.config.mjs', 'app.config.cjs'];
 
 /**
- * A hash of what goes into the native project: the app config files, and every dependency with its
- * installed version (a native module upgrade changes the build; JS-only ones only cost a rebuild).
+ * The native sources of @quiesco/native (its package.json `files`, kept in step by a test): a local
+ * tarball or a patch can change them under the same version.
+ */
+export const QUIESCO_NATIVE_SOURCES = [
+  'QuiescoNative.podspec',
+  'ios/QSTouchInjector.h',
+  'ios/QSTouchInjector.m',
+  'ios/QuiescoNative.mm',
+  'ios/QuiescoNativeImpl.swift',
+  'android/build.gradle',
+  'android/src/main/AndroidManifest.xml',
+  'android/src/main/java/dev/quiesco/nativemodule/QuiescoNativeInit.kt',
+  'android/src/main/java/dev/quiesco/nativemodule/QuiescoNativeModule.kt',
+  'android/src/main/java/dev/quiesco/nativemodule/QuiescoNativePackage.kt',
+];
+
+/**
+ * A hash of what goes into the native project: the app config files, every dependency with its
+ * installed version (a native module upgrade changes the build; JS-only ones only cost a rebuild), and
+ * the native sources of @quiesco/native.
  */
 export function nativeFingerprint(ctx: CliContext, platform: 'ios' | 'android', binaryPath: string): string {
   const h = createHash('sha256');
@@ -82,6 +100,10 @@ export function nativeFingerprint(ctx: CliContext, platform: 'ios' | 'android', 
     const installed = ctx.readFile(path.join(ctx.cwd, 'node_modules', name, 'package.json'));
     const version = installed === null ? '' : ((JSON.parse(installed) as { version?: string }).version ?? '');
     h.update(`${name}@${deps[name] ?? ''}=${version}\n`);
+  }
+  for (const f of QUIESCO_NATIVE_SOURCES) {
+    const text = ctx.readFile(path.join(ctx.cwd, 'node_modules', '@quiesco/native', f));
+    if (text !== null) h.update(`@quiesco/native/${f}\n${text}\n`);
   }
   return h.digest('hex').slice(0, 16);
 }
@@ -139,7 +161,7 @@ export async function buildCommand(args: readonly string[], ctx: CliContext, dep
   if (!force && !release && ctx.exists(binary)) {
     const stamp = ctx.readFile(stampFile);
     if (stamp !== null && (JSON.parse(stamp) as { fingerprint?: string }).fingerprint === fingerprint) {
-      ctx.out(`quiesco build: ${binaryPath} is up to date (the app config and dependencies did not change; --force builds anyway).`);
+      ctx.out(`quiesco build: ${binaryPath} is up to date (the app config, the dependencies and @quiesco/native's native sources did not change; --force builds anyway).`);
       return 0;
     }
   }
