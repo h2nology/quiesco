@@ -142,6 +142,14 @@ Expoを使わないReact Nativeプロジェクト（`package.json`に`expo`が�
 - `quiesco doctor`は、Expo SDKの代わりにReact Native（0.83以降）を確認します。config pluginの確認は
   ありません。アプリのIDはネイティブプロジェクトと比較します。
 
+`package.json`に`expo`があっても、`ios/`か`android/`をgitで管理している（gitがその中のファイルを追跡している）プロジェクトは、
+ネイティブプロジェクトを自分で保守しています。`build`とアプリのIDの扱いは上と同じです。`quiesco build`は
+`expo prebuild`を実行しません（実行するとディレクトリが生成し直されます）。`init`と`init --upgrade`は
+`app.json`にIDを書かず、`@quiesco/expo-plugin`もインストールしません。`doctor`にはconfig pluginの確認がなく、アプリの
+IDはネイティブプロジェクトと比較します（アプリのbundle identifierは、どのビルド構成のものでも一致とみなします）。Metro、
+エントリーファイル、dev serverはExpoのままです。`ios/`と`android/`がgitで無視されているか、まだ
+コミットされていないプロジェクトでは、これまでどおり`expo prebuild`が生成します。
+
 ## `quiesco test` {#quiesco-test}
 
 <CodeGroup>

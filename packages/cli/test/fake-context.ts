@@ -51,6 +51,7 @@ export function fakeContext(answer: (command: string, args: readonly string[]) =
       fs.writeFileSync(p, c);
     },
     exists: (p) => fs.existsSync(p),
+    listDir: (p) => (fs.existsSync(p) && fs.statSync(p).isDirectory() ? fs.readdirSync(p) : []),
     platform: 'darwin',
     nodeVersion: '24.22.1',
     interactive: false,

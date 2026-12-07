@@ -23,17 +23,20 @@ export function entryFile(ctx: CliContext, main: string | undefined): string | n
 }
 
 /**
- * The component an entry registers with `registerRootComponent(App)`, when `App` is imported from a local
- * file: its name and that file. null for anything else (inline components, packages, several calls).
+ * The component an entry registers with `registerRootComponent(App)`, when `App` is imported (or required)
+ * from a local file: its name and that file. null for anything else (inline components, packages, several calls).
  */
-export function registeredRoot(ctx: CliContext, entry: string, source: string): { name: string; file: string | null; importPath: string } | null {
+export function registeredRoot(ctx: CliContext, entry: string, source: string): { name: string; file: string | null; importPath: string; required: boolean } | null {
   const calls = [...source.matchAll(/registerRootComponent\(\s*([A-Za-z_$][\w$]*)\s*\)/g)];
   if (calls.length !== 1) return null;
   const name = (calls[0] as RegExpMatchArray)[1] as string;
-  const imported = new RegExp(`import\\s+(?:${name}\\b|\\{[^}]*\\b(?:default\\s+as\\s+)?${name}\\b[^}]*\\})[^;'"]*from\\s+['"](\\.{1,2}/[^'"]+)['"]`).exec(source);
+  const imported =
+    new RegExp(`import\\s+(?:${name}\\b|\\{[^}]*\\b(?:default\\s+as\\s+)?${name}\\b[^}]*\\})[^;'"]*from\\s+['"](\\.{1,2}/[^'"]+)['"]`).exec(source) ??
+    // const App = require('./App') / const { App } = require('./App'): an entry that must run code before the app loads.
+    new RegExp(`(?:const|let|var)\\s+(?:${name}\\b|\\{[^}]*\\b${name}\\b[^}]*\\})\\s*=\\s*require\\(\\s*['"](\\.{1,2}/[^'"]+)['"]\\s*\\)`).exec(source);
   if (imported === null) return null;
   const importPath = imported[1] as string;
-  return { name, file: resolveSource(ctx, path.resolve(path.dirname(entry), importPath)), importPath };
+  return { name, file: resolveSource(ctx, path.resolve(path.dirname(entry), importPath)), importPath, required: !imported[0].startsWith('import') };
 }
 
 /** The files `<QuiescoRoot>` is looked for in: the usual root files, the entry and the component it registers. */
@@ -56,7 +59,8 @@ export function rootSourceFiles(ctx: CliContext, main: string | undefined): stri
 export function wrapRegisteredRoot(ctx: CliContext, entry: string, source: string): string | null {
   if (source.includes('QuiescoRoot')) return null;
   const root = registeredRoot(ctx, entry, source);
-  if (root === null) return null;
+  // An entry written by hand around a require: its root file is only looked into, not rewritten.
+  if (root === null || root.required) return null;
   const agentImport = /^import '@quiesco\/agent';/m;
   let out = agentImport.test(source)
     ? source.replace(agentImport, "import { QuiescoRoot } from '@quiesco/agent';")

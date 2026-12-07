@@ -142,6 +142,14 @@ yarn quiesco build ios --clean
 - `quiesco doctor` 检查的是 React Native（0.83 或更高版本），而不是 Expo SDK；没有 config plugin 这一项
   检查；应用 ID 与原生工程比较。
 
+`package.json` 里有 `expo`，但把 `ios/` 或 `android/` 放在 git 里（git 跟踪着其中的文件）的项目，是自己维护
+原生工程的。`build` 和应用 ID 的处理与上面相同：`quiesco build` 不运行
+`expo prebuild`（它会重新生成这些目录）；`init` 和 `init --upgrade` 不往
+`app.json` 里写 ID，也不安装 `@quiesco/expo-plugin`；`doctor` 没有 config plugin 这一项检查，应用
+ID 与原生工程比较（应用在任何一个构建配置下的 bundle identifier 都算匹配）。Metro、
+入口文件和 dev server 仍然按 Expo 的方式处理。`ios/` 和 `android/` 被 git 忽略或还没有
+提交的项目，和以前一样由 `expo prebuild` 生成它们。
+
 ## `quiesco test` {#quiesco-test}
 
 <CodeGroup>

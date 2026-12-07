@@ -27,7 +27,7 @@ import type { QuiescoConfig } from '@quiesco/core';
 import { loadConfig } from '@quiesco/core';
 
 import { APP_DIR_OPTION, appContext } from '../app-dir.js';
-import { projectKind } from '../bare.js';
+import { nativeProjects } from '../bare.js';
 import type { CliContext } from '../context.js';
 import { takeOption } from '../context.js';
 
@@ -150,8 +150,9 @@ export async function buildCommand(args: readonly string[], ctx: CliContext, dep
     ctx.err(`quiesco build: apps.ios.binaryPath must look like <dir>/Build/Products/Debug-iphonesimulator/<Name>.app (xcodebuild -derivedDataPath <dir>); it is ${binaryPath}`);
     return 2;
   }
-  const pkg = JSON.parse(app.readFile(path.join(app.cwd, 'package.json')) ?? 'null') as Parameters<typeof projectKind>[0];
-  if (projectKind(pkg) === 'react-native') return buildBare(ctx, app, platform, binaryPath, ios, clean);
+  const pkg = JSON.parse(app.readFile(path.join(app.cwd, 'package.json')) ?? 'null') as Parameters<typeof nativeProjects>[1];
+  // Also an app with Expo that keeps ios/ and android/ in git: `expo prebuild` would generate them anew.
+  if ((await nativeProjects(app, pkg)) === 'own') return buildBare(ctx, app, platform, binaryPath, ios, clean);
   const release = platform === 'ios' ? !/^debug$/i.test(ios?.configuration ?? '') : androidVariant(binaryPath) === 'release';
   const binary = path.resolve(ctx.cwd, binaryPath);
   // Next to what @quiesco/agent/metro generates; the directory ignores itself.
@@ -216,7 +217,7 @@ function copyApk(app: CliContext, variant: string, binary: string): void {
 /** Where React Native's Gradle plugin keeps the autolinking list (until a lockfile changes). */
 export const AUTOLINKING_CACHE = path.join('android', 'build', 'generated', 'autolinking');
 
-/** The e2e build of a React Native app without Expo: its own ios/ and android/, see the file comment. */
+/** The e2e build of an app with native projects of its own (no Expo, or ios/ and android/ in git), see the file comment. */
 async function buildBare(
   ctx: CliContext,
   app: CliContext,
@@ -230,7 +231,7 @@ async function buildBare(
   const binary = path.resolve(ctx.cwd, binaryPath);
   if (app !== ctx) ctx.out(`quiesco build: the app in ${app.cwd}`);
   if (!app.exists(path.join(app.cwd, platform))) {
-    ctx.err(`quiesco build: ${app.cwd} has no ${platform}/ directory. A React Native app without Expo is built from its own native project.`);
+    ctx.err(`quiesco build: ${app.cwd} has no ${platform}/ directory. An app that does not use expo prebuild is built from its own native project.`);
     return 1;
   }
   let code: number;

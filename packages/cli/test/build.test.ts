@@ -25,7 +25,8 @@ function project(config: QuiescoConfig, opts: { fail?: string } = {}) {
   ctx.put('node_modules/@quiesco/native/package.json', JSON.stringify({ version: '0.2.0' }));
   ctx.put('app.json', JSON.stringify({ expo: { name: 'myapp' } }));
   const deps = { loadConfig: async () => config };
-  const steps = () => ctx.calls.map((c) => `${c.command} ${c.args.join(' ')}`);
+  // Not git: asked whether ios/ and android/ are the project's own (own-native.test.ts).
+  const steps = () => ctx.calls.filter((c) => c.command !== 'git').map((c) => `${c.command} ${c.args.join(' ')}`);
   return { ctx, deps, steps };
 }
 

@@ -10,8 +10,8 @@
  */
 import path from 'node:path';
 
-import type { BareApp } from '../bare.js';
-import { MIN_REACT_NATIVE, bareApp, projectKind } from '../bare.js';
+import type { BareApp, ProjectKind } from '../bare.js';
+import { MIN_REACT_NATIVE, bareApp, nativeProjects, projectKind } from '../bare.js';
 import type { CliContext, CliPlatform } from '../context.js';
 import { PLATFORMS, takeFlag, takeOption } from '../context.js';
 import { MIN_EXPO_SDK, UPGRADE_SDK_FIX, expoSdk } from '../expo-sdk.js';
@@ -59,8 +59,11 @@ export function wrapTemplateMetro(source: string): string | null {
     .replace(TEMPLATE_METRO_EXPORT, '// withQuiesco: the real agent when EXPO_PUBLIC_QUIESCO=1 (e2e builds), a no-op stub otherwise.\nmodule.exports = withQuiesco(mergeConfig(getDefaultConfig(__dirname), config));');
 }
 
-/** quiesco.config.mts of a React Native app without Expo: its own native projects, a debug build that loads its JS from Metro. */
-function bareQuiescoConfig(app: BareApp, platforms: readonly CliPlatform[]): string {
+/**
+ * quiesco.config.mts of an app with native projects of its own (without Expo, or with it and ios/ and
+ * android/ in git): a debug build that loads its JS from Metro, started the way the kind of project does.
+ */
+function bareQuiescoConfig(app: BareApp, platforms: readonly CliPlatform[], kind: ProjectKind = 'react-native'): string {
   const lines = [`import { defineConfig } from '@quiesco/core';`, '', 'export default defineConfig({', '  apps: {'];
   if (platforms.includes('ios')) {
     lines.push(
@@ -95,7 +98,7 @@ function bareQuiescoConfig(app: BareApp, platforms: readonly CliPlatform[]): str
     lines.push(
       '  // The debug builds load their JS from Metro: quiesco test starts it when it is not running. Remove for',
       '  // release builds, which have their JS inside.',
-      "  devServer: { url: 'http://localhost:8081', command: ['npx', 'react-native', 'start', '--port', '{port}'] },",
+      `  devServer: { url: 'http://localhost:8081', command: ['npx', ${kind === 'expo' ? "'expo'" : "'react-native'"}, 'start', '--port', '{port}'] },`,
       '  // Which simulator / emulator to use. Default: the booted one. To let Quiesco boot one, name it',
       '  // (`xcrun simctl list devices`, `emulator -list-avds`); `os` picks the runtime when several have it.',
       '  // devices: {',
@@ -283,6 +286,8 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
     return 1;
   }
   const bare = kind === 'react-native';
+  // With Expo too when ios/ and android/ are in git: no config plugin, no IDs written into app.json.
+  const ownNative = (await nativeProjects(ctx, pkg)) === 'own';
   if (bare) {
     const rn = installedVersion(ctx, 'react-native');
     const [major, minor] = (rn ?? '').split('.').map(Number);
@@ -331,7 +336,7 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
 
   // 1. Dependencies.
   const runtime = [...RUNTIME];
-  const dev = [...(bare ? BARE_DEV : DEV), ...RUNNER_PACKAGES[runner], ...(platforms.includes('web') ? WEB_DEV : [])];
+  const dev = [...(ownNative ? BARE_DEV : DEV), ...RUNNER_PACKAGES[runner], ...(platforms.includes('web') ? WEB_DEV : [])];
   const installed = await installPackages(log, {
     pm,
     runtime,
@@ -344,9 +349,9 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
   // 2. Config plugin in app.json.
   const appFile = path.join(ctx.cwd, 'app.json');
   const app = readJson<AppJson>(ctx, appFile) ?? {};
-  const native = bare ? bareApp(ctx) : null;
+  const native = ownNative ? bareApp(ctx) : null;
   if (native !== null) {
-    // Without Expo there is no app config and no plugin: the IDs are the native projects' own.
+    // Nothing is generated from an app config, so there is no plugin: the IDs are the native projects' own.
     const missing = [
       ...(platforms.includes('ios') && native.bundleId === undefined ? [`the bundle identifier (ios/${native.name ?? '<Name>'}.xcodeproj not found or without one)`] : []),
       ...(platforms.includes('android') && native.androidPackage === undefined ? ['the applicationId (android/app/build.gradle)'] : []),
@@ -370,7 +375,7 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
   }
 
   // 2b. App IDs (issue #34): app.json without them builds an app with Expo's defaults, not the config's.
-  const appWithIds = bare ? app : ensureAppIds(log, platforms);
+  const appWithIds = ownNative ? app : ensureAppIds(log, platforms);
 
   // 3. Metro.
   const metro = ['metro.config.js', 'metro.config.cjs', 'metro.config.mjs', 'metro.config.ts'].map((f) => path.join(ctx.cwd, f)).find((f) => ctx.exists(f));
@@ -480,7 +485,7 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
     ctx.writeFile(path.join(ctx.cwd, rel), content);
     steps.push({ status: 'created', what: rel, note });
   };
-  write('quiesco.config.mts', native !== null ? bareQuiescoConfig(native, platforms) : quiescoConfig(appWithIds, platforms), `apps: ${platforms.join(', ')}`, ['quiesco.config.ts', 'quiesco.config.mts', 'quiesco.config.js', 'quiesco.config.mjs']);
+  write('quiesco.config.mts', native !== null ? bareQuiescoConfig(native, platforms, kind) : quiescoConfig(appWithIds, platforms), `apps: ${platforms.join(', ')}`, ['quiesco.config.ts', 'quiesco.config.mts', 'quiesco.config.js', 'quiesco.config.mjs']);
   /** A config of the runner's own name may be the unit tests': then Quiesco's goes next to it and the scripts name it. */
   let testArgs = '';
   let firstTest: string;
@@ -523,7 +528,7 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
     ctx.out(`  •  iOS / Android: ${runScript(pm, 'e2e:build:ios')} (or :android) builds the app into binaryPath, then ${runScript(pm, 'e2e:ios')}; quiesco test starts Metro when it is not running. \`${execBin(pm, 'quiesco doctor')}\` checks the setup.`);
   }
   if (bare && platforms.includes('web')) ctx.out('  •  Web: quiesco test starts the Vite dev server (npx vite) with EXPO_PUBLIC_QUIESCO=1 when it is not running; quiescoAgent() in vite.config puts the agent into that build only.');
-  if (bare && platforms.some((p) => p !== 'web')) ctx.out('  •  Without Expo: quiesco build runs pod install / gradle in your own ios/ and android/ with EXPO_PUBLIC_QUIESCO=1 (only then is @quiesco/native linked); a release build needs the same variable and, on Android, cleartext traffic to localhost allowed.');
+  if (ownNative && platforms.some((p) => p !== 'web')) ctx.out(`  •  ${bare ? 'Without Expo' : 'ios/ and android/ are in git, so expo prebuild is not used'}: quiesco build runs pod install / gradle in your own ios/ and android/ with EXPO_PUBLIC_QUIESCO=1 (only then is @quiesco/native linked); a release build needs the same variable and, on Android, cleartext traffic to localhost allowed.`);
   else ctx.out('  •  A SYNC_TIMEOUT that names a decorative animation (the default template spins a glow): give it a testID and add it to sync.ignoreElements.');
   return 0;
 }
