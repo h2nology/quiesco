@@ -38,12 +38,12 @@ export interface NativeBridge {
     windowHasFocus?: boolean;
     /** iOS: a view controller transition or a Core Animation is running; touches may be dropped. */
     settling?: boolean;
-    /** iOS: class of the native view a touch at the center would reach. */
+    /** Class of the native view a touch at the center would reach. */
     hitClass?: string;
-    /** iOS: tags of the hit view and its superviews (React tags on Fabric component views). */
+    /** Tags of that view and the views around it (React tags on React Native's views). Absent without a native hit test. */
     hitTags?: number[];
   }>;
-  /** iOS: reach information for a window point of `tag`'s window (taps at a point). */
+  /** Reach information for a window point of `tag`'s window (taps at a point). */
   hitAt?(tag: number, x: number, y: number): Promise<{ windowHasFocus?: boolean; hitClass?: string; hitTags?: number[] }>;
   tap(tag: number, x: number, y: number, holdMs: number, count: number): Promise<{ handled: boolean }>;
   swipe(tag: number, fromX: number, fromY: number, toX: number, toY: number, durationMs: number): Promise<{ handled: boolean }>;
@@ -224,20 +224,25 @@ export function nativePerformer(ctx: NativeContext): ActionPerformer {
       const rect = { x: loc.x, y: loc.y, width: loc.width, height: loc.height };
       const same = loc.settling !== true && prev !== null && Math.abs(prev.x - rect.x) < 0.5 && Math.abs(prev.y - rect.y) < 0.5 && Math.abs(prev.width - rect.width) < 0.5;
       if (same || clock.now() >= ctx.deadline) {
-        const reach = point !== undefined && bridge.hitAt !== undefined ? await bridge.hitAt(tag, rect.x + point.x, rect.y + point.y) : loc;
+        // An Android app built before the native hit test rejects hitAt: the answer for the center is used.
+        const at = point !== undefined && bridge.hitAt !== undefined ? await bridge.hitAt(tag, rect.x + point.x, rect.y + point.y).catch(() => null) : null;
+        const reach = at ?? loc;
         const js = node.measure() ?? rect;
         const top = hitTest((ctx.hitRoots ?? ctx.roots)(), point === undefined ? center(js) : { x: js.x + point.x, y: js.y + point.y });
         const coveredInJs = top !== null && !isAncestor(node, top);
         const reachesNatively = reach.windowHasFocus !== false || hitInside(node, reach.hitTags);
         if (!reachesNatively) {
-          // Name what covers it when React knows it (LogBox's toast on iOS, issue #38); the native data stays.
-          if (coveredInJs) throw obscured(node, describeCover(top, ctx.roots()), { ...loc, ...reach });
+          // Name what covers it: the element the touch would reach, else what React's layout puts over it
+          // (LogBox's toast, issue #38). The native data stays.
+          const cover = hitNode(reach.hitTags) ?? (coveredInJs ? top : null);
+          if (cover !== null && !isAncestor(cover, node)) throw obscured(node, describeCover(cover, ctx.roots()), { ...loc, ...reach });
           const what = reach.hitClass !== undefined && reach.hitClass !== '' ? ` (the touch would reach ${reach.hitClass})` : '';
           throw obscured(node, `another window or native view, e.g. a Modal, dialog or navigation bar${what}`, { ...loc, ...reach });
         }
-        // iOS answers with UIKit's own hit test (hitTags), which sees transforms, pager pages off screen
-        // and screens kept mounted under the current one; React's layout does not, so the JS hit test
-        // only decides where there is no native one (Android, older builds).
+        // The native hit test (hitTags: UIKit's on iOS, React Native's search for the touch target on
+        // Android) sees transforms, pager pages off screen and screens kept mounted under the current one;
+        // React's layout does not, so the JS hit test only decides where there is no native one (older
+        // builds, an Android window without an answer).
         if (coveredInJs && reach.hitTags === undefined) throw obscured(node, describeCover(top, ctx.roots()));
         return { tag, rect };
       }
@@ -257,8 +262,25 @@ export function nativePerformer(ctx: NativeContext): ActionPerformer {
     while ((state().touchReasons?.length ?? 0) > 0 && clock.now() < ctx.deadline) await sleep(STABLE_POLL_MS);
   };
 
+  /** The element a native hit lands on: the first of `hitTags` (from the hit view up) that is a React host of the app. */
+  const hitNode = (hitTags: number[] | undefined): HostNode | null => {
+    if (hitTags === undefined || hitTags.length === 0) return null;
+    const byTag = new Map<number, HostNode>();
+    const collect = (n: HostNode): void => {
+      const t = n.nativeTag();
+      if (t !== null && !byTag.has(t)) byTag.set(t, n);
+      for (const c of n.children) collect(c);
+    };
+    for (const r of (ctx.hitRoots ?? ctx.roots)()) collect(r);
+    for (const t of hitTags) {
+      const n = byTag.get(t);
+      if (n !== undefined) return n;
+    }
+    return null;
+  };
+
   /**
-   * Whether the native hit (iOS `hitTags`, from the hit view up) lands in `node`'s React subtree: the
+   * Whether the native hit (`hitTags`, from the hit view up) lands in `node`'s React subtree: the
    * first tag that belongs to a React host must be the node or one of its descendants. Fabric mounts
    * some React children outside their React parent's native view, so native ancestry alone is wrong.
    */

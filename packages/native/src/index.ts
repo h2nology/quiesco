@@ -83,8 +83,9 @@ export interface LocateResult {
   shown?: boolean;
   /**
    * False when a touch at the center would not reach the view. Android: another window of the app
-   * (e.g. a Modal dialog) holds the input focus. iOS (Modals share the window): the topmost view at the
-   * center, across all windows, is not the view or one of its descendants.
+   * (e.g. a Modal dialog) holds the input focus, or React Native would send the touch to a view that is
+   * not the view, inside it or around it. iOS (Modals share the window): the topmost view at the center,
+   * across all windows, is not the view or one of its descendants.
    */
   windowHasFocus?: boolean;
   windowIndex?: number;
@@ -95,7 +96,11 @@ export interface LocateResult {
    * Animation on the view or an ancestor, or the software keyboard sliding in / out.
    */
   settling?: boolean;
-  /** iOS: class of the native view a touch at the center would reach, its superview chain and their tags. */
+  /**
+   * Class of the native view a touch at the center would reach and the tags from it up (React tags on
+   * React Native's views): UIKit's hit test on iOS, React Native's search for the touch target on Android
+   * (absent there when the view's window has no focus). `hitChain` (iOS): the classes up to the window.
+   */
   hitClass?: string;
   hitChain?: string[];
   hitTags?: number[];
@@ -125,7 +130,7 @@ export interface QuiescoNativeModule {
   /** Put plain text on the clipboard from the app's process (Phase 6.6). */
   setClipboard?(text: string): Promise<void>;
   locate(tag: number): Promise<LocateResult>;
-  /** iOS: who would receive a touch at the window point (x, y) of `tag`'s window. */
+  /** Who would receive a touch at the window point (x, y) of `tag`'s window (Android: absent in apps built before 0.18). */
   hitAt?(tag: number, x: number, y: number): Promise<Pick<LocateResult, 'windowHasFocus' | 'hitClass' | 'hitChain' | 'hitTags'>>;
   /** `tag < 0`: tap the point (x, y) of the main window (Android: activity window; iOS: key window). */
   tap(tag: number, x: number, y: number, holdMs: number, count: number): Promise<TapResult>;
@@ -214,7 +219,7 @@ export const METHODS = [
   'webviewInfo', 'webviewEval', 'webviewAddStartScript', 'setScrollIndicators', 'textRects',
 ] as const satisfies readonly (keyof Spec)[];
 
-export const IOS_ONLY: readonly (keyof Spec)[] = ['suspend', 'setOrientation', 'openUrl', 'idleState', 'hitAt', 'wheelInfo'];
+export const IOS_ONLY: readonly (keyof Spec)[] = ['suspend', 'setOrientation', 'openUrl', 'idleState', 'wheelInfo'];
 export const ANDROID_ONLY: readonly (keyof Spec)[] = ['postNotification'];
 
 /** The TurboModule's methods of `os` as a plain object (a TurboModule is a host object: its methods are not own properties). */
