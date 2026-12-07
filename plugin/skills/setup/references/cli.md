@@ -131,6 +131,14 @@ the project's own `ios/` and `android/`: nothing of Expo is installed or run
 - `quiesco doctor` checks React Native (0.83 or later) in place of the Expo SDK, has no config plugin
   check, and compares the app IDs with the native projects.
 
+A project with `expo` in `package.json` that keeps `ios/` or `android/` in git (git tracks files in them)
+maintains its native projects itself. `build` and the app IDs work as above: `quiesco build` runs no
+`expo prebuild`, which would generate the directories anew; `init` and `init --upgrade` write no IDs into
+`app.json` and do not install `@quiesco/expo-plugin`; `doctor` has no config plugin check and compares the app
+IDs with the native projects (any build configuration's bundle identifier of the app matches). Metro, the
+entry file and the dev server stay Expo's. A project whose `ios/` and `android/` are ignored by git, or not
+committed, gets them from `expo prebuild` as before.
+
 ## `quiesco test` {#quiesco-test}
 
 ```sh
