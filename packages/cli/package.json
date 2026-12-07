@@ -1,6 +1,6 @@
 {
   "name": "quiesco",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Fast, steady E2E tests for Expo and React Native apps on iOS, Android and the web. Gray-box: each step runs the moment the app goes idle, no sleep() or polling.",
   "license": "MIT",
   "author": "h2nology",
