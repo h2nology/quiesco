@@ -34,6 +34,8 @@ export interface CliContext {
   readFile(path: string): string | null;
   writeFile(path: string, content: string): void;
   exists(path: string): boolean;
+  /** The names in a directory; none when it is not one. */
+  listDir(path: string): string[];
   platform: NodeJS.Platform;
   nodeVersion: string;
   /** Whether a person is at the terminal (stdout is a TTY), not a CI job. */
@@ -123,6 +125,13 @@ export function defaultContext(): CliContext {
       fs.writeFileSync(p, content);
     },
     exists: (p) => fs.existsSync(p),
+    listDir: (p) => {
+      try {
+        return fs.readdirSync(p);
+      } catch {
+        return [];
+      }
+    },
     platform: process.platform,
     nodeVersion: process.versions.node,
     interactive: process.stdout.isTTY === true,

@@ -318,17 +318,6 @@ export class FiberAdapter {
     return out;
   }
 
-  private scopedStarts(): Fiber[] {
-    const out: Fiber[] = [];
-    for (const roots of this.requireHook().roots.values()) {
-      for (const root of roots) {
-        const start = this.scopeType === null ? root.current : findFiberByType(root.current, this.scopeType);
-        if (start !== null) out.push(start);
-      }
-    }
-    return out;
-  }
-
   private allRoots(): FiberRoot[] {
     const out: FiberRoot[] = [];
     for (const set of this.requireHook().roots.values()) out.push(...set);

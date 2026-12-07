@@ -201,6 +201,8 @@ describe('quiesco init without Expo', () => {
     ctx.put('metro.config.js', "module.exports = require('./my-metro');\n");
     ctx.put('index.js', "import { AppRegistry } from 'react-native';\nAppRegistry.registerComponent('MyApp', () => require('./App').default);\n");
     ctx.put('app.json', JSON.stringify({ name: 'Other' }));
+    // app.json names no project, and ios/ has not one but two
+    ctx.put('ios/Second.xcodeproj/project.pbxproj', PBXPROJ);
     expect(await main(['init', '--skip-install'], ctx)).toBe(0);
     const out = ctx.lines.join('\n');
     expect(out).toMatch(/! metro\.config\.js — wrap the exported config/);

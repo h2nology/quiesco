@@ -18,7 +18,7 @@ import path from 'node:path';
 import type { QuiescoConfig } from '@quiesco/core';
 import { loadConfig } from '@quiesco/core';
 
-import { projectKind } from '../bare.js';
+import { nativeProjects, projectKind } from '../bare.js';
 import { APP_DIR_OPTION, appContext } from '../app-dir.js';
 import type { CliContext, CliPlatform } from '../context.js';
 import { PLATFORMS, takeFlag, takeOption } from '../context.js';
@@ -191,8 +191,10 @@ export async function upgradeCommand(args: readonly string[], ctx: CliContext, d
   // 1. Every Quiesco package at this CLI's version: one project, or the app's in the app and the rest here.
   // Without Expo: no config plugin, and app IDs that are the native projects' own.
   const bare = kind === 'react-native';
-  const needed = [...RUNTIME, ...(bare ? BARE_DEV : DEV), ...(platforms.includes('web') ? WEB_DEV : [])];
-  const appPackages = bare ? RUNTIME : APP_PACKAGES;
+  // The same with Expo when ios/ and android/ are in git: nothing is generated from the app config.
+  const ownNative = (await nativeProjects(app, pkg)) === 'own';
+  const needed = [...RUNTIME, ...(ownNative ? BARE_DEV : DEV), ...(platforms.includes('web') ? WEB_DEV : [])];
+  const appPackages = ownNative ? RUNTIME : APP_PACKAGES;
   const testPkg = separate ? readJson<PackageJson>(ctx, path.join(ctx.cwd, 'package.json')) : null;
   if (separate && testPkg === null) {
     ctx.err(`quiesco init --upgrade: no package.json in ${ctx.cwd} (the test project).`);
@@ -227,7 +229,7 @@ export async function upgradeCommand(args: readonly string[], ctx: CliContext, d
   // 2. What older inits wrote: the test setup here, app.json and <QuiescoRoot> in the app.
   fixCucumberPaths(log);
   ensureTsconfig(log);
-  if (!bare) fixConfigPlaceholders(log, ensureAppIds(appLog, platforms));
+  if (!ownNative) fixConfigPlaceholders(log, ensureAppIds(appLog, platforms));
   // Not the e2e scripts (issue #95): init added them once; one missing now was removed on purpose.
   listMissingScripts(log, platforms, bare);
   ensureRoot(appLog, bare);

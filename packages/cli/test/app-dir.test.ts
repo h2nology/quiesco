@@ -91,7 +91,8 @@ describe('appDir (issue #54)', () => {
     monorepo(ctx);
     ctx.put('app/android/app/build/outputs/apk/debug/app-debug.apk', 'apk');
     expect(await buildCommand(['android'], ctx, { loadConfig: async () => config() })).toBe(0);
-    expect(ctx.calls.map((c) => [c.command, ...c.args, c.cwd ?? '.'].join(' '))).toEqual(['npx expo prebuild --platform android app', './gradlew assembleDebug app/android']);
+    // git is asked in the app whether android/ is the project's own
+    expect(ctx.calls.map((c) => [c.command, ...c.args, c.cwd ?? '.'].join(' '))).toEqual(['git ls-files -- android app', 'npx expo prebuild --platform android app', './gradlew assembleDebug app/android']);
     expect(ctx.file('app/.quiesco/build-android.json')).toContain('"binaryPath"');
   });
 

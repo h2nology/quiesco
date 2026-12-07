@@ -14,7 +14,8 @@ import { loadConfig, serverPort } from '@quiesco/core';
 import { APP_DIR_OPTION, appContext, inApp } from '../app-dir.js';
 import type { CliContext, CliPlatform } from '../context.js';
 import { PLATFORMS, parsePlatform, takeOption } from '../context.js';
-import { MIN_REACT_NATIVE, bareApp, projectKind } from '../bare.js';
+import type { NativeProjects } from '../bare.js';
+import { MIN_REACT_NATIVE, bareApp, nativeProjects, projectKind } from '../bare.js';
 import { MIN_EXPO_SDK, UPGRADE_SDK_FIX, expoSdk } from '../expo-sdk.js';
 import { CLI_COMMANDS, installedVersion, isQuiescoPackage, scriptCommands } from '../packages.js';
 import { rootSourceFiles } from '../project.js';
@@ -101,7 +102,7 @@ function expoCheck(ctx: CliContext, pkg: PackageJson): CheckResult {
  * The app (expo, @quiesco/agent, config plugin, Metro, entry) in `app`, the test setup (runner packages,
  * older inits' files) in `ctx`: the same directory unless appDir is set (issue #54).
  */
-function projectChecks(ctx: CliContext, app: CliContext): CheckResult[] {
+function projectChecks(ctx: CliContext, app: CliContext, native: NativeProjects): CheckResult[] {
   const results: CheckResult[] = [];
   const separate = app !== ctx;
   const pkg = readJson<PackageJson>(app, path.join(app.cwd, 'package.json'));
@@ -138,8 +139,10 @@ function projectChecks(ctx: CliContext, app: CliContext): CheckResult[] {
   const plugins = appJson?.expo?.plugins ?? [];
   const listed = listsQuiescoPlugin(plugins);
   const dynamic = ['app.config.ts', 'app.config.js', 'app.config.mjs'].some((f) => app.exists(path.join(app.cwd, f)));
+  // With Expo and ios/ and android/ in git: nothing is generated from the app config, so no plugin either.
+  if (!bare && native === 'own') results.push({ name: 'native projects', status: 'ok', detail: "the project's own (ios/ or android/ is in git): built without expo prebuild, app IDs read from them" });
   // Without Expo there is no app config and no plugin to list.
-  if (!bare) results.push(
+  if (native === 'prebuild') results.push(
     listed
       ? { name: 'config plugin', status: 'ok', detail: '@quiesco/expo-plugin in app.json' }
       : dynamic
@@ -379,7 +382,7 @@ async function appIdChecks(ctx: CliContext, app: CliContext, config: QuiescoConf
       },
     ];
   }
-  if (projectKind(readJson<PackageJson>(app, path.join(app.cwd, 'package.json'))) === 'react-native') return bareAppIdChecks(app, config);
+  if ((await nativeProjects(app, readJson<PackageJson>(app, path.join(app.cwd, 'package.json')))) === 'own') return bareAppIdChecks(app, config);
   const dynamic = DYNAMIC_APP_CONFIGS.find((f) => app.exists(path.join(app.cwd, f)));
   const results: CheckResult[] = [];
   // A dynamic config (issue #96): resolved the way Expo does, with the environment the e2e build has.
@@ -442,7 +445,7 @@ function bareAppIdChecks(app: CliContext, config: QuiescoConfig): CheckResult[] 
   const unknown: string[] = [];
   if (ios !== undefined) {
     if (native.bundleId === undefined) unknown.push('the bundle identifier of the Xcode project');
-    else if (native.bundleId !== ios.bundleId) problems.push(`quiesco.config has ${ios.bundleId}, ios/${native.name ?? ''}.xcodeproj has ${native.bundleId}`);
+    else if (!native.bundleIds.includes(ios.bundleId)) problems.push(`quiesco.config has ${ios.bundleId}, ios/${native.name ?? ''}.xcodeproj has ${native.bundleIds.join(', ')}`);
   }
   if (android !== undefined) {
     if (native.androidPackage === undefined) unknown.push('the applicationId of android/app/build.gradle');
@@ -619,7 +622,7 @@ export async function runChecks(ctx: CliContext, only: CliPlatform | undefined, 
   }
   const app = appContext(ctx, config, appDirFlag);
   if (app !== ctx) results.push({ name: 'app', status: 'ok', detail: `${inApp(ctx, app)} (${appDirFlag !== undefined ? APP_DIR_OPTION : 'appDir'}); the test setup in ${ctx.cwd}` });
-  results.push(...projectChecks(ctx, app));
+  results.push(...projectChecks(ctx, app, await nativeProjects(app, readJson<PackageJson>(app, path.join(app.cwd, 'package.json')))));
   // Run once, when a check needs it (~0.5 s).
   let resolving: Promise<ExpoIds | null> | undefined;
   const resolvedAppConfig = (): Promise<ExpoIds | null> => (resolving ??= resolveAppConfig(app));

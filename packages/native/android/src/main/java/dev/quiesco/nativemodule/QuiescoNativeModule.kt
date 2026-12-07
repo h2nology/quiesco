@@ -37,6 +37,7 @@ import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
+import com.facebook.react.uimanager.RootView
 import com.facebook.react.uimanager.UIManagerHelper
 
 /**
@@ -92,8 +93,6 @@ class QuiescoNativeModule(context: ReactApplicationContext) : NativeQuiescoNativ
   override fun setOrientation(landscape: Boolean, promise: Promise) = iosOnly("setOrientation", promise)
 
   override fun openUrl(url: String, promise: Promise) = iosOnly("openUrl", promise)
-
-  override fun hitAt(tag: Double, x: Double, y: Double, promise: Promise) = iosOnly("hitAt", promise)
 
   override fun wheelInfo(tag: Double, promise: Promise) = iosOnly("wheelInfo", promise)
 
@@ -256,6 +255,13 @@ class QuiescoNativeModule(context: ReactApplicationContext) : NativeQuiescoNativ
     val tag = tag.toInt()
     val view = findView(tag) ?: return@ui mapOf("found" to false)
     describe(view)
+  }
+
+  /** Like `locate`'s reach fields, for the point (x, y) in dp of `tag`'s window (taps at a point). */
+  override fun hitAt(tag: Double, x: Double, y: Double, promise: Promise) = ui(promise) {
+    val view = findView(tag.toInt()) ?: return@ui emptyMap<String, Any?>()
+    val d = density()
+    reach(view, (x * d).toFloat(), (y * d).toFloat())
   }
 
   /** Tap the center of `tag` (or the point `x`,`y` in dp of the activity window when tag < 0). */
@@ -672,11 +678,85 @@ class QuiescoNativeModule(context: ReactApplicationContext) : NativeQuiescoNativ
       "found" to true,
       "x" to loc[0] / d, "y" to loc[1] / d, "width" to view.width / d, "height" to view.height / d,
       "shown" to view.isShown,
-      "windowHasFocus" to root.hasWindowFocus(),
       "windowIndex" to visibleWindows.indexOf(root),
       "windowCount" to visibleWindows.size,
       "windowClass" to root.javaClass.simpleName,
+    ) + reach(view, loc[0] + view.width / 2f, loc[1] + view.height / 2f)
+  }
+
+  /**
+   * Whether a touch at the point (px of `view`'s window) would reach `view`.
+   *
+   * `windowHasFocus` is false when another window of the app (a Modal's dialog) holds the input focus, and
+   * when React Native would send the touch to a view that is neither `view`, inside it nor around it.
+   * `hitTags` are the React tags from that view up: Fabric mounts the children of a flattened view in a
+   * view further up, so JS compares the tags with the element's React subtree (as on iOS).
+   *
+   * Without an answer from React Native (see [touchPath]) only the window's focus is reported, and JS
+   * decides from React's layout as it did before.
+   */
+  private fun reach(view: View, x: Float, y: Float): Map<String, Any?> {
+    val focus = view.rootView.hasWindowFocus()
+    val path = if (focus) touchPath(view, x, y) else null
+    if (path == null) return mapOf("windowHasFocus" to focus)
+    val hit = path.firstNotNullOfOrNull { it.second }
+    return mapOf(
+      "windowHasFocus" to (hit != null && (isInside(hit, view) || isInside(view, hit))),
+      "hitClass" to (hit?.javaClass?.simpleName ?: ""),
+      "hitTags" to path.map { it.first },
     )
+  }
+
+  /** Whether `view` is `ancestor` or below it. */
+  private fun isInside(view: View, ancestor: View): Boolean {
+    var v: Any? = view
+    while (v is View) {
+      if (v === ancestor) return true
+      v = v.parent
+    }
+    return false
+  }
+
+  /**
+   * The views React Native would send a touch at the point (px of `view`'s window) to, from the target up
+   * to the React root `view` is in, as (React tag, view); the view is null for a tag without one (a nested
+   * `<Text>`). It is React Native's own search (TouchTargetHelper: `pointerEvents`, `overflow`, `zIndex`,
+   * transforms, native containers such as a pager, whose pages off screen are not where React laid them
+   * out), called by name: the class is not part of React Native's public API, and an app must still build
+   * when it changes. Null when it is not there, or when it finds nothing.
+   */
+  private fun touchPath(view: View, x: Float, y: Float): List<Pair<Int, View?>>? {
+    var root: ViewGroup? = null
+    var v: Any? = view
+    while (v is View) {
+      if (v is RootView && v is ViewGroup) root = v
+      v = v.parent
+    }
+    if (root == null) return null
+    val origin = IntArray(2)
+    root.getLocationInWindow(origin)
+    return try {
+      val find = touchTargetFinder ?: return null
+      val targets = find.invoke(null, x - origin[0], y - origin[1], root, FloatArray(2)) as? List<*> ?: return null
+      val path = targets.filterNotNull().map {
+        val id = it.javaClass.getMethod("getViewId").invoke(it) as Int
+        id to (it.javaClass.getMethod("getView").invoke(it) as? View)
+      }
+      path.ifEmpty { null }
+    } catch (e: Exception) {
+      null
+    }
+  }
+
+  private val touchTargetFinder: java.lang.reflect.Method? by lazy {
+    try {
+      Class.forName("com.facebook.react.uimanager.TouchTargetHelper").getMethod(
+        "findTargetPathAndCoordinatesForTouch",
+        Float::class.javaPrimitiveType, Float::class.javaPrimitiveType, ViewGroup::class.java, FloatArray::class.java,
+      )
+    } catch (e: Throwable) {
+      null
+    }
   }
 
   private fun result(root: View, x: Float, y: Float, handled: Boolean): Map<String, Any?> {

@@ -236,7 +236,7 @@ describe('nativePerformer', () => {
     await a;
   });
 
-  it('iOS: UIKit\'s hit test decides; a cover only React\'s layout sees (transform, pager page off screen) does not fail the tap', async () => {
+  it('the native hit test decides; a cover only React\'s layout sees (transform, pager page off screen) does not fail the tap', async () => {
     const roots = tree(
       { testID: 'btn', tag: 7, rect: { x: 0, y: 0, width: 100, height: 40 } },
       { type: 'RCTView', tag: 8, rect: { x: 0, y: 0, width: 400, height: 60 } },
@@ -256,6 +256,30 @@ describe('nativePerformer', () => {
     await vi.advanceTimersByTimeAsync(100);
     await ac;
     expect(covered.tap).not.toHaveBeenCalled();
+  });
+
+  it('the cover is named from the native hit, not from what React\'s layout puts there (a pager page off screen)', async () => {
+    const roots = tree(
+      { testID: 'btn', tag: 7, rect: { x: 0, y: 0, width: 100, height: 40 } },
+      // The next page of a pager: laid out by React over the first one, shown beside it.
+      { testID: 'next-page', tag: 8, rect: { x: 0, y: 0, width: 400, height: 800 } },
+      { testID: 'toast', tag: 9, rect: { x: 0, y: 0, width: 400, height: 60 } },
+    );
+    const b = bridge([{ windowHasFocus: false, hitTags: [9, 1] }]);
+    const r = setup(b, roots).p.tap(roots[0]!);
+    const a = expect(r).rejects.toMatchObject({ errorName: 'ELEMENT_OBSCURED', data: { obscuredBy: '<RCTView testID="toast">' } });
+    await vi.advanceTimersByTimeAsync(100);
+    await a;
+  });
+
+  it('a tap at a point in an app whose native side cannot answer for a point (hitAt rejects) uses the answer for the center', async () => {
+    const b = { ...bridge(), hitAt: vi.fn(async () => Promise.reject(new Error('hitAt is iOS only'))), gesture: vi.fn(async () => ({ handled: true })) };
+    const { p, target } = setup(b);
+    const r = p.tap(target, { x: 5, y: 5 });
+    await vi.advanceTimersByTimeAsync(100);
+    await r;
+    expect(b.hitAt).toHaveBeenCalledWith(7, 5, 5);
+    expect(b.gesture).toHaveBeenCalledTimes(1);
   });
 
   it('an anonymous cover is described by its place, its component and the nearest ancestor with a testID', async () => {
