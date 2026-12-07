@@ -32,10 +32,16 @@
   "type": "module",
   "main": "./src/index.ts",
   "react-native": "./src/index.ts",
-  "types": "./src/index.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./stub": "./src/stub.ts",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./stub": {
+      "types": "./dist/stub.d.ts",
+      "default": "./src/stub.ts"
+    },
     "./metro": "./metro.cjs",
     "./vite": {
       "types": "./vite.d.mts",
@@ -44,11 +50,13 @@
   },
   "files": [
     "src",
+    "dist",
     "metro.cjs",
     "vite.mjs",
     "vite.d.mts"
   ],
   "scripts": {
+    "build": "tsc -b",
     "test": "vitest run"
   },
   "dependencies": {

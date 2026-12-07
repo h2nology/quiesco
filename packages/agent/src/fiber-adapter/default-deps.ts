@@ -1,14 +1,16 @@
 /**
  * Platform modules for web (react-dom + react-native-web). Metro uses default-deps.native.ts on iOS / Android.
  */
-import type { PlatformDeps } from './host';
+import type { ComputedStyleLike, PlatformDeps } from './host';
 
 declare const require: (id: string) => unknown;
 
+// The few parts of the DOM used here, typed by hand: the file is also type-checked by apps whose
+// tsconfig has no DOM lib (React Native's).
 interface WindowLike {
   innerWidth: number;
   innerHeight: number;
-  getComputedStyle(el: Element): CSSStyleDeclaration;
+  getComputedStyle(el: object): Required<ComputedStyleLike>;
 }
 
 function win(): WindowLike | null {
@@ -27,7 +29,8 @@ export const defaultPlatformDeps: PlatformDeps = {
   },
   getComputedStyle(el) {
     const w = win();
-    if (w === null || typeof Element === 'undefined' || !(el instanceof Element)) return null;
+    const ElementClass = (globalThis as { Element?: abstract new () => object }).Element;
+    if (w === null || ElementClass === undefined || !(el instanceof ElementClass)) return null;
     const s = w.getComputedStyle(el);
     return { display: s.display, opacity: s.opacity, overflowX: s.overflowX, overflowY: s.overflowY, zIndex: s.zIndex };
   },
