@@ -23,13 +23,16 @@ test('a new todo appears at the top', async ({ app }) => {
 
 ## Benchmark
 
-| Median full-suite time | Quiesco | Appium | Detox | Maestro |
+| Median full-suite time | Quiesco | Appium | Detox\* | Maestro |
 |---|---|---|---|---|
-| iOS | **276 s** | 456 s | 505 s | 518 s |
-| Android | **191 s** | 314 s | 375 s | 715 s |
+| iOS | **442 s** | 676 s | 825 s | 845 s |
+| Android | **313 s** | 495 s | 592 s | 1090 s |
 
-The same Expo app and 22 scenarios, 20 runs per tool and platform, resets included. Failed runs and the
-method: [quiesco.dev/benchmark](https://quiesco.dev/benchmark).
+The same Expo app and the scenarios every tool can run (37 on iOS, 36 on Android), 10 runs per tool
+and platform, resets included. Run by the author of Quiesco; at 10 runs no difference in stability can
+be claimed. Failed runs and the method: [quiesco.dev/benchmark](https://quiesco.dev/benchmark).
+
+\* Detox doesn't officially support Expo SDK 58; this applies to every Detox number.
 
 ## Why Quiesco
 

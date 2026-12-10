@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n="home.title">Quiesco — e2e tests that wait for quiet</title>
-<meta name="description" data-i18n-attr="content:home.desc" content="Gray-box end-to-end testing for React Native apps, with or without Expo, on iOS, Android and the web. In a 160-run benchmark Quiesco finished the same suite in 39% less time than the next-fastest tool.">
+<meta name="description" data-i18n-attr="content:home.desc" content="Gray-box end-to-end testing for React Native apps, with or without Expo, on iOS, Android and the web. In an 80-run benchmark Quiesco finished the same suite in 35% (iOS) and 37% (Android) less time than the next-fastest tool.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://quiesco.dev/">
 <meta property="og:url" content="https://quiesco.dev/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Quiesco">
 <meta property="og:title" content="Quiesco — e2e tests that wait for quiet">
-<meta property="og:description" content="Gray-box end-to-end testing for React Native apps, with or without Expo, on iOS, Android and the web. In a 160-run benchmark Quiesco finished the same suite in 39% less time than the next-fastest tool.">
+<meta property="og:description" content="Gray-box end-to-end testing for React Native apps, with or without Expo, on iOS, Android and the web. In an 80-run benchmark Quiesco finished the same suite in 35% (iOS) and 37% (Android) less time than the next-fastest tool.">
 <meta property="og:image" content="https://quiesco.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Quiesco: E2E tests, finally fast and steady. Android median full-suite time: Quiesco 191 s, Appium 314 s, Detox 375 s, Maestro 715 s.">
+<meta property="og:image:alt" content="Quiesco: E2E tests, finally fast and steady. Android median full-suite time: Quiesco 313 s, Appium 495 s, Detox 592 s, Maestro 1090 s. Detox does not officially support Expo SDK 58.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -207,8 +207,9 @@
       <div class="bench-side">
         <div class="section-head" style="margin:0">
           <span class="eyebrow" data-i18n="bench.eyebrow"><b>01</b> / benchmark</span>
-          <h2 class="h-lg" data-i18n="bench.h2">Same app, same 22 scenarios, four tools.</h2>
-          <p class="lead" style="margin:0" data-i18n="bench.lead">One Expo SDK 58 release build, tested end to end by Quiesco, Appium, Detox and Maestro. 20 runs per tool and platform on an Apple M5 Pro. Median full-suite time, resets included.</p>
+          <h2 class="h-lg" data-i18n="bench.h2">Same app, same scenarios, four tools.</h2>
+          <p class="lead" style="margin:0" data-i18n="bench.lead">One Expo SDK 58 release build, tested end to end by Quiesco, Appium, Detox and Maestro. 10 runs per tool and platform on an Apple M5 Pro. Median full-suite time on the shared scenarios (37 on iOS, 36 on Android), resets included.</p>
+          <p class="small muted" style="margin:12px 0 0" data-i18n="bench.note">Run by the author of Quiesco. * Detox doesn't officially support Expo SDK 58; this applies to every Detox number. At 10 runs no difference in stability between the tools can be claimed, and the stress conditions haven't been measured yet.</p>
         </div>
         <div class="bench-actions">
           <a class="btn btn-secondary" href="/benchmark"><span data-i18n="bench.more">Per-scenario data &amp; method</span><svg class="icon" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
@@ -384,7 +385,7 @@
 (() => {
   const B = window.BENCH, I = window.QI18N, t = I.t;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const NAME = { quiesco: 'Quiesco', appium: 'Appium', detox: 'Detox', maestro: 'Maestro' };
+  const NAME = { quiesco: 'Quiesco', appium: 'Appium', detox: 'Detox*', maestro: 'Maestro' }; // * not officially supported on Expo SDK 58
   const PL = { ios: 'iOS', android: 'Android' };
   const fmt = (n, d = 1) => n.toFixed(d);
 

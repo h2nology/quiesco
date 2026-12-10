@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://quiesco.dev"><img src="site/assets/og.png" alt="Quiesco：又快又稳的 E2E 测试。Android 完整测试套件耗时中位数：Quiesco 191 秒，Appium 314 秒，Detox 375 秒，Maestro 715 秒。" width="720"></a>
+  <a href="https://quiesco.dev"><img src="site/assets/og.png" alt="Quiesco：又快又稳的 E2E 测试。Android 完整测试套件耗时中位数：Quiesco 313 秒，Appium 495 秒，Detox 592 秒，Maestro 1090 秒。Detox 官方不支持 Expo SDK 58。" width="720"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <b>中文</b> · <a href="README.ja.md">日本語</a></p>
@@ -34,18 +34,23 @@ test('a new todo appears at the top of the list', async ({ app }) => {
 
 ## 基准测试
 
-跑完整个测试套件的耗时（20 次运行的中位数，越低越好）：
+跑完整个测试套件的耗时（10 次运行的中位数，越低越好）：
 
-| | Quiesco | Appium | Detox | Maestro |
+| | Quiesco | Appium | Detox\* | Maestro |
 |---|---|---|---|---|
-| iOS | **276 秒** | 456 秒 | 505 秒 | 518 秒 |
-| Android | **191 秒** | 314 秒 | 375 秒 | 715 秒 |
+| iOS | **442 秒** | 676 秒 | 825 秒 | 845 秒 |
+| Android | **313 秒** | 495 秒 | 592 秒 | 1090 秒 |
 
-在两个平台上，Quiesco 的耗时都比第二快的工具少约 39%。
+Quiesco 的耗时比第二快的工具（Appium）在 iOS 上少 35%，在 Android 上少 37%。
 
-- **测量方式**——所有工具使用同一个 Expo SDK 58 release 构建和相同的场景，每个工具在每个平台上运行 20 次，机器是 Apple M5 Pro。测试之间重置 App 的时间也计算在内。
-- **耗时的统计范围**——该平台上所有工具都能运行的 22 个场景。因此 iOS 上不包含 S21（Detox 在全部 20 次运行中都失败）和 S22（Appium 有 3 次运行失败）。
-- **其他失败**——在 Android 上，Detox 在 20 次运行中有 1 次没有通过 S23。
+- **测量方式**——所有工具使用同一个 Expo SDK 58 release 构建和相同的场景，每个工具在每个平台上运行 10 次，机器是 Apple M5 Pro。测试之间重置 App 的时间也计算在内。
+- **耗时的统计范围**——该平台上所有工具都能运行的场景：iOS 37 个（不含 Detox 做不到的 S22 和 S31），Android 36 个（不含 S10b 和 S22）。
+- **稳定性**——10 次运行下，各工具之间没有可以宣称的差异：所有两两比较的 95% 区间都重叠。Appium 在 iOS 上 10 次中失败 2 次（S22，不在共同场景集），Detox 在 Android 上 10 次中失败 1 次（S23：点 Save 没有生效；没有修正也没有重跑，所以 Detox 的 Android 测试没有达到“连续 5 次全绿”的完成标准）。其余组合没有失败。
+- **尚未测量**——施压条件（慢网络、慢 CPU、时序抖动）。
+
+\* Detox 官方不支持 Expo SDK 58（React Native 0.88）。Detox 的构建另加了社区插件和 iOS 补丁，都在官方支持范围外。这里 Detox 的每个数字都适用这条说明。
+
+本测量由 Quiesco 的作者发起；场景和方法在测量前预注册。
 
 各场景的数据和测试方法见[基准测试页面](https://quiesco.dev/benchmark)，代码在 [rn-e2e-shootout](https://github.com/h2nology/rn-e2e-shootout)。
 
