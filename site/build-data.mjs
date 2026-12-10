@@ -20,11 +20,13 @@ const newest = () => {
 const src = resolve(process.argv[2] ?? newest());
 const summary = JSON.parse(readFileSync(src, 'utf8'));
 
-// What the summary doesn't carry: sessions, dates and the methodology exception (rn-e2e-shootout METHODOLOGY 2.1 / 2.2).
+// The scenario set shown on the site (rn-e2e-shootout summary.json groups carry `scenarioSet`).
+const SCENARIO_SET = 'v22';
+// What the summary doesn't carry: sessions and dates (rn-e2e-shootout results/RESULTS.md). The Detox and
+// Maestro iOS runs of m5-v25-final-none were superseded by m5-v26-final-none and are not in the summary.
 const META = {
-  sessions: { others: 'm5-final-none', quiesco: 'm5-quiesco-0144' },
-  measured: { others: '2026-11-24 → 2026-11-26', quiesco: '2026-11-27' },
-  methodology: 'v21',
+  sessions: ['m5-v25-final-none', 'm5-v26-final-none'],
+  measured: '2026-12-07 → 2026-12-10',
 };
 
 const NAMES = {
@@ -52,6 +54,21 @@ const NAMES = {
   S21: 'Deep link',
   S22: 'Local notification',
   S23: 'Background, foreground and persistence',
+  S24: 'Selectors (shared testID, accessibility label)',
+  S25: 'Nested scrolling (carousel in a list)',
+  S26: 'Typing during the splash screen',
+  S27: 'Remote image',
+  S28: 'Dark mode',
+  S29: 'Rotation',
+  S30: 'System share sheet',
+  S31: 'Sign-in in the system browser',
+  S32: 'Infinite scroll with paging',
+  S33: 'Multi-step form wizard',
+  S34: 'Optimistic update rolled back',
+  S35: 'Session expiry and sign-in again',
+  S36: 'Native alert and action sheet',
+  S37: 'Bottom sheet gestures',
+  S38: 'Slow request and skeleton screen',
 };
 const TOOLS = ['quiesco', 'detox', 'appium', 'maestro'];
 const PLATS = ['ios', 'android'];
@@ -59,7 +76,7 @@ const sec = (ms) => (ms == null ? null : Math.round(ms / 100) / 10);
 const pct = (x) => Math.round(x * 1000) / 10;
 
 // One group per tool and platform; Quiesco at its newest version.
-const groups = summary.groups.filter((g) => g.variant === 'final' && g.stress === 'none');
+const groups = summary.groups.filter((g) => g.scenarioSet === SCENARIO_SET && g.variant === 'final' && g.stress === 'none');
 const qVersions = [...new Set(groups.filter((g) => g.tool === 'quiesco').map((g) => g.toolVersion))].sort((a, b) => (newer(a, b) ? -1 : 1));
 const pick = (tool, plat, version) => {
   const g = groups.find((x) => x.tool === tool && x.platform === plat && (tool !== 'quiesco' || x.toolVersion === version));
@@ -69,6 +86,7 @@ const pick = (tool, plat, version) => {
 
 const suite = {};
 const shared = {};
+const methodology = {};
 const scenarios = Object.keys(NAMES).map((id) => ({ id, name: NAMES[id], ios: {}, android: {}, errors: { ios: [], android: [] } }));
 for (const p of PLATS) {
   for (const tool of TOOLS) {
@@ -79,6 +97,7 @@ for (const p of PLATS) {
       failures: s.failures, runs: g.runs, failRate: pct(s.failureRate.rate), ci: [pct(s.failureRate.low), pct(s.failureRate.high)],
       install: sec(s.installMs.median), launch: sec(s.launchMs.median),
     };
+    (methodology[p] ??= {})[tool] = g.methodologyVersions.join(' + ');
     shared[p] = Object.keys(NAMES).filter((id) => !s.commonScenarios.includes(id));
     for (const r of g.scenarios) {
       const sc = scenarios.find((x) => x.id === r.id);
@@ -95,7 +114,14 @@ for (const p of PLATS) {
     }
   }
 }
-for (const sc of scenarios) for (const p of PLATS) for (const tool of TOOLS) if (!sc[p][tool]) throw new Error(`${sc.id} ${p} ${tool} missing`);
+// A scenario a platform doesn't have (S31 on Android) is missing for every tool there; one missing for
+// only some tools is an error.
+for (const sc of scenarios) for (const p of PLATS) {
+  const have = TOOLS.filter((tool) => sc[p][tool]);
+  if (have.length === 0) sc[p] = null;
+  else if (have.length < TOOLS.length) throw new Error(`${sc.id} ${p} ${TOOLS.filter((x) => !sc[p][x]).join(', ')} missing`);
+}
+for (const p of PLATS) shared[p] = shared[p].filter((id) => scenarios.find((x) => x.id === id)[p]);
 
 const previous = qVersions[1] && {
   version: qVersions[1],
@@ -104,9 +130,9 @@ const previous = qVersions[1] && {
 const data = {
   sessions: META.sessions,
   measured: META.measured,
-  methodology: META.methodology,
+  methodology, // per platform and tool: the METHODOLOGY version its runs were measured under
   runsPerCombo: Math.min(...PLATS.flatMap((p) => TOOLS.map((t) => suite[p][t].runs))),
-  shared, // excluded from the shared suite
+  shared, // excluded from the shared suite (a scenario the platform doesn't have is null there instead)
   tools: TOOLS,
   quiesco: { version: qVersions[0], ...(previous ? { previous } : {}) },
   suite,

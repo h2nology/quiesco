@@ -15,7 +15,7 @@
 <meta property="og:image" content="https://quiesco.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Quiesco: E2E tests, finally fast and steady. Android median full-suite time: Quiesco 191 s, Appium 314 s, Detox 375 s, Maestro 715 s.">
+<meta property="og:image:alt" content="Quiesco: E2E tests, finally fast and steady. Android median full-suite time: Quiesco 313 s, Appium 495 s, Detox 592 s, Maestro 1090 s. Detox does not officially support Expo SDK 58.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -97,6 +97,10 @@
   table.nums td { vertical-align: middle; line-height: 1; }
   table.nums .sc-cell, table.nums .winner { vertical-align: middle; }
   table.nums thead th { height: 40px; background: var(--sunken); }
+  /* The header follows the page down under the fixed site header (script below: sticky can't work inside
+     .table-scroll's overflow or ScrollSmoother's transform). */
+  table.nums thead { position: relative; z-index: 2; will-change: transform; }
+  table.nums thead.stuck th { box-shadow: 0 1px 0 var(--line), 0 6px 12px -8px rgba(0, 0, 0, .25); }
   table.nums th.q { color: var(--accent-text); font-weight: 600; }
   table.nums td.num { width: 84px; font: 400 13px/1 var(--mono); font-variant-numeric: tabular-nums; font-feature-settings: "zero" 1; color: var(--ink); }
   table.nums td.num.other { color: var(--ink-muted); }
@@ -154,9 +158,10 @@
   <div class="page-hero dark-scope dotgrid">
     <div class="wrap">
       <a class="crumb" href="./"><svg class="icon" viewBox="0 0 16 16"><path d="M13 8H3M7 4 3 8l4 4"/></svg><span data-i18n="ui.home">Home</span></a><br>
-      <span class="hero-anno eyebrow"><span class="dot running"></span><span data-i18n="bp.anno">sessions m5-final-none + m5-quiesco-0144 · measured 2026-11-24 → 27 (JST)</span></span>
-      <h1 data-i18n="bp.h1">Four e2e tools.<br>One Expo app. 160 runs.</h1>
-      <p class="lead" data-i18n="bp.lead">Quiesco, Appium, Detox and Maestro each ran the same 24-scenario suite against the same Expo SDK 58 release build, 20 times per platform, on one Apple M5 Pro. Everything below is the raw outcome: medians, spread and where each tool wins.</p>
+      <span class="hero-anno eyebrow"><span class="dot running"></span><span data-i18n="bp.anno">sessions m5-v25-final-none + m5-v26-final-none · measured 2026-12-07 → 10 (JST)</span></span>
+      <h1 data-i18n="bp.h1">Four e2e tools.<br>One Expo app. 80 runs.</h1>
+      <p class="lead" data-i18n="bp.lead">Quiesco, Appium, Detox and Maestro each ran the same suite (39 scenarios on iOS, 38 on Android) against the same Expo SDK 58 release build, 10 times per platform, on one Apple M5 Pro. Everything below is the raw outcome: medians, spread, failures and where each tool wins.</p>
+      <p class="small muted" style="margin:16px 0 0;max-width:80ch" data-i18n="bp.disclose">This benchmark was started by the author of Quiesco. The scenarios and the method were registered before measuring, and every registered metric is reported, including those where Quiesco doesn't lead. <strong>* Detox</strong> doesn't officially support Expo SDK 58 (React Native 0.88; supported: 0.77–0.84). Its build adds the community plugin <code>expo-detox-config-plugin</code> and the benchmark's own iOS patch for cold-start deep links, both outside official support. This applies to every Detox number on this page.</p>
       <div class="kpis" id="kpis"></div>
       <nav class="toc" aria-label="On this page">
         <a class="btn btn-secondary btn-sm" href="#suite" data-i18n="bp.toc.suite">Full suite</a>
@@ -173,17 +178,17 @@
       <div class="section-head">
         <span class="eyebrow" data-i18n="bp.suite.eyebrow"><b>01</b> / full suite</span>
         <h2 class="h-lg" data-i18n="bp.suite.h2">Full-suite time on the shared scenarios</h2>
-        <p class="lead" style="margin:0" data-i18n="bp.suite.lead">Seconds, resets included. The shared set is the 22 scenarios every tool can run on that platform: iOS leaves out S21 and S22, Android leaves out S10b and S22.</p>
+        <p class="lead" style="margin:0" data-i18n="bp.suite.lead">Seconds, resets included. The shared set is the scenarios every tool can run on that platform: 37 on iOS (leaving out S22 and S31), 36 on Android (leaving out S10b and S22; S31 is iOS only).</p>
       </div>
       <div class="table-scroll" style="overflow:visible">
         <div style="overflow-x:auto;border-radius:12px">
         <table class="data">
-          <thead><tr><th data-i18n="th.tool">Tool</th><th class="r" data-i18n="th.median">Median</th><th class="r" data-i18n="th.vsq">vs Quiesco</th><th class="r" data-i18n="th.p90">p90</th><th class="r" data-i18n="th.range">Fastest – slowest</th><th class="r" data-i18n="th.install">Install</th><th class="r" data-i18n="th.launch">Launch</th></tr></thead>
+          <thead><tr><th data-i18n="th.tool">Tool</th><th class="r" data-i18n="th.median">Median</th><th class="r" data-i18n="th.vsq">vs Quiesco</th><th class="r" data-i18n="th.p90">p90</th><th class="r" data-i18n="th.range">Fastest – slowest</th><th class="r" data-i18n="th.fail">Failed runs</th><th class="r" data-i18n="th.install">Install</th><th class="r" data-i18n="th.launch">Launch</th></tr></thead>
           <tbody id="suite-body"></tbody>
         </table>
         </div>
       </div>
-      <p class="small muted" style="margin:12px 0 0;max-width:80ch" data-i18n="bp.suite.note">Install and launch are medians in seconds.</p>
+      <p class="small muted" style="margin:12px 0 0;max-width:80ch" data-i18n="bp.suite.note">Install and launch are medians in seconds. Failed runs: runs in which any scenario failed, the scenarios outside the shared set included, with the 95% Wilson interval. * Detox doesn't officially support Expo SDK 58.</p>
     </div>
   </section>
 
@@ -254,13 +259,18 @@
 <script>
 (() => {
   const B = window.BENCH, I = window.QI18N, t = I.t, P = I.pick;
-  const NAME = { quiesco: 'Quiesco', appium: 'Appium', detox: 'Detox', maestro: 'Maestro' };
+  const NAME = { quiesco: 'Quiesco', appium: 'Appium', detox: 'Detox*', maestro: 'Maestro' }; // * not officially supported on Expo SDK 58
   const PL = { ios: 'iOS', android: 'Android' };
   const ORDER = ['quiesco', 'detox', 'appium', 'maestro'];
   const OTHERS = ['detox', 'appium', 'maestro'];
   const f1 = (n) => (n == null ? '–' : n.toFixed(1));
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const S = () => t('s');
+  // "2/10 (6–51%)": failed runs and the 95% Wilson interval.
+  const failText = (r) => `${r.failures}/${r.runs} (${Math.round(r.ci[0])}–${Math.round(r.ci[1])}%)`;
+  // The scenarios a platform has (S31 is iOS only), and those in its shared set.
+  const onPlat = (p) => B.scenarios.filter((sc) => sc[p]);
+  const sharedOn = (p) => onPlat(p).filter((sc) => !B.shared[p].includes(sc.id));
 
   /* ---------- KPIs + suite table ---------- */
   function renderTop() {
@@ -277,7 +287,7 @@
     let rows = '';
     for (const p of ['ios', 'android']) {
       const s = B.suite[p], q = s.quiesco.median;
-      rows += `<tr class="plat-sep"><td colspan="7">${PL[p]}</td></tr>`;
+      rows += `<tr class="plat-sep"><td colspan="8">${PL[p]}</td></tr>`;
       Object.keys(s).sort((a, b) => s[a].median - s[b].median).forEach((x) => {
         const r = s[x];
         rows += `<tr class="${x === 'quiesco' ? 'is-q' : ''}">
@@ -286,6 +296,7 @@
           <td class="r mono">${x === 'quiesco' ? '—' : '+' + ((r.median / q - 1) * 100).toFixed(1) + '%'}</td>
           <td class="r mono">${f1(r.p90)}</td>
           <td class="r mono">${f1(r.min)} – ${f1(r.max)}</td>
+          <td class="r mono">${failText(r)}</td>
           <td class="r mono">${f1(r.install)}</td>
           <td class="r mono">${f1(r.launch)}</td></tr>`;
       });
@@ -300,35 +311,39 @@
     const min = Math.min(...ok.map((x) => rs[x].median));
     return ok.filter((x) => rs[x].median === min);
   };
+  // Speed findings count the shared scenarios, the ones every tool ran on that platform.
   function renderFindings() {
     const wins = { ios: {}, android: {} }, ties = { ios: [], android: [] };
-    for (const p of ['ios', 'android']) for (const sc of B.scenarios) {
+    for (const p of ['ios', 'android']) for (const sc of sharedOn(p)) {
       const f = fastest(sc[p]);
       if (f.length === 1) wins[p][f[0]] = (wins[p][f[0]] ?? 0) + 1;
       else ties[p].push({ id: sc.id, tools: f });
     }
     const tied = (p) => (ties[p].length > 0 ? t('f.ties', { n: ties[p].length }) : '');
     const s6 = B.scenarios.find((s) => s.id === 'S6');
-    // Scenarios another tool wins on a platform: how much quicker it is than Quiesco.
-    const lost = (p) => B.scenarios.flatMap((sc) => {
+    // Shared scenarios another tool wins on a platform: how much quicker it is than Quiesco.
+    const lost = (p) => sharedOn(p).flatMap((sc) => {
       const rs = sc[p], q = rs.quiesco;
       const best = OTHERS.filter((x) => rs[x].status === 'ok').reduce((a, x) => (a == null || rs[x].median < rs[a].median ? x : a), null);
       return best && q.status === 'ok' && rs[best].median < q.median ? [{ id: sc.id, tool: best, d: q.median - rs[best].median }] : [];
     });
     const lostA = lost('android'), lostI = lost('ios').map((x) => x.d);
     const tiedA = ties.android.map((x) => t('f.android.tie', { id: x.id, tool: x.tools.filter((y) => y !== 'quiesco').map((y) => NAME[y]).join(' / ') }));
+    const suiteVs = (p) => ({ sq: B.suite[p].quiesco.median.toFixed(1), sa: B.suite[p].appium.median.toFixed(1), sp: ((1 - B.suite[p].quiesco.median / B.suite[p].appium.median) * 100).toFixed(0) });
     const F = [
-      ['passed', 'f.tag.android', 'f.android.t', 'f.android.b', { n: wins.android.quiesco ?? 0, total: B.scenarios.length, ties: tied('android'), q: B.suite.android.quiesco.median.toFixed(1), a: B.suite.android.appium.median.toFixed(1),
+      ['passed', 'f.tag.android', 'f.android.t', 'f.android.b', { n: wins.android.quiesco ?? 0, total: sharedOn('android').length, ties: tied('android'), ...suiteVs('android'),
         rest: [...lostA.map((x) => t('f.android.rest', { tool: NAME[x.tool], id: x.id, d: x.d.toFixed(1) })), ...tiedA].join(' ') }],
-      ['running', 'f.tag.ios', 'f.ios.t', 'f.ios.b', { a: wins.ios.appium ?? 0, q: wins.ios.quiesco ?? 0, ties: tied('ios'), s6q: f1(s6.ios.quiesco.median), s6a: f1(s6.ios.appium.median),
+      ['passed', 'f.tag.ios', 'f.ios.t', 'f.ios.b', { a: wins.ios.appium ?? 0, q: wins.ios.quiesco ?? 0, total: sharedOn('ios').length, ties: tied('ios'), ...suiteVs('ios'),
+        s6q: f1(s6.ios.quiesco.median), s6d: f1(s6.ios.detox.median), s6a: f1(s6.ios.appium.median), s6m: f1(s6.ios.maestro.median),
         lo: Math.min(...lostI).toFixed(1), hi: Math.max(...lostI).toFixed(1) }],
+      ['neutral', 'f.tag.stab', 'f.stab.t', 'f.stab.b', { hi: Math.round(B.suite.ios.quiesco.ci[1]) }],
+      ['neutral', 'f.tag.wait', 'f.wait.t', 'f.wait.b', {}],
     ];
     document.getElementById('findings-grid').innerHTML = F.map(([pill, tag, tt, bb, v], i) => `
       <div class="card">
-        <span style="display:flex;align-items:center;justify-content:space-between"><span class="pill ${pill}"><span class="dot ${pill === 'running' ? '' : pill}"></span>${t(tag, v)}</span><span class="anno">N.0${i + 1}</span></span>
+        <span style="display:flex;align-items:center;justify-content:space-between"><span class="pill ${pill}"><span class="dot ${pill === 'neutral' ? 'idle' : pill}"></span>${t(tag, v)}</span><span class="anno">N.0${i + 1}</span></span>
         <h3 class="h-title">${t(tt, v)}</h3><p>${t(bb, v)}</p></div>`).join('');
   }
-
   /* ---------- Scenario table ---------- */
   const state = { plat: 'ios', shared: false, open: new Set() };
 
@@ -354,13 +369,14 @@
         <dl>
           <dt>${t('d.p90')}</dt><dd>${f1(r.p90)}</dd>
           <dt>${t('d.range')}</dt><dd>${r.min == null ? '–' : `${f1(r.min)} – ${f1(r.max)}`}</dd>
+          <dt>${t('d.fail')}</dt><dd>${failText(r)}</dd>
         </dl></div>`;
     }).join('');
     return `<div class="tools4">${cards}</div>`;
   }
 
   function list() {
-    let arr = B.scenarios.map((sc) => ({ sc, info: rowInfo(sc) }));
+    let arr = onPlat(state.plat).map((sc) => ({ sc, info: rowInfo(sc) }));
     if (state.shared) arr = arr.filter((r) => !r.info.excluded);
     return arr;
   }
@@ -396,6 +412,7 @@
     document.getElementById('shared-label').textContent = t('sc.shared');
     if (how === 'switch') animateExplorer(0.35);
     if (typeof afterExplorerRender === 'function') afterExplorerRender();
+    document.dispatchEvent(new Event('explorer-render'));
   }
 
   const ex = document.getElementById('explorer');
@@ -433,7 +450,7 @@
       [{ en: 'OS', zh: '系统', ja: 'OS' }, 'macOS 26.7.3 (25G342)'],
       ['Xcode', '27.2 (27B52)'], ['Node.js', '24.22.1'], ['Java', 'OpenJDK 17.0.20.1'],
       [{ en: 'Power', zh: '电源', ja: '電源' }, { en: 'On mains; the harness stops on battery', zh: '接电源运行（检测到使用电池时停止）', ja: '電源接続で実行（バッテリー駆動を検知すると停止）' }],
-      [{ en: 'Load', zh: '负载', ja: '負荷' }, { en: 'Each run waits for 1-min load average &lt; 8. Median load during valid runs 5.0, peak 12.2', zh: '每次运行前等 1 分钟 load average &lt; 8；有效运行期间负载中位数 5.0，最高 12.2', ja: '各実行の前に 1 分間の load average &lt; 8 を待機。有効な実行中の負荷の中央値 5.0、最大 12.2' }],
+      [{ en: 'Load', zh: '负载', ja: '負荷' }, { en: 'Each run waits for 1-min load average &lt; 8', zh: '每次运行前等 1 分钟 load average &lt; 8', ja: '各実行の前に 1 分間の load average &lt; 8 を待機' }],
     ] },
     { title: { en: 'App under test', zh: '被测应用', ja: 'テスト対象アプリ' }, anno: 'E.02', rows: [
       ['Expo SDK', { en: '58 (<code>expo</code> 58.0.25), Expo Router', zh: '58（<code>expo</code> 58.0.25），Expo Router', ja: '58（<code>expo</code> 58.0.25）、Expo Router' }],
@@ -444,7 +461,7 @@
       [{ en: 'Animations', zh: '动画', ja: 'アニメーション' }, { en: 'Duration scale 1.0, no stress conditions', zh: '时长缩放 1.0，无施压条件', ja: '再生速度 1.0、負荷条件なし' }],
     ] },
     { title: { en: 'iOS simulator', zh: 'iOS 模拟器', ja: 'iOS シミュレータ' }, anno: 'E.03', rows: [
-      [{ en: 'Device', zh: '设备', ja: 'デバイス' }, { en: '<code>Shootout iPhone 17</code>, dedicated to this benchmark. Quiesco 0.14.4 ran on a rebuilt device with the same name and configuration', zh: '<code>Shootout iPhone 17</code>（专用模拟器，只用于本测量）。Quiesco 0.14.4 在重建的同名、同配置设备上运行', ja: '<code>Shootout iPhone 17</code>（この測定専用）。Quiesco 0.14.4 は同名・同構成で作り直したデバイスで実行' }],
+      [{ en: 'Device', zh: '设备', ja: 'デバイス' }, { en: '<code>Shootout iPhone 17</code> (iPhone 17), dedicated to this benchmark; all four tools ran on the same device', zh: '<code>Shootout iPhone 17</code>（iPhone 17，专用模拟器，只用于本测量），四个工具使用同一台设备', ja: '<code>Shootout iPhone 17</code>（iPhone 17、この測定専用）。4 ツールとも同じデバイスで実行' }],
       [{ en: 'OS', zh: '系统', ja: 'OS' }, { en: 'iOS 27.0 (runtime 24A434)', zh: 'iOS 27.0（运行时 24A434）', ja: 'iOS 27.0（ランタイム 24A434）' }],
       [{ en: 'CPU / memory', zh: 'CPU / 内存', ja: 'CPU / メモリ' }, { en: 'Shared with the host (simulators can\'t be capped)', zh: '与宿主机共享（模拟器无法单独设置）', ja: 'ホストと共有（シミュレータは個別に制限できない）' }],
       [{ en: 'Locale', zh: '语言 / 地区', ja: '言語 / 地域' }, { en: '<code>en</code> / <code>en_US</code>, written while shut down', zh: '<code>en</code> / <code>en_US</code>，在关机状态下写入', ja: '<code>en</code> / <code>en_US</code>、シャットダウン中に設定' }],
@@ -464,33 +481,45 @@
     ] },
   ];
   const TOOLS_ENV = [
-    ['Quiesco', `quiesco / @quiesco/core / @quiesco/vitest ${B.quiesco.version} · in-app ${B.quiesco.version}`, 'Vitest'],
-    ['Detox', '20.51.4 · expo-detox-config-plugin 13.1.0', 'Jest'],
-    ['Appium', '4.0.0 · XCUITest 13.1.1 · UiAutomator2 9.2.1', 'WebdriverIO 10.2.0'],
-    ['Maestro', '2.11.0', 'Maestro CLI'],
+    ['Quiesco', `quiesco / @quiesco/core / @quiesco/vitest ${B.quiesco.version} · in-app ${B.quiesco.version}`, 'Vitest 5.1.1'],
+    ['Detox*', '20.51.4 · expo-detox-config-plugin 13.1.0 · iOS patch with-detox-ios-launch-url', 'Jest 29.7.0'],
+    ['Appium', '4.0.2 · XCUITest 13.8.5 · UiAutomator2 10.4.1', 'WebdriverIO 10.2.0'],
+    ['Maestro', '2.13.0', 'Maestro CLI'],
   ];
   const METHOD = [
-    { en: '<strong>Scale.</strong> 160 valid runs: 4 tools × 2 platforms × 20 runs. Scenarios run in a fixed order inside each suite. Detox, Appium and Maestro ran interleaved in session m5-final-none (2026-11-24 → 26), excluding 24 warm-up runs and 19 invalid runs (all on iOS, a system UI process crashed; all four tools hit them).',
-      zh: '<strong>规模。</strong>有效运行 160 次：4 个工具 × 2 个平台 × 20 次，场景在套件内按固定顺序执行。Detox、Appium、Maestro 在会话 m5-final-none（2026-11-24 → 26）中交错执行，排除了预热 24 次和无效 19 次（全部在 iOS 上，系统界面进程崩溃，四个工具都遇到过）。',
-      ja: '<strong>規模。</strong>有効な実行は 160 回（4 ツール × 2 プラットフォーム × 20 回）で、スイート内のシナリオは固定順です。Detox、Appium、Maestro はセッション m5-final-none（2026-11-24 → 26）で交互に実行し、ウォームアップ 24 回と無効な実行 19 回を除外しました（すべて iOS でシステム UI プロセスがクラッシュしたもので、4 ツールすべてで発生）。' },
-    { en: '<strong>Quiesco 0.14.4</strong> replaced 0.13.4 and was re-run alone in session m5-quiesco-0144 (2026-11-27): 6 warm-up runs, no invalid runs. The iOS simulator was rebuilt with the same name and configuration. The other tools were not upgraded (newer Appium 4.0.2, XCUITest driver 13.8.0, UiAutomator2 driver 10.4.0 and Maestro 2.12.1 existed). The replaced 0.13.4 data stays in the raw results.',
-      zh: '<strong>Quiesco 0.14.4</strong> 替换了 0.13.4，在会话 m5-quiesco-0144（2026-11-27）中单独重跑：预热 6 次，无效运行 0 次。iOS 模拟器按同名、同配置重建。其他工具没有升级（当时已有 Appium 4.0.2、XCUITest driver 13.8.0、UiAutomator2 driver 10.4.0、Maestro 2.12.1）。被替换的 0.13.4 数据保留在原始数据中。',
-      ja: '<strong>Quiesco 0.14.4</strong> は 0.13.4 を置き換え、セッション m5-quiesco-0144（2026-11-27）で単独で再実行しました。ウォームアップ 6 回、無効な実行 0 回です。iOS シミュレータは同名・同構成で作り直しました。他のツールは更新していません（当時 Appium 4.0.2、XCUITest driver 13.8.0、UiAutomator2 driver 10.4.0、Maestro 2.12.1 が出ていました）。置き換えた 0.13.4 のデータは生データに残しています。' },
+    { en: '<strong>Disclosure.</strong> This benchmark was started by the author of Quiesco. The scenarios and the method were registered before measuring (rn-e2e-shootout <code>METHODOLOGY.md</code>), and every registered metric is reported, including those where Quiesco doesn\'t lead.',
+      zh: '<strong>立场披露。</strong>本测量由 Quiesco 的作者发起。场景和方法在测量前预注册（rn-e2e-shootout 的 <code>METHODOLOGY.md</code>），预注册的全部指标都会报告，包括 Quiesco 不占优的。',
+      ja: '<strong>立場の開示。</strong>この測定は Quiesco の作者が始めたものです。シナリオと方法は測定前に事前登録しており（rn-e2e-shootout の <code>METHODOLOGY.md</code>）、Quiesco が優位でないものも含め、登録したすべての指標を報告します。' },
+    { en: '<strong>* Detox</strong> doesn\'t officially support Expo SDK 58 (React Native 0.88; supported: 0.77–0.84). Its build adds the community plugin <code>expo-detox-config-plugin</code> and the benchmark\'s own iOS patch <code>with-detox-ios-launch-url</code> (cold-start deep links, S21), both outside official support. This applies to every Detox number on this page.',
+      zh: '<strong>* Detox</strong> 官方不支持 Expo SDK 58（React Native 0.88；官方支持 0.77–0.84）。Detox 的构建另加社区插件 <code>expo-detox-config-plugin</code> 和本测量自己的 iOS 补丁 <code>with-detox-ios-launch-url</code>（冷启动深链接，S21），都在官方支持范围外。本页 Detox 的每个数字都适用这条说明。',
+      ja: '<strong>* Detox</strong> は Expo SDK 58 を公式にはサポートしていません（React Native 0.88。公式サポートは 0.77–0.84）。Detox のビルドにはコミュニティプラグイン <code>expo-detox-config-plugin</code> と、この測定独自の iOS パッチ <code>with-detox-ios-launch-url</code>（コールドスタートのディープリンク、S21）を加えており、どちらも公式サポート外です。このページの Detox の数字すべてにこの注記が当てはまります。' },
+    { en: '<strong>Scale.</strong> 80 valid runs: 4 tools × 2 platforms × 10 runs, each combination after 3 warm-up runs. Scenarios run in a fixed order inside each suite. All eight combinations ran interleaved in a shuffled order in session m5-v25-final-none (2026-12-07 → 09); 3 runs were invalid (iOS system UI crashes: SpringBoard twice for Appium, PosterBoard once for Detox*) and were re-run.',
+      zh: '<strong>规模。</strong>有效运行 80 次：4 个工具 × 2 个平台 × 10 次，每个组合先预热 3 次。场景在套件内按固定顺序执行。八个组合在会话 m5-v25-final-none（2026-12-07 → 09）中按打乱的顺序交错执行；无效运行 3 次（iOS 系统界面崩溃：Appium 2 次 SpringBoard，Detox* 1 次 PosterBoard），已补跑。',
+      ja: '<strong>規模。</strong>有効な実行は 80 回（4 ツール × 2 プラットフォーム × 10 回）で、各組み合わせの前にウォームアップを 3 回行いました。スイート内のシナリオは固定順です。8 つの組み合わせはセッション m5-v25-final-none（2026-12-07 → 09）でシャッフルした順に交互に実行しました。無効な実行 3 回（iOS のシステム UI のクラッシュ：Appium で SpringBoard 2 回、Detox* で PosterBoard 1 回）は再実行しています。' },
+    { en: '<strong>Re-run.</strong> The tests for Detox* (both platforms) and Maestro on iOS hadn\'t met the bar for final tests (5 green full-suite runs in a row) before measuring. Waits were added (Maestro S30 W3 and S31 W2; Detox* S25 and S32 W2) and those three combinations re-ran in session m5-v26-final-none (2026-12-09 → 10, 3 warm-up runs each, no invalid runs). Their m5-v25 runs are superseded and not used. Detox* Android still failed S23 once; it was neither fixed nor re-run, so Detox* Android\'s final tests didn\'t meet the bar, and its 1/10 is counted as measured.',
+      zh: '<strong>重跑。</strong>Detox*（两平台）和 Maestro iOS 的测试在正式测量前没有达到正式版的完成标准（连续 5 次整套全绿）。补了等待（Maestro S30 W3、S31 W2；Detox* S25 / S32 W2）后，这三个组合在会话 m5-v26-final-none（2026-12-09 → 10，各预热 3 次，无效运行 0 次）中重跑。它们在 m5-v25 中的运行已被取代，不再使用。Detox* Android 的 S23 仍失败 1 次，没有修正也没有重跑，所以 Detox* Android 的正式版没有达到完成标准，1/10 按测得的结果计入。',
+      ja: '<strong>再実行。</strong>Detox*（両プラットフォーム）と Maestro iOS のテストは、測定前に正式版の完了基準（スイート全体で 5 回連続のオールグリーン）を満たしていませんでした。待機を追加し（Maestro は S30 に W3、S31 に W2。Detox* は S25 / S32 に W2）、この 3 つの組み合わせをセッション m5-v26-final-none（2026-12-09 → 10、各ウォームアップ 3 回、無効な実行 0 回）で再実行しました。m5-v25 でのこれらの実行は置き換え済みで、使っていません。Detox* Android は S23 で 1 回失敗しましたが、修正も再実行もしていないため、Detox* Android の正式版は完了基準を満たしておらず、1/10 は測定どおりに計上しています。' },
+    { en: '<strong>Methodology.</strong> METHODOLOGY v25 for Quiesco and Appium (both platforms) and Maestro on Android; v26 for Detox* (both platforms) and Maestro on iOS. v26 only adds the waits above; everything else is the same as v25.',
+      zh: '<strong>方法版本。</strong>Quiesco、Appium（两平台）和 Maestro Android 为 METHODOLOGY v25；Detox*（两平台）和 Maestro iOS 为 v26。v26 只补了上面的等待，其余与 v25 相同。',
+      ja: '<strong>方法のバージョン。</strong>Quiesco、Appium（両プラットフォーム）、Maestro Android は METHODOLOGY v25、Detox*（両プラットフォーム）と Maestro iOS は v26 です。v26 は上記の待機を追加しただけで、それ以外は v25 と同じです。' },
+    { en: '<strong>Stability.</strong> A failed run is a run in which any scenario failed. Intervals are 95% Wilson intervals. Where two intervals overlap, no difference is claimed; at N = 10 every pair overlaps.',
+      zh: '<strong>稳定性。</strong>失败的运行指有任何场景失败的运行。区间为 95% Wilson 区间。两个区间重叠时不宣称差异；N = 10 时所有两两比较都重叠。',
+      ja: '<strong>安定性。</strong>失敗した実行とは、いずれかのシナリオが失敗した実行です。区間は 95% Wilson 区間です。2 つの区間が重なる場合は差を主張しません。N = 10 ではすべての組み合わせで重なっています。' },
     { en: '<strong>Times</strong> are in seconds. Per-scenario times run from the start of the reset before the scenario to its last assertion. Tools end their reset at different points (some wait for the app to finish launching, some don\'t), so reset and scenario time are not compared separately.',
       zh: '<strong>耗时</strong>单位为秒。逐场景耗时从场景前的重置开始，到场景最后一个断言结束。各工具的重置在不同的时点结束（有的等 app 启动完成，有的不等），所以不把重置和场景本身分开比较。',
       ja: '<strong>所要時間</strong>は秒単位です。シナリオ別の時間は、シナリオ前のリセット開始から最後のアサーションまでです。リセットが終わる時点はツールによって異なる（アプリの起動完了を待つものと待たないものがある）ため、リセットとシナリオ本体を分けて比較することはしません。' },
     { en: '<strong>p90</strong> is the 90th percentile. All quantiles use linear interpolation (R type 7).',
       zh: '<strong>p90</strong> 是第 90 百分位数。分位数都用线性插值（R type 7）计算。',
       ja: '<strong>p90</strong> は 90 パーセンタイルです。分位数はすべて線形補間（R type 7）で計算しています。' },
-    { en: '<strong>Skipped</strong> means the tool can\'t perform the action (for example, Detox can\'t drive notifications or Android system permission dialogs).',
-      zh: '<strong>跳过</strong>表示工具做不到这个操作（例如 Detox 不能操作通知和 Android 系统权限弹窗）。',
-      ja: '<strong>スキップ</strong>は、そのツールではこの操作ができないことを示します（例：Detox は通知や Android のシステム権限ダイアログを操作できない）。' },
-    { en: '<strong>Full-suite time</strong> compares the shared scenario set so all four tools are timed on the same work.',
-      zh: '<strong>整套耗时</strong>比较的是共同场景集，保证四个工具比的是同一组场景。',
-      ja: '<strong>スイート全体の時間</strong>は共通シナリオで比較し、4 ツールが同じ作業で計測されるようにしています。' },
-    { en: '<strong>Methodology.</strong> Measurement began under METHODOLOGY v16 and was revised to v21 along the way; statistics follow v21 (N = 20 valid runs per combination, no stress conditions, per-scenario comparison on reset-start-to-end time since v20).',
-      zh: '<strong>方法版本。</strong>测量从 METHODOLOGY v16 开始，中途修订到 v21；统计按 v21 的规则（每个组合有效 N = 20，无施压条件；v20 起逐场景比较用重置开始到场景结束的耗时）。',
-      ja: '<strong>方法のバージョン。</strong>測定は METHODOLOGY v16 で始まり、途中で v21 に改訂しました。統計は v21 の規則に従います（組み合わせごとに有効 N = 20、負荷条件なし。v20 以降、シナリオ別の比較はリセット開始から終了までの時間を使用）。' },
+    { en: '<strong>Skipped</strong> means the tool can\'t perform the action (Detox* can\'t drive notifications, Android system permission dialogs or a sign-in page in the system browser).',
+      zh: '<strong>跳过</strong>表示工具做不到这个操作（Detox* 不能操作通知、Android 系统权限弹窗和系统浏览器中的登录页）。',
+      ja: '<strong>スキップ</strong>は、そのツールではこの操作ができないことを示します（Detox* は通知、Android のシステム権限ダイアログ、システムブラウザのログインページを操作できません）。' },
+    { en: '<strong>Full-suite time</strong> compares the shared scenario set so all four tools are timed on the same work. It counts only runs in which every shared scenario passed (Detox* Android: 9 of 10).',
+      zh: '<strong>整套耗时</strong>比较的是共同场景集，保证四个工具比的是同一组场景。只统计共同场景全部通过的运行（Detox* Android 为 10 次中的 9 次）。',
+      ja: '<strong>スイート全体の時間</strong>は共通シナリオで比較し、4 ツールが同じ作業で計測されるようにしています。共通シナリオがすべて通った実行だけを集計します（Detox* Android は 10 回中 9 回）。' },
+    { en: '<strong>Not measured yet.</strong> Only the no-stress condition was measured. The stress conditions (slow network, slow CPU, timing jitter) have not been run.',
+      zh: '<strong>尚未测量。</strong>只测了无施压条件。施压条件（slow-net、slow-cpu、jitter）还没有测。',
+      ja: '<strong>未測定。</strong>測定したのは負荷なしの条件だけです。負荷条件（slow-net、slow-cpu、jitter）はまだ測定していません。' },
   ];
   function renderEnv() {
     const cards = ENV.map((c) => `<div class="card"><h3 class="h-title">${P(c.title)}<span class="anno">${c.anno}</span></h3><dl>${c.rows.map(([k, v]) => `<dt>${P(k)}</dt><dd>${P(v)}</dd>`).join('')}</dl></div>`).join('');
@@ -546,6 +575,21 @@
     gsap.from('#env > .card', { ...rise, y: 24, scrollTrigger: once('#env') });
     gsap.from('#method-list li', { ...rise, y: 12, stagger: 0.06, scrollTrigger: once('#method-list') });
   }
+
+  // Scenario table header: kept under the fixed site header while the table scrolls past. Measured every
+  // frame from the table's on-screen position, so it follows ScrollSmoother's lagging content too.
+  const HEADER_H = 61;
+  function pinHead() {
+    const table = ex.querySelector('table.nums'), head = table?.tHead;
+    if (!head) return;
+    const r = table.getBoundingClientRect();
+    const y = Math.max(0, Math.min(HEADER_H - r.top, r.height - head.offsetHeight));
+    head.style.transform = y > 0 ? `translateY(${y}px)` : '';
+    head.classList.toggle('stuck', y > 0);
+  }
+  if (motion) gsap.ticker.add(pinHead);
+  else { addEventListener('scroll', pinHead, { passive: true }); addEventListener('resize', pinHead); }
+  document.addEventListener('explorer-render', pinHead);
 
   function renderAll() { renderTop(); renderFindings(); renderExplorer(); renderEnv(); }
   renderAll();

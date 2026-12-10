@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://quiesco.dev"><img src="site/assets/og.png" alt="Quiesco: E2E tests, finally fast and steady. Android median full-suite time: Quiesco 191 s, Appium 314 s, Detox 375 s, Maestro 715 s." width="720"></a>
+  <a href="https://quiesco.dev"><img src="site/assets/og.png" alt="Quiesco: E2E tests, finally fast and steady. Android median full-suite time: Quiesco 313 s, Appium 495 s, Detox 592 s, Maestro 1090 s. Detox does not officially support Expo SDK 58." width="720"></a>
 </p>
 
 <p align="center"><b>English</b> · <a href="README.zh.md">中文</a> · <a href="README.ja.md">日本語</a></p>
@@ -40,21 +40,32 @@ test('a new todo appears at the top of the list', async ({ app }) => {
 
 ## Benchmark
 
-Time to run the whole test suite (median of 20 runs, lower is better):
+Time to run the whole test suite (median of 10 runs, lower is better):
 
-| | Quiesco | Appium | Detox | Maestro |
+| | Quiesco | Appium | Detox\* | Maestro |
 |---|---|---|---|---|
-| iOS | **276 s** | 456 s | 505 s | 518 s |
-| Android | **191 s** | 314 s | 375 s | 715 s |
+| iOS | **442 s** | 676 s | 825 s | 845 s |
+| Android | **313 s** | 495 s | 592 s | 1090 s |
 
-On both platforms Quiesco takes about 39% less time than the next-fastest tool.
+Quiesco takes 35% less time than the next-fastest tool (Appium) on iOS and 37% less on Android.
 
 - **What was measured** — the same Expo SDK 58 release build and the same scenarios for every tool,
-  20 runs per tool and platform on an Apple M5 Pro. The time for resetting the app between tests is
+  10 runs per tool and platform on an Apple M5 Pro. The time for resetting the app between tests is
   included.
-- **What the times cover** — the 22 scenarios that every tool can run on that platform. On iOS that
-  leaves out S21, which Detox failed in all 20 runs, and S22, which Appium failed in 3 runs.
-- **Other failures** — on Android, Detox failed S23 in 1 of 20 runs.
+- **What the times cover** — the scenarios that every tool can run on that platform: 37 on iOS
+  (leaving out S22 and S31, which Detox can't drive) and 36 on Android (leaving out S10b and S22).
+- **Stability** — with 10 runs, no difference between the tools can be claimed: every pair of 95%
+  intervals overlaps. Appium failed 2 of 10 runs on iOS (S22, outside the shared set), and Detox failed
+  1 of 10 on Android (S23: the tap on Save didn't take effect; it was neither fixed nor re-run, so
+  Detox's Android tests didn't meet the benchmark's bar of 5 green runs in a row). Every other
+  combination had no failed runs.
+- **Not measured yet** — the stress conditions (slow network, slow CPU, timing jitter).
+
+\* Detox doesn't officially support Expo SDK 58 (React Native 0.88). Its build adds a community
+plugin and an iOS patch, both outside official support. This applies to every Detox number here.
+
+The benchmark was started by the author of Quiesco; the scenarios and the method were registered
+before measuring.
 
 Per-scenario data and the method are on the [benchmark page](https://quiesco.dev/benchmark); the code
 is in [rn-e2e-shootout](https://github.com/h2nology/rn-e2e-shootout).

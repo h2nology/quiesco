@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://quiesco.dev"><img src="site/assets/og.png" alt="Quiesco：速くて安定したE2Eテスト。Androidでのテストスイート全体の所要時間（中央値）：Quiesco 191秒、Appium 314秒、Detox 375秒、Maestro 715秒。" width="720"></a>
+  <a href="https://quiesco.dev"><img src="site/assets/og.png" alt="Quiesco：速くて安定したE2Eテスト。Androidでのテストスイート全体の所要時間（中央値）：Quiesco 313秒、Appium 495秒、Detox 592秒、Maestro 1090秒。DetoxはExpo SDK 58を公式にはサポートしていません。" width="720"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh.md">中文</a> · <b>日本語</b></p>
@@ -34,18 +34,23 @@ test('a new todo appears at the top of the list', async ({ app }) => {
 
 ## ベンチマーク
 
-テストスイート全体の所要時間です（20回実行した中央値。短いほど良い）。
+テストスイート全体の所要時間です（10回実行した中央値。短いほど良い）。
 
-| | Quiesco | Appium | Detox | Maestro |
+| | Quiesco | Appium | Detox\* | Maestro |
 |---|---|---|---|---|
-| iOS | **276秒** | 456秒 | 505秒 | 518秒 |
-| Android | **191秒** | 314秒 | 375秒 | 715秒 |
+| iOS | **442秒** | 676秒 | 825秒 | 845秒 |
+| Android | **313秒** | 495秒 | 592秒 | 1090秒 |
 
-どちらのプラットフォームでも、Quiescoの所要時間は2番目に速いツールより約39%短くなっています。
+Quiescoの所要時間は、2番目に速いツール（Appium）よりiOSで35%、Androidで37%短くなっています。
 
-- **計測方法**：すべてのツールで同じExpo SDK 58のリリースビルドと同じシナリオを使い、ツールとプラットフォームの組み合わせごとにApple M5 Proで20回実行しました。テストの間にアプリをリセットする時間も含みます。
-- **所要時間の対象**：そのプラットフォームですべてのツールが実行できる22シナリオです。そのためiOSでは、Detoxが20回すべてで失敗したS21と、Appiumが3回失敗したS22を除いています。
-- **そのほかの失敗**：Androidでは、Detoxが20回のうち1回、S23に失敗しました。
+- **計測方法**：すべてのツールで同じExpo SDK 58のリリースビルドと同じシナリオを使い、ツールとプラットフォームの組み合わせごとにApple M5 Proで10回実行しました。テストの間にアプリをリセットする時間も含みます。
+- **所要時間の対象**：そのプラットフォームですべてのツールが実行できるシナリオです。iOSは37（Detoxが操作できないS22とS31を除外）、Androidは36（S10bとS22を除外）です。
+- **安定性**：10回の実行では、ツール間に主張できる差はありません。95%区間はすべての組み合わせで重なっています。AppiumはiOSで10回中2回（共通シナリオ外のS22）、DetoxはAndroidで10回中1回（S23。Saveのタップが効かなかったもので、修正も再実行もしていないため、DetoxのAndroidのテストは「5回連続オールグリーン」の完了基準を満たしていません）失敗しました。ほかの組み合わせに失敗はありません。
+- **未計測**：負荷条件（遅いネットワーク、遅いCPU、タイミングのゆらぎ）。
+
+\* DetoxはExpo SDK 58を公式にはサポートしていません（React Native 0.88）。Detoxのビルドにはコミュニティプラグインと iOS パッチを加えており、どちらも公式サポート外です。ここでのDetoxの数字すべてにこの注記が当てはまります。
+
+この計測はQuiescoの作者が始めたもので、シナリオと方法は計測前に事前登録しています。
 
 シナリオごとのデータと計測方法は[ベンチマークページ](https://quiesco.dev/benchmark)に、コードは[rn-e2e-shootout](https://github.com/h2nology/rn-e2e-shootout)にあります。
 
