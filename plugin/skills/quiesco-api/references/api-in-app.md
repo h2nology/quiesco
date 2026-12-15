@@ -208,6 +208,12 @@ The reset then checks that the app is on the route the first reset of the run en
 naming both routes. Clear that state in `onReset`, or tag the test `@hard-reset`. For apps without Expo
 Router, [`reset.expectVisible`](./config.md#reset) in the config does the same check with an element.
 
+The same failure, on some resets only, on iOS or Android: a screen that navigates on mount after awaiting
+only native module calls (an auth library reading its session from AsyncStorage, then
+`router.replace('/login')`) looks idle before it navigates, so the route is read too early. The message says
+so when the build does not track those calls;
+[`withQuiesco(config, { nativeModules: true })`](./sync.md#native-module-calls) tracks them.
+
 ## Launch and worker {#launch-and-worker}
 
 ### `quiesco.launchArgs()` {#launchargs}

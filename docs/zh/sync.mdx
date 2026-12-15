@@ -71,6 +71,7 @@ sync: { trackers: { 'frame-stable': false } }
   </Accordion>
   <Accordion title="frame-stable">
     - 逐帧比较元素树（类型、testID、文本、取整后的位置和尺寸）。最近 `sync.stableFrames`（2）帧内有变化就算忙碌。
+    - 完全看不见的元素（在窗口之外，或被滚动视图、`overflow: hidden` 的祖先裁掉）不计位置：它在那里移动不会让 App 一直忙碌；出现、消失、文本变化以及进入可见范围仍然算数。
     - 用来兜底在 UI 线程上运行的动画（Reanimated、native driver 的 `Animated`），其他跟踪器看不到这些动画。
     - 只在调用等待期间采样。
   </Accordion>
@@ -109,7 +110,7 @@ App did not become idle within the 10000ms timeout. Busy:
 <AccordionGroup>
   <Accordion title="读懂报告">
     - 在超时前不久（一秒以内）还忙碌、但超时那一刻空闲的跟踪器也会列出：`frame-stable (idle at the timeout, busy 12ms before it): …`。“计时器 → 渲染 → 几帧安静”这样的循环有一部分时间是空闲的，超时可能正好落在那里。
-    - `frame-stable` 会指出第一个发生变化的元素，`recent changes` 列出最近的几次变化。某个元素反复来回变化时，报告会点出它。
+    - `frame-stable` 会指出第一个发生变化的元素，以及离它最近的带 testID 的祖先（`first difference at node 212 in #month-next (in #home)`），`recent changes` 列出最近的几次变化。某个元素反复来回变化时，报告会点出它。
     - 如果等待了很久但 `frames sampled` 很少，说明 UI 线程被饿住了（模拟器负载过高），而不是在播放动画。
     - 超时后 `idle-state.json` 里的 `frame-stable` 显示为空闲，因为它只在调用等待期间采样。它的 `lastWait` 保留了等待结束时报告的内容。
   </Accordion>

@@ -58,6 +58,10 @@ export default defineConfig(({ workerIndex, workerCount }) => ({
   在 App 启动前授予的权限，这样系统弹窗不会打断场景：`camera`、`microphone`、`location`、`notifications`、`contacts`、`photos`、`calendar`。平台无法预先授予的权限会跳过并给出警告（[各平台的情况](./platforms#permissions)）。
 </ResponseField>
 
+<ResponseField name="externalUrls" type="'open' | 'block'" default="'open'">
+  如何处理 App 请求系统打开的 URL（`Linking.openURL`、expo-web-browser，以及 web 上的 `window.open` 和离开页面的链接）。`'block'`：不真的打开，不会弹出浏览器，App 一直在前台。两种情况下 [`app.device.openedUrls()`](./api-device#openedurls) 都会列出它们；[`app.device.setExternalUrls()`](./api-device#setexternalurls) 可以只在一个测试里改变这个设置。
+</ResponseField>
+
 <ResponseField name="launchArgs" type="Record<string, JSON>">
   每次启动都传给 App 的启动参数，可以是任意 JSON。App 用 `quiesco.launchArgs()` 读取。`app.device.relaunch({ args })` 会把自己的参数浅合并到这些参数之上。
 </ResponseField>

@@ -52,6 +52,7 @@ First it asks which test runner to use: Vitest (preselected), Jest or Cucumber (
 | `--runner vitest\|jest\|cucumber` | Test runner to set up, without asking. Default: asked at the terminal (Vitest preselected); Vitest in CI |
 | `--packages <dir>` | Install Quiesco from the `.tgz` files in `<dir>` (`pnpm pack` output) and pin their dependencies on each other to them |
 | `--skip-install` | Only print the install commands |
+| `--app-dir <dir>` | The app, when the tests go in this directory and the app is elsewhere ([tests in a package of their own](#app-dir)) |
 | `--upgrade` | Bring a project set up by an older version to this one ([upgrading](#quiesco-init-upgrade)) |
 | `--dry-run` | With `--upgrade`: list the changes without making them |
 
@@ -258,6 +259,11 @@ xcodebuild / gradle in `appDir`; `binaryPath` stays relative to the config file.
 `@quiesco/agent`, `@quiesco/native` and `@quiesco/expo-plugin` in the app and the other packages in the test
 package. `quiesco test` starts Metro in `appDir`. `--app-dir <dir>` (doctor, build, `init --upgrade`) names the
 app without the config.
+
+`init --app-dir <dir>`, run in the test package, sets both sides up: `@quiesco/agent`, `@quiesco/native`, the
+config plugin, Metro and the entry in the app; the config (with `appDir`, and `binaryPath` / `distDir` in the
+app), the runner, a first test and the `e2e:*` scripts in the test package, which needs a `package.json`.
+The scripts that start `expo` run it in the app (`cd <dir> && …`).
 
 ## `quiesco tree` {#quiesco-tree}
 

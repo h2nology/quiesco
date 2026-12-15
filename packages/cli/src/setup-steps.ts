@@ -314,13 +314,20 @@ export function ensureTsconfig(log: StepLog): void {
 
 // ---- scripts ----
 
-/** `testArgs`: appended to each `quiesco test` (`--config vitest.e2e.config.mts` when init wrote that file). */
-export function e2eScripts(platforms: readonly CliPlatform[], testArgs = '', kind: ProjectKind = 'expo'): Record<string, string> {
+/**
+ * `testArgs`: appended to each `quiesco test` (`--config vitest.e2e.config.mts` when init wrote that file).
+ * `appDir`: the app, when the scripts are the test project's (init --app-dir): `expo` / `react-native` are
+ * the app's binaries, so those commands run there (`npx` finds them); the quiesco commands read appDir from
+ * the config.
+ */
+export function e2eScripts(platforms: readonly CliPlatform[], testArgs = '', kind: ProjectKind = 'expo', appDir?: string): Record<string, string> {
   const extra = testArgs === '' ? '' : ` ${testArgs}`;
+  const inApp = (command: string): string => (appDir === undefined ? `EXPO_PUBLIC_QUIESCO=1 ${command}` : `cd ${appDir} && EXPO_PUBLIC_QUIESCO=1 npx ${command}`);
+  const exportWeb = appDir === undefined ? `${inApp('expo export --platform web')} && ` : `(${inApp('expo export --platform web')}) && `;
   return {
-    'e2e:start': kind === 'expo' ? 'EXPO_PUBLIC_QUIESCO=1 expo start' : 'EXPO_PUBLIC_QUIESCO=1 react-native start',
+    'e2e:start': inApp(kind === 'expo' ? 'expo start' : 'react-native start'),
     // Without Expo the web build is served by its own dev server (Vite), which quiesco test starts.
-    ...(platforms.includes('web') ? { 'e2e:web': `${kind === 'expo' ? 'EXPO_PUBLIC_QUIESCO=1 expo export --platform web && ' : ''}quiesco test --platform web${extra}` } : {}),
+    ...(platforms.includes('web') ? { 'e2e:web': `${kind === 'expo' ? exportWeb : ''}quiesco test --platform web${extra}` } : {}),
     ...(platforms.includes('android') ? { 'e2e:build:android': 'quiesco build android', 'e2e:android': `quiesco test --platform android${extra}` } : {}),
     ...(platforms.includes('ios') ? { 'e2e:build:ios': 'quiesco build ios', 'e2e:ios': `quiesco test --platform ios${extra}` } : {}),
   };
@@ -337,12 +344,12 @@ export function execBin(pm: PackageManager, command: string): string {
 }
 
 /** Add the e2e scripts that are missing; existing scripts of the same name are left alone. */
-export function ensureScripts(log: StepLog, platforms: readonly CliPlatform[], testArgs = '', kind: ProjectKind = 'expo'): void {
+export function ensureScripts(log: StepLog, platforms: readonly CliPlatform[], testArgs = '', kind: ProjectKind = 'expo', appDir?: string): void {
   const { ctx, steps } = log;
   const pkgFile = path.join(ctx.cwd, 'package.json');
   const pkg = readJson<PackageJson>(ctx, pkgFile) as PackageJson;
   const scripts = { ...(pkg.scripts ?? {}) };
-  const wanted = e2eScripts(platforms, testArgs, kind);
+  const wanted = e2eScripts(platforms, testArgs, kind, appDir);
   const added = Object.keys(wanted).filter((k) => scripts[k] === undefined);
   if (added.length === 0) {
     steps.push({ status: 'skipped', what: 'scripts', note: 'the e2e scripts exist' });

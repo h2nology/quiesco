@@ -148,20 +148,22 @@ export class NavigationReset {
    * Soft reset step: put the initial state back, before the remount so the remounted tree starts there.
    * Expo Router applies a dispatched action on its next render, so this waits for the state to change: a
    * remount first can unmount the target navigator (an app that renders its Stack only after loading).
+   * Returns whether it navigated: the screens then still change on screen (a native stack pops animated).
    */
-  async restore(sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<void> {
+  async restore(sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<boolean> {
     const ref = this.ref;
-    if (ref === null) return;
+    if (ref === null) return false;
     this.capture();
-    if (this.initial === null || !ref.isReady()) return;
+    if (this.initial === null || !ref.isReady()) return false;
     // Already there (e.g. the scenario never navigated): nothing to do.
     const now = ref.getRootState();
-    if (now !== undefined && JSON.stringify(partialState(now)) === JSON.stringify(this.initial)) return;
+    if (now !== undefined && JSON.stringify(partialState(now)) === JSON.stringify(this.initial)) return false;
     resetTo(ref, now ?? this.initial, this.initial);
     for (let waited = 0; ref.getRootState() === now; waited += RESET_POLL_MS) {
       if (waited >= RESET_WAIT_MS) throw new Error(`the navigator did not apply the reset within ${RESET_WAIT_MS}ms`);
       await sleep(RESET_POLL_MS);
     }
+    return true;
   }
 
   /**

@@ -44,6 +44,7 @@ Expoプロジェクト、またはExpoを使わないReact Nativeプロジェク
 | `--runner vitest\|jest\|cucumber` | 質問せずにセットアップするテストランナー。デフォルトはターミナルで尋ねます（Vitestが選択済み）。CIではVitest |
 | `--packages <dir>` | `<dir>`内の`.tgz`ファイル（`pnpm pack`の出力）からQuiescoをインストールし、パッケージ間の依存もそれらに固定します |
 | `--skip-install` | インストールコマンドを表示するだけにします |
+| `--app-dir <dir>` | アプリのディレクトリ。テストをこのディレクトリに置き、アプリが別の場所にあるときに使います（[テストを別パッケージに置く](#app-dir)） |
 | `--upgrade` | 古いバージョンでセットアップしたプロジェクトをこのバージョンに上げます（[プロジェクトのアップグレード](#quiesco-init-upgrade)） |
 | `--dry-run` | `--upgrade`と一緒に使い、変更内容を示すだけで変更はしません |
 
@@ -329,6 +330,8 @@ export default defineConfig({
 ```
 
 コマンドはテスト用のパッケージで実行します。`doctor`はアプリ（Expo、`@quiesco/agent`、config plugin、Metro、エントリ、`<QuiescoRoot>`、`app.json`）を`appDir`で、テストの設定（テスト用パッケージのランナー、設定ファイル、スクリプト）を実行したディレクトリで確認し、両方のQuiescoパッケージが同じバージョンかも確認します。`build`は`expo prebuild`とxcodebuild / gradleを`appDir`で実行します。`binaryPath`は設定ファイルからの相対パスのままです。`init --upgrade`は`@quiesco/agent`、`@quiesco/native`、`@quiesco/expo-plugin`をアプリで、ほかのパッケージをテスト用パッケージでアップグレードします。`quiesco test`はMetroを`appDir`で起動します。`--app-dir <dir>`（doctor、build、`init --upgrade`）を使うと、設定ファイルなしでアプリを指定できます。
+
+テスト用のパッケージで`init --app-dir <dir>`を実行すると、両方をセットアップします。`@quiesco/agent`、`@quiesco/native`、config plugin、Metro、エントリはアプリに、設定ファイル（`appDir`付きで、`binaryPath` / `distDir`はアプリ内のパス）、ランナー、最初のテスト、`e2e:*`スクリプトはテスト用のパッケージに作ります。テスト用のパッケージには`package.json`が必要です。`expo`を起動するスクリプトは、アプリのディレクトリで実行します（`cd <dir> && …`）。
 
 ## `quiesco tree` {#quiesco-tree}
 

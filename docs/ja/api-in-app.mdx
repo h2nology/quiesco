@@ -180,6 +180,8 @@ Expo Routerを使うアプリでは、ソフトリセットはナビゲーショ
 
 リセットの後、アプリが実行中の最初のリセット後と同じルートにいるかを確認します。違う場合（リセットでクリアされなかった状態をもとに、アプリがマウント時に別の画面へ移動した場合）は、両方のルートを示して`RESET_FAILED`で失敗します。その状態を`onReset`でクリアするか、テストに`@hard-reset`タグを付けてください。Expo Routerを使わないアプリでは、設定の[`reset.expectVisible`](./config#reset)で、要素を使って同じ確認ができます。
 
+同じ失敗が一部のリセットでだけ、iOSかAndroidで起きる場合：マウント時にネイティブモジュールの呼び出しだけを待ってから移動する画面（認証ライブラリがAsyncStorageからセッションを読み、そのあと`router.replace('/login')`する画面）は、移動する前にアイドルに見えるので、ルートを早く読みすぎます。ビルドがその呼び出しを追跡していないときは、エラーメッセージがそう伝えます。[`withQuiesco(config, { nativeModules: true })`](./sync#native-module-calls)で追跡できます。
+
 ## 起動とワーカー {#launch-and-worker}
 
 ### `quiesco.launchArgs()` {#launchargs}

@@ -64,6 +64,12 @@ export default defineConfig(({ workerIndex, workerCount }) => ({
   `microphone`, `location`, `notifications`, `contacts`, `photos`, `calendar`. A permission a platform cannot
   pre-grant is skipped with a warning ([per platform](./platforms.md#permissions)).
 
+- **`externalUrls`** (`'open' | 'block'`, default `'open'`):
+  What happens to the URLs the app asks the system to open (`Linking.openURL`, expo-web-browser, on the web
+  `window.open` and links out of the page). `'block'`: they are not opened, so no browser comes up and the
+  app stays in front. Either way [`app.device.openedUrls()`](./api-device.md#openedurls) lists them, and
+  [`app.device.setExternalUrls()`](./api-device.md#setexternalurls) changes it for one test.
+
 - **`launchArgs`** (`Record<string, JSON>`):
   Launch arguments every launch passes to the app, any JSON. The app reads them with
   `quiesco.launchArgs()`. `app.device.relaunch({ args })` merges its own over these (shallow).

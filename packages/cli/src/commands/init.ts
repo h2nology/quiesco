@@ -22,6 +22,7 @@ import type { RunnerName } from '../runner.js';
 import { RUNNER_LABELS, RUNNER_NAMES, RUNNER_PACKAGES, isRunnerName } from '../runner.js';
 import { BARE_DEV, DEV, RUNTIME, WEB_DEV, detectPackageManager, ensureAppIds, ensureScripts, ensureTsconfig, execBin, firstScheme, installPackages, printSteps, readJson, runScript, writeJson } from '../setup-steps.js';
 import { upgradeCommand } from './upgrade.js';
+import { APP_DIR_OPTION, appContext } from '../app-dir.js';
 
 export { detectPackageManager, findTarballs } from '../setup-steps.js';
 export type { InitStep } from '../setup-steps.js';
@@ -255,6 +256,21 @@ test('the home screen is shown', async () => {
 });
 `;
 
+/** Steps made in the app when the tests are elsewhere (--app-dir): they say where. */
+function labelAppSteps(steps: InitStep[], from: number, appRel: string): void {
+  for (let i = from; i < steps.length; i++) steps[i] = { ...(steps[i] as InitStep), what: `${appRel}: ${(steps[i] as InitStep).what}` };
+}
+
+/**
+ * The config for tests in a directory of their own: `appDir`, and the build outputs where the app is
+ * (`binaryPath` and `distDir` are relative to the config file, not to the app).
+ */
+export function configForAppDir(source: string, appRel: string): string {
+  return source
+    .replace('export default defineConfig({\n', `export default defineConfig({\n  // The app; the tests are here.\n  appDir: '${appRel}',\n`)
+    .replace(/\b(binaryPath|distDir): '/g, `$1: '${appRel}/`);
+}
+
 const VITEST_CONFIGS = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map((e) => `vitest.config.${e}`);
 const JEST_CONFIGS = ['js', 'ts', 'mjs', 'cjs', 'json'].map((e) => `jest.config.${e}`);
 
@@ -269,6 +285,8 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
   rest = skipInstall.rest;
   const runnerOpt = takeOption(rest, '--runner');
   rest = runnerOpt.rest;
+  const appDirOpt = takeOption(rest, APP_DIR_OPTION);
+  rest = appDirOpt.rest;
   if (rest.length > 0) {
     ctx.err(`quiesco init: unknown arguments ${rest.join(' ')}`);
     return 2;
@@ -278,32 +296,44 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
     return 2;
   }
 
-  const pkgFile = path.join(ctx.cwd, 'package.json');
-  const pkg = readJson<PackageJson>(ctx, pkgFile);
+  // The app's side (packages, app.json, Metro, the entry) goes to `appCtx`, the tests' side (config, runner,
+  // a first test, scripts) to `ctx`: the same directory unless --app-dir names the app.
+  const appCtx = appContext(ctx, null, appDirOpt.value);
+  const separate = appCtx !== ctx;
+  /** The app's directory in the config and the scripts, relative to the test project. */
+  const appRel = path.relative(ctx.cwd, appCtx.cwd).split(path.sep).join('/');
+  const pkgFile = path.join(appCtx.cwd, 'package.json');
+  const pkg = readJson<PackageJson>(appCtx, pkgFile);
   const kind = projectKind(pkg);
   if (pkg === null || kind === null) {
-    ctx.err(`quiesco init: ${ctx.cwd} is not a React Native project (neither expo nor react-native is a dependency in package.json).`);
+    ctx.err(
+      `quiesco init: ${appCtx.cwd} is not a React Native project (neither expo nor react-native is a dependency in package.json).${separate ? '' : ' Tests in a directory of their own: run it there with --app-dir <the app>.'}`,
+    );
+    return 1;
+  }
+  if (separate && readJson<PackageJson>(ctx, path.join(ctx.cwd, 'package.json')) === null) {
+    ctx.err(`quiesco init: no package.json in ${ctx.cwd} (the test project): the runner and the e2e scripts go there. Create one (npm init -y) and run this again.`);
     return 1;
   }
   const bare = kind === 'react-native';
   // With Expo too when ios/ and android/ are in git: no config plugin, no IDs written into app.json.
-  const ownNative = (await nativeProjects(ctx, pkg)) === 'own';
+  const ownNative = (await nativeProjects(appCtx, pkg)) === 'own';
   if (bare) {
-    const rn = installedVersion(ctx, 'react-native');
+    const rn = installedVersion(appCtx, 'react-native');
     const [major, minor] = (rn ?? '').split('.').map(Number);
     const [minMajor, minMinor] = MIN_REACT_NATIVE.split('.').map(Number) as [number, number];
     if (rn !== null && major !== undefined && minor !== undefined && (major < minMajor || (major === minMajor && minor < minMinor))) {
       ctx.err(`quiesco init: warning: this app is on React Native ${rn}. Quiesco supports React Native ${MIN_REACT_NATIVE} and later (the New Architecture is always on from ${MIN_REACT_NATIVE}).`);
     }
   } else {
-    const sdk = expoSdk(ctx, pkg.dependencies?.['expo'] ?? pkg.devDependencies?.['expo']);
+    const sdk = expoSdk(appCtx, pkg.dependencies?.['expo'] ?? pkg.devDependencies?.['expo']);
     if (sdk !== null && sdk.sdk < MIN_EXPO_SDK) ctx.err(`quiesco init: warning: this app is on Expo SDK ${sdk.sdk} (expo ${sdk.version}). ${UPGRADE_SDK_FIX}`);
   }
   const hasWebDeps = pkg.dependencies?.['react-native-web'] !== undefined;
   // Without Expo the web build is the project's own (Vite): there when it has a Vite config.
-  const viteConfig = bare ? VITE_CONFIGS.map((f) => path.join(ctx.cwd, f)).find((f) => ctx.exists(f)) : undefined;
+  const viteConfig = bare ? VITE_CONFIGS.map((f) => path.join(appCtx.cwd, f)).find((f) => appCtx.exists(f)) : undefined;
   // Without Expo: the platforms the project has a native directory for, and the web when it has a web build.
-  const bareNative = (['ios', 'android'] as const).filter((p) => ctx.exists(path.join(ctx.cwd, p)));
+  const bareNative = (['ios', 'android'] as const).filter((p) => appCtx.exists(path.join(appCtx.cwd, p)));
   const bareDefault: CliPlatform[] = [...(bareNative.length > 0 ? bareNative : (['ios', 'android'] as const)), ...(hasWebDeps && viteConfig !== undefined ? (['web'] as const) : [])];
   const platforms: CliPlatform[] =
     platformsOpt.value !== undefined
@@ -332,24 +362,37 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
 
   const steps: InitStep[] = [];
   const log: StepLog = { ctx, steps, dryRun: false };
+  // The app's steps; the same as `log` unless the app is elsewhere.
+  const appLog: StepLog = { ...log, ctx: appCtx };
   const pm = detectPackageManager(ctx);
 
-  // 1. Dependencies.
-  const runtime = [...RUNTIME];
+  // 1. Dependencies: one project, or the app's own packages in the app and the rest here.
   const dev = [...(ownNative ? BARE_DEV : DEV), ...RUNNER_PACKAGES[runner], ...(platforms.includes('web') ? WEB_DEV : [])];
-  const installed = await installPackages(log, {
-    pm,
-    runtime,
-    dev,
-    ...(packagesOpt.value !== undefined ? { packagesDir: packagesOpt.value } : {}),
-    skipInstall: skipInstall.present,
-  });
-  if (!installed) return 1;
+  const inApp = (name: string): boolean => name === '@quiesco/expo-plugin';
+  const sets: { log: StepLog; runtime: string[]; dev: string[] }[] = separate
+    ? [
+        { log: appLog, runtime: [...RUNTIME], dev: dev.filter(inApp) },
+        { log, runtime: [], dev: dev.filter((n) => !inApp(n)) },
+      ]
+    : [{ log, runtime: [...RUNTIME], dev }];
+  for (const set of sets) {
+    const from = steps.length;
+    const installed = await installPackages(set.log, {
+      pm: detectPackageManager(set.log.ctx),
+      runtime: set.runtime,
+      dev: set.dev,
+      ...(packagesOpt.value !== undefined ? { packagesDir: path.resolve(ctx.cwd, packagesOpt.value) } : {}),
+      skipInstall: skipInstall.present,
+    });
+    if (!installed) return 1;
+    if (set.log === appLog) labelAppSteps(steps, from, appRel);
+  }
+  const appStepsFrom = steps.length;
 
   // 2. Config plugin in app.json.
-  const appFile = path.join(ctx.cwd, 'app.json');
-  const app = readJson<AppJson>(ctx, appFile) ?? {};
-  const native = ownNative ? bareApp(ctx) : null;
+  const appFile = path.join(appCtx.cwd, 'app.json');
+  const app = readJson<AppJson>(appCtx, appFile) ?? {};
+  const native = ownNative ? bareApp(appCtx) : null;
   if (native !== null) {
     // Nothing is generated from an app config, so there is no plugin: the IDs are the native projects' own.
     const missing = [
@@ -367,7 +410,7 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
       steps.push({ status: 'skipped', what: 'app.json', note: '@quiesco/expo-plugin already listed' });
     } else {
       app.expo.plugins = [...plugins, '@quiesco/expo-plugin'];
-      writeJson(ctx, appFile, app);
+      writeJson(appCtx, appFile, app);
       steps.push({ status: 'updated', what: 'app.json', note: 'added "@quiesco/expo-plugin" to expo.plugins' });
     }
   } else {
@@ -375,18 +418,18 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
   }
 
   // 2b. App IDs (issue #34): app.json without them builds an app with Expo's defaults, not the config's.
-  const appWithIds = ownNative ? app : ensureAppIds(log, platforms);
+  const appWithIds = ownNative ? app : ensureAppIds(appLog, platforms);
 
   // 3. Metro.
-  const metro = ['metro.config.js', 'metro.config.cjs', 'metro.config.mjs', 'metro.config.ts'].map((f) => path.join(ctx.cwd, f)).find((f) => ctx.exists(f));
-  const wrappedMetro = bare && metro !== undefined ? wrapTemplateMetro(ctx.readFile(metro) ?? '') : null;
+  const metro = ['metro.config.js', 'metro.config.cjs', 'metro.config.mjs', 'metro.config.ts'].map((f) => path.join(appCtx.cwd, f)).find((f) => appCtx.exists(f));
+  const wrappedMetro = bare && metro !== undefined ? wrapTemplateMetro(appCtx.readFile(metro) ?? '') : null;
   if (metro === undefined) {
-    ctx.writeFile(path.join(ctx.cwd, 'metro.config.js'), bare ? BARE_METRO_CONFIG : METRO_CONFIG);
+    appCtx.writeFile(path.join(appCtx.cwd, 'metro.config.js'), bare ? BARE_METRO_CONFIG : METRO_CONFIG);
     steps.push({ status: 'created', what: 'metro.config.js', note: 'wrapped with withQuiesco()' });
-  } else if ((ctx.readFile(metro) ?? '').includes('withQuiesco')) {
+  } else if ((appCtx.readFile(metro) ?? '').includes('withQuiesco')) {
     steps.push({ status: 'skipped', what: path.basename(metro), note: 'already uses withQuiesco()' });
   } else if (wrappedMetro !== null) {
-    ctx.writeFile(metro, wrappedMetro);
+    appCtx.writeFile(metro, wrappedMetro);
     steps.push({ status: 'updated', what: path.basename(metro), note: 'wrapped the exported config in withQuiesco()' });
   } else {
     steps.push({
@@ -399,52 +442,52 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
   // 3b. Without Expo, the web build is Vite's: its config and its own entry (index.html names it).
   if (bare && platforms.includes('web')) {
     const add = "import { quiescoAgent } from '@quiesco/agent/vite' and put quiescoAgent() in plugins";
-    const source = viteConfig !== undefined ? (ctx.readFile(viteConfig) ?? '') : null;
+    const source = viteConfig !== undefined ? (appCtx.readFile(viteConfig) ?? '') : null;
     const wrappedVite = source !== null ? wrapViteConfig(source) : null;
     if (viteConfig === undefined || source === null) {
       steps.push({ status: 'todo', what: 'Vite config', note: `no vite.config found: the web build needs one (react-native aliased to react-native-web); ${add}` });
     } else if (source.includes('quiescoAgent')) {
       steps.push({ status: 'skipped', what: path.basename(viteConfig), note: 'already uses quiescoAgent()' });
     } else if (wrappedVite !== null) {
-      ctx.writeFile(viteConfig, wrappedVite);
+      appCtx.writeFile(viteConfig, wrappedVite);
       steps.push({ status: 'updated', what: path.basename(viteConfig), note: 'added quiescoAgent() to plugins' });
     } else {
       steps.push({ status: 'todo', what: path.basename(viteConfig), note: add });
     }
-    const rel = htmlModuleEntry(ctx.readFile(path.join(ctx.cwd, 'index.html')) ?? '');
-    const webEntry = rel !== null ? path.join(ctx.cwd, rel) : null;
-    const webSource = webEntry !== null ? ctx.readFile(webEntry) : null;
+    const rel = htmlModuleEntry(appCtx.readFile(path.join(appCtx.cwd, 'index.html')) ?? '');
+    const webEntry = rel !== null ? path.join(appCtx.cwd, rel) : null;
+    const webSource = webEntry !== null ? appCtx.readFile(webEntry) : null;
     if (webEntry === null || webSource === null) {
       steps.push({ status: 'todo', what: 'web entry', note: "import '@quiesco/agent' on the first line of the web build's entry file (the module script of index.html)" });
     } else if (webSource.includes('@quiesco/agent')) {
       steps.push({ status: 'skipped', what: rel as string, note: 'already imports @quiesco/agent' });
     } else {
-      ctx.writeFile(webEntry, `import '@quiesco/agent'; // first: Quiesco hooks into React before the app loads\n${webSource}`);
+      appCtx.writeFile(webEntry, `import '@quiesco/agent'; // first: Quiesco hooks into React before the app loads\n${webSource}`);
       steps.push({ status: 'updated', what: rel as string, note: "added import '@quiesco/agent' as the first line" });
     }
   }
 
   // 4. Entry file: @quiesco/agent first.
-  const latest = readJson<PackageJson>(ctx, pkgFile) as PackageJson;
+  const latest = readJson<PackageJson>(appCtx, pkgFile) as PackageJson;
   // React Native's own entry is index.js whatever "main" says (the native projects name it).
-  const main = bare ? (latest.main !== undefined && entryFile(ctx, latest.main) !== null ? latest.main : 'index') : latest.main;
+  const main = bare ? (latest.main !== undefined && entryFile(appCtx, latest.main) !== null ? latest.main : 'index') : latest.main;
   if (main === undefined || /(^|\/)expo-router\/entry$/.test(main) || main === 'expo/AppEntry') {
-    const entryFile = path.join(ctx.cwd, 'index.ts');
-    if (ctx.exists(entryFile)) {
+    const entryFile = path.join(appCtx.cwd, 'index.ts');
+    if (appCtx.exists(entryFile)) {
       steps.push({ status: 'todo', what: 'index.ts', note: `exists but "main" is ${main ?? 'unset'}; import '@quiesco/agent' on its first line and set "main": "index.ts"` });
     } else {
       const original = main ?? 'expo/AppEntry';
-      ctx.writeFile(
+      appCtx.writeFile(
         entryFile,
         `// Must stay the first import: Quiesco's agent hooks into React before the app loads.\n// In builds without EXPO_PUBLIC_QUIESCO=1, metro.config.js swaps it for a no-op stub.\nimport '@quiesco/agent';\nimport '${original}';\n`,
       );
       latest.main = 'index.ts';
-      writeJson(ctx, pkgFile, latest);
+      writeJson(appCtx, pkgFile, latest);
       steps.push({ status: 'created', what: 'index.ts', note: `imports @quiesco/agent, then ${original}; package.json "main" set to index.ts` });
     }
   } else {
-    const entry = entryFile(ctx, main);
-    const src = entry !== null ? (ctx.readFile(entry) ?? '') : null;
+    const entry = entryFile(appCtx, main);
+    const src = entry !== null ? (appCtx.readFile(entry) ?? '') : null;
     if (src === null || entry === null) {
       steps.push({ status: 'todo', what: 'entry file', note: `cannot find "${main}"; import '@quiesco/agent' on its first line` });
     } else {
@@ -455,10 +498,10 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
         notes.push("added import '@quiesco/agent' as the first line");
       }
       // Issue #20: registerRootComponent(App) with a local App (the blank templates): wrap it here.
-      const wrapped = wrapRegisteredRoot(ctx, entry, next);
+      const wrapped = wrapRegisteredRoot(appCtx, entry, next);
       if (wrapped !== null) {
         next = wrapped;
-        notes.push(`wrapped ${registeredRoot(ctx, entry, src)?.name ?? 'the root component'} in <QuiescoRoot>`);
+        notes.push(`wrapped ${registeredRoot(appCtx, entry, src)?.name ?? 'the root component'} in <QuiescoRoot>`);
       }
       // The same for AppRegistry.registerComponent(appName, () => App) (React Native's template).
       const registered = bare ? wrapAppRegistryRoot(next) : null;
@@ -469,11 +512,13 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
       if (next === src) {
         steps.push({ status: 'skipped', what: path.basename(entry), note: 'already imports @quiesco/agent' });
       } else {
-        ctx.writeFile(entry, next);
+        appCtx.writeFile(entry, next);
         steps.push({ status: 'updated', what: path.basename(entry), note: notes.join('; ') });
       }
     }
   }
+
+  if (separate) labelAppSteps(steps, appStepsFrom, appRel);
 
   // 5. quiesco.config.mts (.mts: an ES module whatever package.json says), the runner's config, a first test.
   const write = (rel: string, content: string, note: string, alternatives: readonly string[] = [rel]): void => {
@@ -485,7 +530,8 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
     ctx.writeFile(path.join(ctx.cwd, rel), content);
     steps.push({ status: 'created', what: rel, note });
   };
-  write('quiesco.config.mts', native !== null ? bareQuiescoConfig(native, platforms, kind) : quiescoConfig(appWithIds, platforms), `apps: ${platforms.join(', ')}`, ['quiesco.config.ts', 'quiesco.config.mts', 'quiesco.config.js', 'quiesco.config.mjs']);
+  const configSource = native !== null ? bareQuiescoConfig(native, platforms, kind) : quiescoConfig(appWithIds, platforms);
+  write('quiesco.config.mts', separate ? configForAppDir(configSource, appRel) : configSource, `apps: ${platforms.join(', ')}${separate ? `; appDir: ${appRel}` : ''}`, ['quiesco.config.ts', 'quiesco.config.mts', 'quiesco.config.js', 'quiesco.config.mjs']);
   /** A config of the runner's own name may be the unit tests': then Quiesco's goes next to it and the scripts name it. */
   let testArgs = '';
   let firstTest: string;
@@ -499,7 +545,8 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
   } else {
     const [names, standard, e2eName, content] =
       runner === 'vitest' ? [VITEST_CONFIGS, 'vitest.config.mts', 'vitest.e2e.config.mts', VITEST_CONFIG] : [JEST_CONFIGS, 'jest.config.cjs', 'jest.e2e.config.cjs', JEST_CONFIG];
-    const own = names.find((f) => ctx.exists(path.join(ctx.cwd, f))) ?? (runner === 'jest' && latest.jest !== undefined ? 'package.json "jest"' : undefined);
+    const testPkg = separate ? readJson<PackageJson>(ctx, path.join(ctx.cwd, 'package.json')) : latest;
+    const own = names.find((f) => ctx.exists(path.join(ctx.cwd, f))) ?? (runner === 'jest' && testPkg?.jest !== undefined ? 'package.json "jest"' : undefined);
     const configFile = own === undefined ? standard : e2eName;
     write(configFile, content, own === undefined ? 'Quiesco for the e2e tests in e2e/' : `next to ${own} (your unit tests'); the e2e scripts pass --config ${e2eName}`);
     if (own !== undefined) testArgs = `--config ${configFile}`;
@@ -511,14 +558,14 @@ export async function initCommand(args: readonly string[], ctx: CliContext): Pro
   if (runner === 'cucumber') ensureTsconfig(log);
 
   // 6. Scripts.
-  ensureScripts(log, platforms, testArgs, kind);
+  ensureScripts(log, platforms, testArgs, kind, separate ? appRel : undefined);
 
   printSteps(ctx, steps);
   ctx.out('');
   ctx.out('Next:');
   const next: string[] = [];
-  const finalMain = bare ? main : (readJson<PackageJson>(ctx, pkgFile) as PackageJson).main;
-  if (!rootSourceFiles(ctx, finalMain).some((f) => (ctx.readFile(f) ?? '').includes('QuiescoRoot'))) {
+  const finalMain = bare ? main : (readJson<PackageJson>(appCtx, pkgFile) as PackageJson).main;
+  if (!rootSourceFiles(appCtx, finalMain).some((f) => (ctx.readFile(f) ?? '').includes('QuiescoRoot'))) {
     next.push(`Wrap the ${bare ? 'root component' : 'root layout'} in <QuiescoRoot> (import { QuiescoRoot } from '@quiesco/agent'): the app connects to Quiesco from it, and the soft reset remounts it.`);
   }
   next.push(`Give the home screen testID="home" (${firstTest} looks for it).`);

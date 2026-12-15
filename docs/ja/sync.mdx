@@ -71,6 +71,7 @@ sync: { trackers: { 'frame-stable': false } }
   </Accordion>
   <Accordion title="frame-stable">
     - 要素ツリー（型、testID、テキスト、丸めた位置とサイズ）をフレームごとに比べます。直近`sync.stableFrames`（2）フレームで変化があればビジーです。
+    - まったく見えていない要素（ウィンドウの外にある、またはスクロールビューや`overflow: hidden`の祖先に切り取られている）は、位置を数えません。そこで動いていてもビジーにはなりません。現れる、消える、テキストが変わる、見える範囲に入る、といった変化は数えます。
     - UIスレッドで動くアニメーション（Reanimated、ネイティブドライバーの`Animated`）は他のトラッカーには見えないので、その受け皿です。
     - 呼び出しが待っているあいだだけサンプリングします。
   </Accordion>
@@ -109,7 +110,7 @@ App did not become idle within the 10000ms timeout. Busy:
 <AccordionGroup>
   <Accordion title="レポートの読み方">
     - タイムアウトの少し前（1秒以内）までビジーで、その瞬間にはアイドルだったトラッカーも載ります：`frame-stable (idle at the timeout, busy 12ms before it): …`。「タイマー → 描画 → 静かな数フレーム」のループは一部の時間アイドルなので、タイムアウトがそこに当たることがあります。
-    - `frame-stable`は最初に変化した要素を示し、`recent changes`は直近の変化を並べます。同じ要素が行ったり来たりしているときは、レポートがその要素を名指しします。
+    - `frame-stable`は最初に変化した要素と、testIDを持ついちばん近い祖先を示し（`first difference at node 212 in #month-next (in #home)`）、`recent changes`は直近の変化を並べます。同じ要素が行ったり来たりしているときは、レポートがその要素を名指しします。
     - 待った時間に対して`frames sampled`がとても少ないなら、アニメーションではなく、UIスレッドが詰まっています（負荷の高いエミュレーター）。
     - タイムアウト後の`idle-state.json`では`frame-stable`がアイドルと表示されます。呼び出しが待っているあいだしかサンプリングしないためです。`lastWait`に、待ちが終わったときの報告が残っています。
   </Accordion>

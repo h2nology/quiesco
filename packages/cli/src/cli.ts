@@ -17,6 +17,7 @@ Commands:
   init     Set Quiesco up in this Expo or React Native project (dependencies, Metro, entry, config, a first test)
              --platforms ios,android,web   --runner vitest|jest|cucumber (asked when not given; default vitest)
              --packages <dir> (install from tarballs)   --skip-install
+             --app-dir <dir>: the app, when the tests go in this directory and the app is elsewhere (appDir in quiesco.config)
              --upgrade: bring a project set up by an older version to this one (packages, config, files)
                --dry-run (list the changes only)   --app-dir <dir> (the app, when the tests are elsewhere)
   build    Build the app for e2e tests (prebuild + xcodebuild / gradle) into apps.<platform>.binaryPath

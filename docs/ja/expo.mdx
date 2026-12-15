@@ -142,3 +142,9 @@ npx quiesco init
 `@quiesco/native`をリンクせず、config pluginも何も書き込みません。そのためリリース版にQuiescoのコードは入らず、
 そのための設定も要りません。ネイティブのディレクトリは1種類のビルド用に作られます。e2eビルドのあとに同じチェックアウトからリリースをビルドするときは、
 先に変数なしで`npx expo prebuild --clean`を実行してください。
+
+アプリの単体テスト（jest-expo）はMetroを通らず、jestは`@quiesco/agent`をコンパイルしません。そのため、`<QuiescoRoot>`を入れたルートレイアウトを描画するテストは読み込みに失敗します（`Must use import to load ES Module`）。jestの設定で、jest用のスタブに差し替えてください。
+
+```js
+moduleNameMapper: { '^@quiesco/agent$': '@quiesco/agent/jest' },
+```

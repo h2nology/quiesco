@@ -59,6 +59,21 @@ describe('FrameStableTracker', () => {
     expect(f.pending()).toBe(0);
   });
 
+  it('says where the changing node is when the snapshot can (its ancestors with a testID)', () => {
+    const f = frames();
+    let x = 0;
+    const t = new FrameStableTracker({
+      snapshot: () => ({ lines: ['View#root @0,0 100x100 children=1', `View @${x},0 10x10 children=0`], where: (i) => (i === 1 ? 'in #swipe-neighbour-prev (in #home)' : undefined) }),
+      frames: 2,
+      now: () => 1000,
+      ...f,
+    });
+    t.beginWait();
+    for (x = 0; x < 6; x++) f.tick();
+    expect(t.describeBusy()[1]).toBe('last change: first difference at node 1 in #swipe-neighbour-prev (in #home): View @4,0 10x10 children=0 → View @5,0 10x10 children=0');
+    t.endWait();
+  });
+
   it('restarts counting on each new wait and nests waits', () => {
     const f = frames();
     const t = new FrameStableTracker({ snapshot: () => ['same'], frames: 2, ...f });

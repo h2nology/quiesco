@@ -44,6 +44,7 @@ yarn quiesco <command> [options]
 | `--runner vitest\|jest\|cucumber` | 要配置的测试运行器，不再询问。默认：在终端中询问（默认选中 Vitest）；CI 中用 Vitest |
 | `--packages <dir>` | 从 `<dir>` 中的 `.tgz` 文件（`pnpm pack` 的输出）安装 Quiesco，并把它们之间的相互依赖固定到这些文件 |
 | `--skip-install` | 只打印安装命令 |
+| `--app-dir <dir>` | App 所在的目录，用于测试放在当前目录、App 在别处的情况（[测试放在单独的包里](#app-dir)） |
 | `--upgrade` | 把用旧版本设置的项目升级到这个版本（[升级项目](#quiesco-init-upgrade)） |
 | `--dry-run` | 与 `--upgrade` 一起用：只列出要做的改动，不实际修改 |
 
@@ -328,6 +329,8 @@ export default defineConfig({
 ```
 
 在测试包里运行命令。`doctor` 在 `appDir` 中检查 App（Expo、`@quiesco/agent`、config plugin、Metro、入口、`<QuiescoRoot>`、`app.json`），在运行的目录中检查测试设置（测试包里的 runner、配置文件、脚本），并检查两边的 Quiesco 包是否为同一版本。`build` 在 `appDir` 中运行 `expo prebuild` 和 xcodebuild / gradle；`binaryPath` 仍然相对于配置文件。`init --upgrade` 在 App 中升级 `@quiesco/agent`、`@quiesco/native` 和 `@quiesco/expo-plugin`，在测试包中升级其余的包。`quiesco test` 在 `appDir` 中启动 Metro。`--app-dir <dir>`（doctor、build、`init --upgrade`）可以不经配置文件直接指定 App。
+
+在测试包里运行 `init --app-dir <dir>` 会把两边都设置好：`@quiesco/agent`、`@quiesco/native`、config plugin、Metro 和入口放在 App 里；配置文件（带 `appDir`，`binaryPath` / `distDir` 指向 App 里的路径）、runner、第一个测试和 `e2e:*` 脚本放在测试包里，测试包需要有 `package.json`。启动 `expo` 的脚本会在 App 目录里运行它（`cd <dir> && …`）。
 
 ## `quiesco tree` {#quiesco-tree}
 

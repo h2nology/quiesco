@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { QuiescoConfig } from '../src/config';
 import type { InAppControls, LaunchParams } from '../src/devices/provider';
@@ -296,6 +296,89 @@ describe('app.device', () => {
     expect(methods(agents[0]).slice(-2)).toEqual(['configure', 'waitForIdle']);
     await expect(session.driver.query('box')).resolves.toHaveLength(1);
   });
+
+  it('bringToForeground: also brings back an app that left the foreground on its own (it opened a link), and does nothing to an active one', async () => {
+    const { provider, agents, state } = setup();
+    session = await Session.create({ config: config(), platform: 'android', provider, logger: silentLogger });
+    const foregrounds = () => provider.calls.filter((c) => c === 'foreground').length;
+    await session.driver.device.bringToForeground();
+    expect(foregrounds()).toBe(0);
+    // The app opened the browser: the test did nothing, so appState still says running.
+    state.appState = 'background';
+    expect(session.driver.device.appState).toBe('running');
+    const back = session.driver.device.bringToForeground();
+    await vi.waitFor(() => expect(foregrounds()).toBe(1));
+    state.appState = 'active';
+    await back;
+    expect(methods(agents[0]).slice(-2)).toEqual(['configure', 'waitForIdle']);
+    await expect(session.driver.query('box')).resolves.toHaveLength(1);
+  });
+
+  it('before a scenario: an app that left the foreground on its own is brought back before the reset; an inactive one is left alone', async () => {
+    const { provider, agents, state } = setup();
+    session = await Session.create({ config: config(), platform: 'android', provider, logger: silentLogger });
+    const foregrounds = () => provider.calls.filter((c) => c === 'foreground').length;
+    await session.beforeScenario({});
+    expect(foregrounds()).toBe(0);
+    state.appState = 'inactive';
+    await session.beforeScenario({});
+    expect(foregrounds()).toBe(0);
+    state.appState = 'background';
+    const resets = () => methods(agents[0]).filter((m) => m === 'reset').length;
+    expect(resets()).toBe(2);
+    const before = session.beforeScenario({});
+    await vi.waitFor(() => expect(foregrounds()).toBe(1));
+    // Not reset while it is in the background.
+    expect(resets()).toBe(2);
+    state.appState = 'active';
+    await before;
+    expect(resets()).toBe(3);
+    expect(methods(agents[0]).at(-1)).toBe('reset');
+  });
+
+  it('openedUrls: the URLs the app reported since the scenario began, also from an app in the background', async () => {
+    const { provider, agents, state } = setup();
+    session = await Session.create({ config: config({ externalUrls: 'block' }), platform: 'android', provider, logger: silentLogger });
+    expect(session.server.agentConfig.externalUrls).toEqual({ block: true });
+    await session.beforeScenario({});
+    const device = session.driver.device;
+    await expect(device.openedUrls()).resolves.toEqual([]);
+    agents[0]!.notify('openedUrl', { url: 'https://example.com/terms', via: 'linking', blocked: true, timestamp: 1 });
+    state.appState = 'background';
+    agents[0]!.notify('openedUrl', { url: 'tel:0312345678', via: 'linking', blocked: true, timestamp: 2 });
+    await vi.waitFor(async () => expect(await device.openedUrls()).toEqual(['https://example.com/terms', 'tel:0312345678']));
+    state.appState = 'active';
+    await device.setExternalUrls('open');
+    expect(session.server.agentConfig.externalUrls).toEqual({ block: false });
+    expect(agents[0]!.requests.filter((c) => c.method === 'configure').at(-1)?.params).toMatchObject({ config: { externalUrls: { block: false } } });
+    await session.beforeScenario({});
+    await expect(device.openedUrls()).resolves.toEqual([]);
+    // The next scenario starts with the config's setting again.
+    expect(session.server.agentConfig.externalUrls).toEqual({ block: true });
+    await expect(device.setExternalUrls('maybe' as 'open')).rejects.toThrow(RangeError);
+  });
+
+  it('a call that gets no answer after the app opened a URL says the app is probably in the background', async () => {
+    const { provider, agents, state } = setup();
+    session = await Session.create({ config: config(), platform: 'android', provider, logger: silentLogger });
+    await session.beforeScenario({});
+    const device = session.driver.device;
+    agents[0]!.notify('openedUrl', { url: 'https://example.com/terms', via: 'linking', blocked: false, timestamp: 1 });
+    await vi.waitFor(async () => expect(await device.openedUrls()).toHaveLength(1));
+    state.unansweredResets = 1;
+    await expect(session.driver.request('reset', {}, 100)).rejects.toMatchObject({
+      errorName: 'AGENT_TIMEOUT',
+      data: { openedUrl: 'https://example.com/terms' },
+      message: expect.stringMatching(/did not answer reset[^]*The app opened https:\/\/example\.com\/terms earlier in this test[^]*bringToForeground\(\)/),
+    });
+    // Back in front: the next unanswered call is an ordinary timeout again.
+    state.appState = 'background';
+    const back = device.bringToForeground();
+    state.appState = 'active';
+    await back;
+    state.unansweredResets = 1;
+    await expect(session.driver.request('reset', {}, 100)).rejects.toMatchObject({ message: expect.not.stringContaining('earlier in this test') });
+  }, 30_000);
 
   it('reset.expectVisible: the reset fails with RESET_FAILED, naming the route, when the element is not visible (issue #9)', async () => {
     const { provider, agents, state } = setup();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { QuiescoError } from '../src/errors';
-import { describeMatcher, findAll, getTree, swappedTextLabelHint, isVisible, matchedAlternative, resolveOne, serializableProps, structureLines, summarize } from '../src/query';
+import { describeMatcher, findAll, getTree, swappedTextLabelHint, isVisible, matchedAlternative, resolveOne, serializableProps, structure, structureLines, summarize } from '../src/query';
 import { node, tree } from './helpers/nodes';
 
 const VIEWPORT = { width: 400, height: 800 };
@@ -213,5 +213,57 @@ describe('serialization', () => {
     expect(structureLines([node({ children: [{ text: 'b', rect: { x: 0, y: 0, width: 10, height: 10 } }] })])).not.toEqual(h);
     expect(structureLines([node({ children: [{ text: 'a', rect: { x: 5, y: 0, width: 10, height: 10 } }] })])).not.toEqual(h);
     expect(structureLines([node({ children: [{ text: 'a', rect: { x: 0, y: 0, width: 10, height: 10 } }, {}] })])).not.toEqual(h);
+  });
+
+  it('structureLines(): what is out of sight has no position, so moving there does not change the snapshot', () => {
+    const viewport = { width: 400, height: 800 };
+    // A pager: the current page and the next one beside it, whose shimmer band keeps moving.
+    const pager = (bandX: number, pageX = 400) =>
+      node({
+        testID: 'pager',
+        rect: { x: 0, y: 0, width: 400, height: 800 },
+        children: [
+          { testID: 'page', rect: { x: 0, y: 0, width: 400, height: 800 } },
+          { testID: 'next', clips: true, rect: { x: pageX, y: 0, width: 400, height: 800 }, children: [{ testID: 'band', rect: { x: bandX, y: 100, width: 80, height: 20 } }] },
+        ],
+      });
+    const lines = structureLines([pager(420)], undefined, viewport);
+    expect(lines.slice(2)).toEqual(['RCTView#next @offscreen children=1', 'RCTView#band @offscreen children=0']);
+    expect(structureLines([pager(600)], undefined, viewport)).toEqual(lines);
+    // Without the window's size only clipping ancestors count: nothing is known to be out of sight here.
+    expect(structureLines([pager(600)])).not.toEqual(structureLines([pager(420)]));
+    // The page slides in: from the frame a part of it is in sight, its position counts.
+    const sliding = structureLines([pager(380, 360)], undefined, viewport);
+    expect(sliding.slice(2)).toEqual(['RCTView#next @360,0 400x800 children=1', 'RCTView#band @380,100 80x20 children=0']);
+    expect(structureLines([pager(370, 350)], undefined, viewport)).not.toEqual(sliding);
+    // Text and structure count out of sight too.
+    const withText = (t: string) => structureLines([node({ children: [{ text: t, rect: { x: 500, y: 0, width: 10, height: 10 } }] })], undefined, viewport);
+    expect(withText('a')[1]).toBe('RCTView "a" @offscreen children=0');
+    expect(withText('b')).not.toEqual(withText('a'));
+  });
+
+  it('structureLines(): clipped away by an ancestor is out of sight, a Modal is clipped by nothing above it, no size is not out of sight', () => {
+    const viewport = { width: 400, height: 800 };
+    const band = (x: number) => ({ testID: 'band', rect: { x, y: 0, width: 50, height: 20 } });
+    // A band running under a card with overflow: hidden, beyond the card's edge.
+    const card = (x: number) => structureLines([node({ testID: 'card', clips: true, rect: { x: 0, y: 0, width: 100, height: 20 }, children: [band(x)] })], undefined, viewport);
+    expect(card(120)[1]).toBe('RCTView#band @offscreen children=0');
+    expect(card(140)).toEqual(card(120));
+    expect(card(60)[1]).toBe('RCTView#band @60,0 50x20 children=0');
+    // The same inside a Modal's host, which is measured elsewhere than its content is drawn.
+    const modal = (x: number) => structureLines([node({ clips: true, rect: { x: 0, y: 0, width: 0, height: 0 }, children: [{ type: 'ModalHostView', rect: { x: 0, y: 0, width: 0, height: 0 }, children: [band(x)] }] })], undefined, viewport);
+    expect(modal(120)[2]).toBe('RCTView#band @120,0 50x20 children=0');
+    expect(modal(140)).not.toEqual(modal(120));
+    // A wrapper without a size, outside the window: it keeps its position (its children overflow it).
+    expect(structureLines([node({ rect: { x: 500, y: 0, width: 0, height: 0 } })], undefined, viewport)).toEqual(['RCTView @500,0 0x0 children=0']);
+  });
+
+  it('structure().where() names the nearest ancestors with a testID', () => {
+    const s = structure([node({ testID: 'screen', children: [{ testID: 'neighbour', children: [{ children: [{ testID: 'band' }] }] }] })]);
+    expect(s.lines).toHaveLength(4);
+    expect(s.where(3)).toBe('in #neighbour (in #screen)');
+    expect(s.where(1)).toBe('in #screen');
+    expect(s.where(0)).toBeUndefined();
+    expect(s.where(9)).toBeUndefined();
   });
 });

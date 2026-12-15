@@ -32,6 +32,7 @@ export class AgentConnection extends EventEmitter<{
   log: [AgentEvents['log']];
   appError: [AgentEvents['error']];
   step: [AgentEvents['step']];
+  openedUrl: [AgentEvents['openedUrl']];
   close: [code: number, reason: string];
 }> {
   private nextId = 1;
@@ -122,6 +123,7 @@ export class AgentConnection extends EventEmitter<{
     if (msg.method === 'log') this.emit('log', msg.params as AgentEvents['log']);
     else if (msg.method === 'error') this.emit('appError', msg.params as AgentEvents['error']);
     else if (msg.method === 'step') this.emit('step', msg.params as AgentEvents['step']);
+    else if (msg.method === 'openedUrl') this.emit('openedUrl', msg.params as AgentEvents['openedUrl']);
   }
 
   /** @internal */

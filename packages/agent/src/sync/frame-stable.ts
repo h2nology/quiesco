@@ -19,9 +19,15 @@ import { SyncDefaults } from '@quiesco/protocol';
 
 import type { IdleTracker } from './tracker';
 
+/** A frame's snapshot that can also say where a line's node is (`in #list`: its nearest ancestors with a testID). */
+export interface FrameSnapshot {
+  lines: readonly string[];
+  where(index: number): string | undefined;
+}
+
 export interface FrameStableTrackerOptions {
   /** Structure snapshot of the current element tree, one line per host node. */
-  snapshot: () => readonly string[];
+  snapshot: () => readonly string[] | FrameSnapshot;
   frames?: number;
   /** Default: `globalThis.requestAnimationFrame`. */
   requestFrame?: (cb: () => void) => unknown;
@@ -53,6 +59,8 @@ interface Change {
   /** The first differing node before and after (clipped). */
   from: string;
   to: string;
+  /** Where that node is (`in #list`), when the snapshot can say. */
+  where?: string;
 }
 
 function firstDifference(a: readonly string[], b: readonly string[]): number {
@@ -67,14 +75,19 @@ function sameLines(a: readonly string[], b: readonly string[]): boolean {
   return true;
 }
 
+const isLines = (snapshot: readonly string[] | FrameSnapshot): snapshot is readonly string[] => Array.isArray(snapshot);
+
 const clip = (line: string | undefined): string =>
   line === undefined ? '(none)' : line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 1)}…` : line;
 
-/** Where two snapshots first differ, as a short human-readable line. */
-export function describeChange(before: readonly string[], after: readonly string[]): string {
+/**
+ * Where two snapshots first differ, as a short human-readable line. `where` (`in #list`) names the
+ * ancestors of that node: a line alone (`RCTView @10,20 30x40`) does not say which element it is.
+ */
+export function describeChange(before: readonly string[], after: readonly string[], where?: string): string {
   const i = firstDifference(before, after);
   const count = before.length === after.length ? '' : `node count ${before.length} → ${after.length}; `;
-  return `${count}first difference at node ${i}: ${clip(before[i])} → ${clip(after[i])}`;
+  return `${count}first difference at node ${i}${where === undefined ? '' : ` ${where}`}: ${clip(before[i])} → ${clip(after[i])}`;
 }
 
 export class FrameStableTracker implements IdleTracker {
@@ -83,8 +96,9 @@ export class FrameStableTracker implements IdleTracker {
   private waiting = 0;
   private frameId: unknown = null;
   private last: readonly string[] | null = null;
-  /** The snapshot before the most recent change (for describeBusy). */
+  /** The snapshot before the most recent change (for describeBusy), and where the node that changed is. */
   private beforeChange: readonly string[] | null = null;
+  private changeWhere: string | undefined;
   /** Consecutive sampled frames with the same snapshot, including the first. */
   private same = 0;
   private sampled = 0;
@@ -127,7 +141,7 @@ export class FrameStableTracker implements IdleTracker {
         : `element tree changing: stable for ${this.same}/${this.frames} frames`;
     const lines = [`${head} (${this.sampled} frames sampled in ${elapsed}ms)`];
     if (this.beforeChange === null || this.last === null) return lines;
-    lines.push(`last change: ${describeChange(this.beforeChange, this.last)}`);
+    lines.push(`last change: ${describeChange(this.beforeChange, this.last, this.changeWhere)}`);
     const backAndForth = this.describeBackAndForth();
     if (backAndForth !== undefined) lines.push(backAndForth);
     const shown = this.recent.slice(-HISTORY).map((c) => `+${c.at}ms ${c.before === c.after ? `${c.after} nodes` : `${c.before}→${c.after} nodes`} @${c.index}`);
@@ -158,7 +172,7 @@ export class FrameStableTracker implements IdleTracker {
     if (best === undefined) return undefined;
     const what =
       `the same change went back and forth in ${best.there + best.back} of the last ${this.recent.length} changes ` +
-      `(since +${best.forth.at}ms): ${best.forth.from} ↔ ${best.forth.to}`;
+      `(since +${best.forth.at}ms${best.forth.where === undefined ? '' : `, ${best.forth.where}`}): ${best.forth.from} ↔ ${best.forth.to}`;
     if (!best.nodes) return `${what}: something toggles, e.g. a blinking cursor or indicator; if it is decoration, list it in sync.ignoreElements`;
     return (
       `${what}, an element added and removed: a list adding and removing an item at the edge of its render window? ` +
@@ -177,6 +191,7 @@ export class FrameStableTracker implements IdleTracker {
     if (this.waiting++ > 0) return;
     this.last = null;
     this.beforeChange = null;
+    this.changeWhere = undefined;
     this.same = 0;
     this.sampled = 0;
     this.startedAt = this.now();
@@ -208,8 +223,14 @@ export class FrameStableTracker implements IdleTracker {
 
   private sample(): void {
     let snap: readonly string[];
+    let where: FrameSnapshot['where'] | undefined;
     try {
-      snap = this.options.snapshot();
+      const taken = this.options.snapshot();
+      if (isLines(taken)) snap = taken;
+      else {
+        snap = taken.lines;
+        where = (i) => taken.where(i);
+      }
     } catch (e) {
       snap = [`error: ${String(e)}`];
     }
@@ -218,7 +239,7 @@ export class FrameStableTracker implements IdleTracker {
       this.same++;
       if (this.same === this.frames) this.notifyStable();
     } else {
-      if (this.last !== null) this.noteChange(this.last, snap);
+      if (this.last !== null) this.noteChange(this.last, snap, where);
       this.same = 1;
     }
     this.last = snap;
@@ -234,11 +255,19 @@ export class FrameStableTracker implements IdleTracker {
     }
   }
 
-  private noteChange(before: readonly string[], after: readonly string[]): void {
+  /** `where` is asked now: it answers for the frame of `after` only. */
+  private noteChange(before: readonly string[], after: readonly string[], where: FrameSnapshot['where'] | undefined): void {
     const index = firstDifference(before, after);
+    let at: string | undefined;
+    try {
+      at = where?.(index);
+    } catch {
+      // diagnostics only
+    }
     this.beforeChange = before;
+    this.changeWhere = at;
     this.changes++;
-    this.recent.push({ at: this.now() - this.startedAt, before: before.length, after: after.length, index, from: clip(before[index]), to: clip(after[index]) });
+    this.recent.push({ at: this.now() - this.startedAt, before: before.length, after: after.length, index, from: clip(before[index]), to: clip(after[index]), ...(at !== undefined ? { where: at } : {}) });
     if (this.recent.length > WINDOW) this.recent.shift();
   }
 

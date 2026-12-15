@@ -83,7 +83,8 @@ bringToForeground(): Promise<void>
 ```
 
 Brings the backgrounded app back — the same process, not a restart — and waits until it is active and
-idle. Not on the web (`ACTION_NOT_SUPPORTED`).
+idle. Also an app that left the foreground on its own, e.g. by opening a link in the browser; an app that is
+active is left alone. Not on the web (`ACTION_NOT_SUPPORTED`).
 
 ```ts
 await app.device.sendToBackground();
@@ -359,6 +360,59 @@ expect(await app.device.clipboard.get()).toMatch(/^https:\/\/example\.com\/invit
 ```
 
 iOS and Android need `@quiesco/native` (≥ Phase 6.6); on iOS a read falls back to `simctl pbpaste`.
+
+### `openedUrls()` {#openedurls}
+
+```ts
+openedUrls(): Promise<string[]>
+```
+
+The URLs the app asked the system to open since the test began, oldest first:
+
+- `Linking.openURL`, which expo-linking and Expo Router's external links call too.
+- expo-web-browser's `openBrowserAsync` and `openAuthSessionAsync`.
+- On the web, `window.open` and a click on a link that opens a new window or leaves the page's origin.
+
+```ts
+await app.tap('terms-link');
+expect(await app.device.openedUrls()).toEqual(['https://example.com/terms']);
+```
+
+The app reports each URL as it opens it, so the list is complete even when the link took the app to the
+background (iOS hands a web link to Safari). Bring the app back with
+[`bringToForeground()`](#bringtoforeground), or keep the link from opening at all with
+[`setExternalUrls('block')`](#setexternalurls). Until then, do not use the app: the system suspends an app
+in the background (iOS within seconds), and a call to it then fails with `AGENT_TIMEOUT`; the error names the
+URL the app opened. `openedUrls()` and [`app.system`](/api-system) still work. A test that leaves the app in the background does not break
+the next one: the app is brought back before the next test's reset.
+
+A web page that navigates itself away (`location.href = …`) is not listed.
+
+### `setExternalUrls(mode)` {#setexternalurls}
+
+```ts
+setExternalUrls(mode: 'open' | 'block'): Promise<void>
+```
+
+`'block'`: from now on the URLs the app asks the system to open are listed by
+[`openedUrls()`](#openedurls) but not opened. No browser comes up and the app stays in front. `'open'` opens
+them again. It lasts until the next test, which starts with the config's
+[`externalUrls`](./config.md#top-level).
+
+```ts
+await app.device.setExternalUrls('block');
+await app.tap('call-support');
+expect(await app.device.openedUrls()).toEqual(['tel:0312345678']);
+```
+
+What the app gets for a blocked URL:
+
+| Call | Result |
+|---|---|
+| `Linking.openURL` | resolves |
+| `window.open` | `null`, as when the browser blocks a popup |
+| `openBrowserAsync` | `{ type: 'opened' }` on Android, `{ type: 'cancel' }` on iOS (as if the user closed the browser) |
+| `openAuthSessionAsync` | `{ type: 'cancel' }` on iOS; on Android it keeps waiting for its redirect link |
 
 ### `setStatusBar(options)` {#setstatusbar}
 

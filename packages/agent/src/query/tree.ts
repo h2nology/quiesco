@@ -6,7 +6,7 @@ import type { ElementBrief, ElementSummary, JsonValue, Rect, TreeNode } from '@q
 
 import type { HostNode, Viewport } from '../fiber-adapter';
 import { checkedState, elementValue, selectedState, isEnabled, isFocusedWidget, semanticType, widgetLabel } from './semantic';
-import { invisibleReason, visibleRatio } from './visibility';
+import { intersect, invisibleReason, isModalHost, visibleRatio } from './visibility';
 
 /** Props never worth sending: structural, or huge and useless for assertions. */
 // `ref`: React 19 passes it as a prop; a DOM ref holds the element and its fiber (huge, circular).
@@ -130,21 +130,57 @@ export function listElements(roots: readonly HostNode[], viewport: Viewport | nu
   return { elements, truncated: false };
 }
 
+/** A clip that leaves nothing: what is inside a clipping ancestor that is itself out of sight. */
+const NOTHING: Rect = { x: 0, y: 0, width: 0, height: 0 };
+/** Ancestors with a testID named for a changing node. */
+const WHERE_ANCESTORS = 2;
+
+/** The structure snapshot of one frame: its lines, and where the node of a line is. */
+export interface Structure {
+  lines: string[];
+  /** ` in #nearest (in #outer)`: the nearest ancestors of line `index`'s node that have a testID; undefined without one. */
+  where(index: number): string | undefined;
+}
+
 /**
  * Structure snapshot for the frame-stable tracker (requirements.md §6.2-5): one line per host node in
  * tree order with its type, testID, text, rounded rect and child count. Two frames are stable when the
  * lines are equal; the lines also say which node changed when the tree never settles.
+ *
+ * A node with nothing of it in sight (outside the window, or clipped away by a scroll view or an
+ * `overflow: hidden` ancestor, as `visiblePart` decides) has `offscreen` for its rect: it still counts
+ * when it appears, disappears or changes its text, and from the frame any part of it comes into sight,
+ * but not while it moves where nobody sees it (a shimmer running in the pages next to a pager's current
+ * one never let the tree settle). `viewport` null: only clipping ancestors count.
  */
-export function structureLines(roots: readonly HostNode[], skip?: ReadonlySet<HostNode>): string[] {
+export function structure(roots: readonly HostNode[], skip?: ReadonlySet<HostNode>, viewport: Viewport | null = null): Structure {
   const lines: string[] = [];
-  const stack = [...roots].reverse();
+  const nodes: HostNode[] = [];
+  const window: Rect | null = viewport === null ? null : { x: 0, y: 0, width: viewport.width, height: viewport.height };
+  const stack: [HostNode, Rect | null][] = [];
+  for (let i = roots.length - 1; i >= 0; i--) stack.push([roots[i] as HostNode, window]);
   while (stack.length > 0) {
-    const n = stack.pop() as HostNode;
+    const [n, inherited] = stack.pop() as [HostNode, Rect | null];
     if (skip?.has(n) === true) continue; // and its subtree
+    // What a Modal (or a portal) is rendered in does not clip it.
+    const clip = isModalHost(n) ? window : inherited;
     const r = n.measure();
-    const rect = r === null ? '-' : `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+    const offscreen = r !== null && r.width > 0 && r.height > 0 && clip !== null && intersect(r, clip) === null;
+    const rect = r === null ? '-' : offscreen ? 'offscreen' : `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
     lines.push(`${n.type}${n.testID === undefined ? '' : `#${n.testID}`}${n.ownText === '' ? '' : ` ${JSON.stringify(n.ownText)}`} @${rect} children=${n.children.length}`);
-    for (let i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i] as HostNode);
+    nodes.push(n);
+    const inner = !n.clipsContent || r === null ? clip : clip === null ? r : (intersect(clip, r) ?? NOTHING);
+    for (let i = n.children.length - 1; i >= 0; i--) stack.push([n.children[i] as HostNode, inner]);
   }
-  return lines;
+  const where = (index: number): string | undefined => {
+    const ids: string[] = [];
+    for (let a = nodes[index]?.parent ?? null; a !== null && ids.length < WHERE_ANCESTORS; a = a.parent) if (a.testID !== undefined) ids.push(a.testID);
+    return ids.length === 0 ? undefined : ids.map((id, i) => (i === 0 ? `in #${id}` : `(in #${id})`)).join(' ');
+  };
+  return { lines, where };
+}
+
+/** The lines of `structure()`. */
+export function structureLines(roots: readonly HostNode[], skip?: ReadonlySet<HostNode>, viewport: Viewport | null = null): string[] {
+  return structure(roots, skip, viewport).lines;
 }

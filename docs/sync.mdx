@@ -81,6 +81,9 @@ sync: { trackers: { 'frame-stable': false } }
   <Accordion title="frame-stable">
     - Compares the element tree (type, testID, text, rounded position and size) frame by frame. Busy when
       it changed in the last `sync.stableFrames` (2) frames.
+    - An element with nothing of it in sight (outside the window, or clipped away by a scroll view or an
+      `overflow: hidden` ancestor) counts without its position: moving there does not keep the app busy;
+      appearing, disappearing, a text change, and coming into sight do.
     - The fallback for animations that run on the UI thread (Reanimated, native-driver `Animated`), which
       the other trackers cannot see.
     - It samples only while a call waits.
@@ -124,7 +127,8 @@ Look up the busy tracker:
     - A tracker that was busy until shortly before the timeout but idle at that instant is listed too:
       `frame-stable (idle at the timeout, busy 12ms before it): …`. A loop of "timer → render → a few
       quiet frames" is idle part of the time, and the timeout can land there.
-    - `frame-stable` names the first element that changed, and `recent changes` lists the latest changes.
+    - `frame-stable` names the first element that changed and its nearest ancestors with a testID
+      (`first difference at node 212 in #month-next (in #home)`), and `recent changes` lists the latest changes.
       When one element keeps changing back and forth, the report names it.
     - Very few `frames sampled` for the time waited means the UI thread is starved (an overloaded
       emulator), not animating.
