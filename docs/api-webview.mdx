@@ -15,7 +15,7 @@ await help.element({ text: 'Say hello' }).tap();
 await help.element({ id: 'result' }).expectText('Hello, Bob');
 ```
 
-- **Every call waits** for the app to be idle and for the page to settle: loaded, and no `fetch` /
+- **Every call waits** for the app to be idle and for the page to settle: loaded, drawn on screen (a tap on a page not drawn yet can be lost), and no `fetch` /
   `XMLHttpRequest` of the page running (counted by a script Quiesco adds to the page). The page's timers
   are not tracked; assertions retry until their timeout anyway.
 - **Only the WebView's main frame:** iframes inside the page and shadow DOM are not reached.

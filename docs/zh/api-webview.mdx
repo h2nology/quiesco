@@ -13,7 +13,7 @@ await help.element({ text: 'Say hello' }).tap();
 await help.element({ id: 'result' }).expectText('Hello, Bob');
 ```
 
-- **每个调用都会等待** App 空闲、页面稳定：加载完成，且页面没有正在进行的 `fetch` / `XMLHttpRequest`（由 Quiesco 注入页面的脚本统计）。页面的定时器不被跟踪；反正断言会一直重试到超时。
+- **每个调用都会等待** App 空闲、页面稳定：加载完成、已经画到屏幕上（页面还没画出来时点击可能丢失），且页面没有正在进行的 `fetch` / `XMLHttpRequest`（由 Quiesco 注入页面的脚本统计）。页面的定时器不被跟踪；反正断言会一直重试到超时。
 - **只处理 WebView 的主框架：** 页面内的 iframe 和 shadow DOM 无法访问。
 - **iOS 和 Android 需要 `@quiesco/native`**：脚本通过原生 WebView 运行，因此 App 中无需 `onMessage`。没有它时，调用会以 `ACTION_NOT_SUPPORTED` 失败。
 

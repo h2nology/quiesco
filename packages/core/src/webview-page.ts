@@ -14,10 +14,19 @@ export interface PageState {
   readyState: string;
   /** fetch / XHR calls of the page still running. */
   pending: number;
+  /**
+   * The page has drawn since this document loaded: two animation frames have run. Until then a touch can
+   * be lost (WebKit drops a tap that began before the new page's first layer tree reached the screen).
+   * Also true when the page cannot draw (hidden), and PAINT_WAIT_MS after the first look at the latest.
+   */
+  painted: boolean;
   url: string;
   title: string;
   innerWidth: number;
 }
+
+/** A page that has not run two animation frames by then counts as drawn (it may never draw: hidden, throttled). */
+export const PAINT_WAIT_MS = 1000;
 
 export interface PageElement {
   tag: string;
@@ -91,8 +100,19 @@ var describe = function (el) {
     rect: { x: r.left, y: r.top, width: r.width, height: r.height } };
 };
 var found = function (l) { var all = findAll(l); return { count: all.length, elements: all.slice(0, 10).map(describe), innerWidth: innerWidth, all: all }; };
+var painted = function () {
+  var p = window.__quiescoPaint;
+  if (!p) {
+    // Per document: a navigation starts over.
+    p = window.__quiescoPaint = { done: false, since: Date.now() };
+    var raf = window.requestAnimationFrame;
+    if (typeof raf !== 'function') p.done = true;
+    else raf.call(window, function () { raf.call(window, function () { p.done = true; }); });
+  }
+  return p.done || document.visibilityState === 'hidden' || Date.now() - p.since >= ${PAINT_WAIT_MS};
+};
 var ops = {
-  state: function () { return { readyState: document.readyState, pending: window.__quiescoPending || 0, url: location.href, title: document.title, innerWidth: innerWidth }; },
+  state: function () { return { readyState: document.readyState, pending: window.__quiescoPending || 0, painted: document.readyState === 'complete' && painted(), url: location.href, title: document.title, innerWidth: innerWidth }; },
   find: function (o) { var f = found(o.locator); delete f.all; return f; },
   reveal: function (o) {
     var f = found(o.locator);

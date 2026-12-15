@@ -4,7 +4,7 @@
  * The page logic is the same everywhere (webview-page.ts); taps are real touches at the element's
  * position on screen, typing is insertText into the focused element (findings 6.8).
  *
- * Every call first waits for the app to be idle and the page to settle (loaded, no fetch / XHR running),
+ * Every call first waits for the app to be idle and the page to settle (loaded and drawn, no fetch / XHR running),
  * and retries until its timeout like the app's own actions and assertions.
  */
 import type { JsonValue, Matcher, Point, Rect } from '@quiesco/protocol';
@@ -105,15 +105,15 @@ export class WebView {
   }
 
   /**
-   * Wait until the page is loaded and has no fetch / XHR running (the app is idle too: each evaluation
-   * syncs first). Out of time, the call goes on: its own retries decide (a page polling forever must
+   * Wait until the page is loaded, has drawn, and has no fetch / XHR running (the app is idle too: each
+   * evaluation syncs first). Out of time, the call goes on: its own retries decide (a page polling forever must
    * not block every check).
    */
   async settle(deadline: number, opts: CallOptions): Promise<void> {
     if (opts.sync === false) return;
     for (;;) {
       const s = await this.pageWithRect<PageState>({ op: 'state' }, opts);
-      if (!s.loading && s.value.readyState === 'complete' && s.value.pending === 0) return;
+      if (!s.loading && s.value.readyState === 'complete' && s.value.pending === 0 && s.value.painted !== false) return;
       if (Date.now() >= deadline) return;
       await sleep(POLL_MS);
     }
