@@ -6,7 +6,8 @@
  * modules (issue #94), unless the config turns it off (`sync.trackers: { 'native-module': false }`).
  *
  * The modules are wrapped where the app gets them: React Native's `TurboModuleRegistry.get` /
- * `getEnforcing` (which fall back to `NativeModules`) and Expo's `globalThis.expo.modules`. Modules taken
+ * `getEnforcing` (which fall back to `NativeModules`) and Expo's `globalThis.expo.modules` (on iOS neither
+ * `expo` nor `modules` can be replaced: there each module's methods are replaced on the module). Modules taken
  * before the agent loaded (React Native's own, during its startup) are not wrapped. The wrapping is
  * installed at app start, before the host's config says whether the tracker is on (the modules are taken
  * when the app's modules load). While it is off, calls are still recorded but never count: an action can
@@ -216,17 +217,42 @@ export class NativeModuleTracker implements IdleTracker {
     const proxy = new Proxy(modules, {
       get: (target, key, receiver) => {
         const value: unknown = Reflect.get(target, key, receiver);
-        return typeof key === 'string' ? this.wrapModule(key, value) : value;
+        return typeof key === 'string' ? this.wrapModule(key, value, true) : value;
       },
     });
-    if (!assign(holder, 'modules', proxy)) return;
+    if (!assign(holder, 'modules', proxy)) {
+      this.installExpoInPlace(modules as Record<string, unknown>);
+      return;
+    }
     this.undo.push(() => {
       if (holder.modules === proxy) assign(holder, 'modules', modules);
     });
   }
 
+  /**
+   * iOS: `expo.modules` is a read-only host object, and so is `globalThis.expo`, so no proxy can stand in
+   * for it. The modules themselves are ordinary objects: their methods are replaced on them. This reads
+   * every module once at app start (Expo creates a module's JS object on first use).
+   */
+  private installExpoInPlace(modules: Record<string, unknown>): void {
+    for (const moduleName of safe(() => Object.keys(modules), [])) {
+      if (this.skip.has(moduleName)) continue;
+      const module = safe(() => modules[moduleName], undefined);
+      if (typeof module !== 'object' || module === null) continue;
+      for (const key of safe(() => Object.keys(module), [])) {
+        const original = safe(() => (module as Record<string, unknown>)[key], undefined);
+        if (!isMethod(original)) continue;
+        const wrapper = this.wrapMethod(moduleName, key, original, module);
+        if (!assign(module, key, wrapper)) continue;
+        this.undo.push(() => {
+          if ((module as Record<string, unknown>)[key] === wrapper) assign(module, key, original);
+        });
+      }
+    }
+  }
+
   /** The module with its methods recording the promises they return (same proxy for the same module). */
-  private wrapModule(moduleName: string, module: unknown): unknown {
+  private wrapModule(moduleName: string, module: unknown, expo = false): unknown {
     if ((typeof module !== 'object' && typeof module !== 'function') || module === null || this.skip.has(moduleName)) return module;
     const known = this.wrapped.get(module);
     if (known !== undefined) return known;
@@ -235,38 +261,42 @@ export class NativeModuleTracker implements IdleTracker {
       get: (target, key) => {
         // Host objects (JSI) need themselves as the receiver.
         const value: unknown = Reflect.get(target, key);
-        if (typeof value !== 'function' || typeof key !== 'string') return value;
+        if (typeof value !== 'function' || typeof key !== 'string' || (expo && !isMethod(value))) return value;
         const cached = methods.get(key);
         if (cached !== undefined && cached.original === value) return cached.wrapper;
-        const method = value as (...args: unknown[]) => unknown;
-        const name = `${moduleName}.${key}`;
-        const subscription = SUBSCRIPTION_METHOD.test(key);
-        const self = this;
-        const wrapper = function (this: unknown, ...args: unknown[]): unknown {
-          // Callback style (AsyncStorage 2's `multiSet(pairs, callback)`, issue #107): pending until the
-          // first of its callbacks is called; not a subscription (issue #109). A call that returns a
-          // promise is pending until it settles.
-          const callback = !subscription && args.some((a) => typeof a === 'function') ? self.begin(name) : null;
-          const callArgs = callback === null ? args : args.map((a) => (typeof a === 'function' ? settling(a as (...x: unknown[]) => unknown, callback.done) : a));
-          let result: unknown;
-          try {
-            result = method.apply(this === proxy || this === undefined ? target : this, callArgs);
-          } catch (e) {
-            callback?.done();
-            throw e;
-          }
-          if (isThenable(result)) {
-            callback?.done();
-            self.track(name, result);
-          }
-          return result;
-        };
+        const wrapper = this.wrapMethod(moduleName, key, value as (...args: unknown[]) => unknown, target, () => proxy);
         methods.set(key, { original: value, wrapper });
         return wrapper;
       },
     });
     this.wrapped.set(module, proxy);
     return proxy;
+  }
+
+  /** `method` of `target`, recording the calls that are pending. `proxy`: what stands in for `target`, if anything. */
+  private wrapMethod(moduleName: string, key: string, method: (...args: unknown[]) => unknown, target: object, proxy?: () => object): (...args: unknown[]) => unknown {
+    const name = `${moduleName}.${key}`;
+    const subscription = SUBSCRIPTION_METHOD.test(key);
+    const self = this;
+    return function (this: unknown, ...args: unknown[]): unknown {
+      // Callback style (AsyncStorage 2's `multiSet(pairs, callback)`, issue #107): pending until the
+      // first of its callbacks is called; not a subscription (issue #109). A call that returns a
+      // promise is pending until it settles.
+      const callback = !subscription && args.some((a) => typeof a === 'function') ? self.begin(name) : null;
+      const callArgs = callback === null ? args : args.map((a) => (typeof a === 'function' ? settling(a as (...x: unknown[]) => unknown, callback.done) : a));
+      let result: unknown;
+      try {
+        result = method.apply(this === undefined || this === proxy?.() ? target : this, callArgs);
+      } catch (e) {
+        callback?.done();
+        throw e;
+      }
+      if (isThenable(result)) {
+        callback?.done();
+        self.track(name, result);
+      }
+      return result;
+    };
   }
 
   private track(name: string, result: PromiseLike<unknown>): void {
@@ -303,12 +333,22 @@ function settling(fn: (...args: unknown[]) => unknown, done: () => void): (...ar
   };
 }
 
+/**
+ * A function of an Expo module to wrap: not a class (Expo modules export shared-object classes, e.g.
+ * expo-file-system's `FileSystemFile`, which the app calls with `new`). An Expo module's methods are native
+ * functions, which have no `prototype`; a legacy NativeModule's are JS functions, which do, so this is not
+ * asked of the registry's modules.
+ */
+function isMethod(v: unknown): v is (...args: unknown[]) => unknown {
+  return typeof v === 'function' && typeof (v as { prototype?: unknown }).prototype !== 'object';
+}
+
 function isThenable(v: unknown): v is PromiseLike<unknown> {
   return (typeof v === 'object' || typeof v === 'function') && v !== null && typeof (v as { then?: unknown }).then === 'function';
 }
 
 /** Set `obj[key]`, also when it is a read-only data property that can be redefined; false when it cannot. */
-function assign(obj: object, key: string, value: unknown): boolean {
+export function assign(obj: object, key: string, value: unknown): boolean {
   try {
     (obj as Record<string, unknown>)[key] = value;
     if ((obj as Record<string, unknown>)[key] === value) return true;
