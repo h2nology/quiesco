@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { Driver } from '../src/driver';
 import { toMatcher } from '../src/matcher';
+import type { ElementQuery } from '../src/matcher';
 import type { AgentConnection } from '../src/server/ws-server';
 import { QuiescoServer } from '../src/server/ws-server';
 import { AGENT_CONFIG, connectAgent } from './helpers/fake-agent';
@@ -44,9 +45,15 @@ describe('toMatcher() (Phase 6.1 fields)', () => {
       within: { id: 'app' },
     });
     expect(() => toMatcher({ anyOf: [] })).toThrow(/at least one matcher/);
+    // @ts-expect-error an alternative's type has no within / index / visible
     expect(() => toMatcher({ anyOf: [{ id: 'a', index: 0 }] })).toThrow(/no within \/ index \/ visible/);
+    // @ts-expect-error an alternative's type has no within / index / visible
     expect(() => toMatcher({ anyOf: [{ id: 'a', within: 'b' }] })).toThrow(/no within \/ index \/ visible/);
+    // @ts-expect-error an alternative's type has no within / index / visible
     expect(() => toMatcher({ anyOf: [{ id: 'a', visible: true }] })).toThrow(/no within \/ index \/ visible/);
+    // A variable typed ElementQuery passes the type check: the run-time check still catches it.
+    const query: ElementQuery = { id: 'a', visible: true };
+    expect(() => toMatcher({ anyOf: [query] })).toThrow(/no within \/ index \/ visible/);
   });
 
   it('visible passes through, next to index', () => {

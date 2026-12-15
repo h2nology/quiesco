@@ -306,11 +306,12 @@ describe('app.device state (Phase 6.6)', () => {
     agent.requests.length = 0;
     await session!.beforeScenario({});
     expect(provider.app).toMatchObject({ width: 400, height: 800 });
-    expect(methods(agent)).toEqual(['deviceInfo', 'deviceInfo', 'deviceInfo', 'waitForIdle', 'reset']);
+    // The last deviceInfo: every scenario asks whether the app is still in front before its reset.
+    expect(methods(agent)).toEqual(['deviceInfo', 'deviceInfo', 'deviceInfo', 'waitForIdle', 'deviceInfo', 'reset']);
     // Nothing rotated in this scenario: nothing to wait for.
     agent.requests.length = 0;
     await session!.beforeScenario({});
-    expect(methods(agent)).toEqual(['reset']);
+    expect(methods(agent)).toEqual(['deviceInfo', 'reset']);
   });
 
   it('before the next scenario: permissions back to the configured ones, the rest reset by the provider (relaunch for a locale)', async () => {
@@ -324,7 +325,7 @@ describe('app.device state (Phase 6.6)', () => {
     await session!.beforeScenario({});
     expect(provider.calls).toEqual(['revoke:camera', 'grant:location', 'reset', 'terminate:keep', 'launch']);
     expect(provider.app.locale).toBe('en-US');
-    expect(methods(agents.at(-1))).toEqual(['reset']);
+    expect(methods(agents.at(-1))).toEqual(['deviceInfo', 'reset']);
     provider.calls.length = 0;
     await session!.beforeScenario({});
     expect(provider.calls).toEqual(['reset']);

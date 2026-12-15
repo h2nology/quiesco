@@ -37,6 +37,7 @@ import { AgentClient, MethodNotFound } from './connection/client';
 import { decodeLaunchArgs, resolveParams } from './connection/params';
 import { QuiescoError } from './errors';
 import { EventForwarder } from './events';
+import { ExternalUrls } from './external-urls';
 import { FiberAdapter } from './fiber-adapter';
 import type { CompositeNode, FiberAdapterOptions, HostNode, Viewport } from './fiber-adapter';
 import type { AppDeps } from './platform';
@@ -46,7 +47,7 @@ import { ResetManager } from './reset';
 import { appLogBox } from './reset/logbox';
 import type { LogBoxLike } from './reset/logbox';
 import { defaultStorageAdapters } from './reset/storage-defaults';
-import { describeMatcher, findAll, getTree, invisibleReason, isCenterVisible, isVisible, listElements, matchedAlternative, sizedAncestor, structureLines, summarize, swappedTextLabelHint, toRegExp, visiblePart } from './query';
+import { describeMatcher, findAll, getTree, invisibleReason, isCenterVisible, isVisible, listElements, matchedAlternative, sizedAncestor, structure, summarize, swappedTextLabelHint, toRegExp, visiblePart } from './query';
 import type { Clock, FetchFn, IdleTracker, TimerGlobals } from './sync';
 import { FrameStableTracker, IdleCallbackTracker, NativeModuleTracker, NetworkTracker, OfflineGate, ReactTracker, SyncEngine, TimerTracker, ownConnection, realClock } from './sync';
 import { AGENT_VERSION } from './version';
@@ -81,6 +82,11 @@ const NONE: ReadonlySet<string> = new Set();
  * called from worklets on the UI runtime and must stay native host functions (issue #74).
  */
 const NATIVE_MODULES_NOT_TRACKED = ['QuiescoNative', 'RNGestureHandlerModule', 'ReanimatedModule', 'WorkletsModule'];
+
+/** The soft reset waits at most this long for the screens to finish changing before it remounts. */
+const NAVIGATION_SETTLE_MAX_MS = 3_000;
+/** What that wait counts: pending renders, the tree changing, native transitions. */
+const NAVIGATION_SETTLE_TRACKERS = ['react', 'frame-stable', 'native'];
 
 /** The `native-module` tracker is on, but the build does not wrap native modules (issue #74). */
 export const NATIVE_MODULES_NOT_WRAPPED =
@@ -144,6 +150,8 @@ export class AgentRuntime {
   private configured = false;
   /** `app.device.setNetwork('offline')` (Phase 6.6). */
   private readonly offline: OfflineGate;
+  /** `app.device.openedUrls()` and config `externalUrls`. */
+  private readonly externalUrls: ExternalUrls;
   private readonly clock: Clock;
   /** The window size, for `visible` in matchers. */
   private readonly viewportSource = (): Viewport | null => this.adapter.viewport();
@@ -187,6 +195,11 @@ export class AgentRuntime {
     this.resets = new ResetManager(options.storage ?? (() => defaultStorageAdapters()));
     this.logBox = options.logBox ?? appLogBox;
     this.events = new EventForwarder({ notify: (e, p) => this.client?.notify(e, p), target: this.global });
+    this.externalUrls = new ExternalUrls({
+      global: this.global,
+      platform: () => this.deps.platform(),
+      report: (url, via, blocked) => this.client?.notify('openedUrl', { url, via, blocked, timestamp: this.clock.now() }),
+    });
   }
 
   /** Called at import time: everything that must precede the renderer and the app's first effects. */
@@ -196,6 +209,7 @@ export class AgentRuntime {
     this.offline.install();
     this.engine.install();
     this.events.install();
+    this.externalUrls.install();
   }
 
   /** QuiescoRoot mounted: restrict queries to its subtree, report setup problems, connect. */
@@ -211,6 +225,7 @@ export class AgentRuntime {
     const late = this.adapter.checkRendererSeen();
     if (late !== null) problems.push(late);
     for (const p of problems) this.log(p);
+    this.externalUrls.installApp(this.deps.linking?.() ?? null);
     const im = this.deps.interactionManager();
     if (im !== null) this.idleCallbacks?.attachInteractionManager(im);
     if (this.client === null) {
@@ -301,6 +316,7 @@ export class AgentRuntime {
     this.config = config;
     this.configured = true;
     this.offline.setOffline(config.network?.offline === true);
+    this.externalUrls.setBlock(config.externalUrls?.block === true);
     this.network?.setIgnoreUrls(config.sync.ignoreUrls.map(toRegExp));
     this.timer?.configure({ thresholdMs: config.sync.timerThresholdMs, countIntervals: config.sync.countIntervals });
     this.frames?.setFrames(config.sync.stableFrames);
@@ -525,13 +541,49 @@ export class AgentRuntime {
     reset: async () => {
       const start = this.clock.now();
       this.clearLogBox();
-      await this.resets.run(this.remount, this.navigation.active ? () => this.navigation.restore((ms) => this.sleep(ms)) : undefined);
+      await this.resets.run(this.remount, this.navigation.active ? () => this.restoreNavigation() : undefined);
       await this.engine.waitForIdle({ timeoutMs: this.config.sync.timeoutMs });
-      const { route, problem } = this.navigation.verify();
+      const verified = this.navigation.verify();
+      const route = verified.route;
+      const problem = verified.problem === null ? null : `${verified.problem}${this.untrackedNavigationHint()}`;
       if (problem !== null) throw new QuiescoError('RESET_FAILED', `Soft reset failed at navigation: ${problem}`, { step: 'navigation', message: problem });
       return { durationMs: this.clock.now() - start, ...(route !== null ? { route } : {}) };
     },
   };
+
+  /**
+   * Soft reset, navigation step: put the initial state back, then let the screens finish changing before the
+   * remount. A native stack pops animated; UIKit drops a navigation update that arrives during a transition,
+   * so a tree remounted meanwhile, navigating as it mounts (a redirect to the login screen), could lose that
+   * screen natively while JS still had it ("The screen 'login' was removed natively but didn't get removed
+   * from JS state", then no native view for its elements). Waited for only where the native module reports
+   * transitions (iOS), and only for React, frames and native UI: what the old tree loads is thrown away.
+   */
+  private async restoreNavigation(): Promise<void> {
+    const navigated = await this.navigation.restore((ms) => this.sleep(ms));
+    if (!navigated || typeof this.nativeModule()?.idleState !== 'function') return;
+    try {
+      await this.engine.waitForIdle({ timeoutMs: Math.min(this.config.sync.timeoutMs, NAVIGATION_SETTLE_MAX_MS), only: NAVIGATION_SETTLE_TRACKERS });
+    } catch (e) {
+      // Still moving after that long: remount as before; the wait after the remount reports what is busy.
+      if (!(e instanceof QuiescoError && e.errorName === 'SYNC_TIMEOUT')) throw e;
+    }
+  }
+
+  /**
+   * Added to "the app is on X after the soft reset, not on its initial route Y" in a build that does not
+   * track native module calls: a mount that navigates after awaiting only such calls (an auth library
+   * reading AsyncStorage, then `router.replace('/login')`) looks idle before it navigates, so this reset or
+   * the first one read the route too early. Nothing the reset should have cleared.
+   */
+  private untrackedNavigationHint(): string {
+    if (this.nativeModulesWrapped || this.deps.platform() === 'web') return '';
+    return (
+      '. Or the app was still on its way when it looked idle, in this reset or the first one: this build does not track native module calls, ' +
+      'so a screen that navigates after awaiting only those (AsyncStorage, SecureStore, an auth library reading its session) is not waited for. ' +
+      'Build the app with withQuiesco(config, { nativeModules: true }) in metro.config.js to track them'
+    );
+  }
 
   private timeout(opts: SyncOption): number {
     return opts.timeoutMs ?? this.config.sync.timeoutMs;
@@ -1386,7 +1438,7 @@ export class AgentRuntime {
     this.frames = new FrameStableTracker({
       snapshot: () => {
         const roots = this.adapter.getHostRoots();
-        return structureLines(roots, this.ignoredForFrames(roots));
+        return structure(roots, this.ignoredForFrames(roots), this.viewportSource());
       },
       // Called while a wait is pending (the tracker samples only then); the engine exists by then.
       onStable: () => this.engine.wake(),

@@ -42,6 +42,10 @@
       "types": "./dist/stub.d.ts",
       "default": "./src/stub.ts"
     },
+    "./jest": {
+      "types": "./dist/stub.d.ts",
+      "default": "./jest.cjs"
+    },
     "./metro": "./metro.cjs",
     "./vite": {
       "types": "./vite.d.mts",
@@ -52,6 +56,7 @@
     "src",
     "dist",
     "metro.cjs",
+    "jest.cjs",
     "vite.mjs",
     "vite.d.mts"
   ],

@@ -43,7 +43,7 @@ interface ElementQuery {
    * message or the error". An alternative takes no `within` / `visible` / `index`; the outer matcher does. The
    * result's `alternative` is the index of the one that matched.
    */
-  anyOf?: readonly (ElementQuery | string)[];
+  anyOf?: readonly (ElementAlternative | string)[];
   /** Inside the single element matched by this matcher (Detox `withAncestor`). */
   within?: ElementQuery | string;
   /**
@@ -55,6 +55,13 @@ interface ElementQuery {
   /** n-th match (0-based) in render order, the same order on every platform. */
   index?: number;
 }
+```
+
+### `ElementAlternative` {#elementalternative}
+
+```ts
+/** An alternative of `anyOf`: an `ElementQuery` without `within` / `visible` / `index`, which go on the matcher that has the `anyOf`. */
+type ElementAlternative = Omit<ElementQuery, 'within' | 'visible' | 'index'>;
 ```
 
 ### `TextQuery` {#textquery}

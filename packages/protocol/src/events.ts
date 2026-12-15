@@ -13,6 +13,11 @@ export interface AgentEvents {
    * ends first (its own timeout) never returns its steps. The call's result / error still carries them all.
    */
   step: StepTiming;
+  /**
+   * The app asked the system to open a URL (`app.device.openedUrls()`): `Linking.openURL`, expo-web-browser,
+   * and on the web `window.open` or a link out of the page. `blocked`: not opened (`externalUrls: 'block'`).
+   */
+  openedUrl: { url: string; via: 'linking' | 'web-browser' | 'window' | 'link'; blocked: boolean; timestamp: number };
 }
 
 export type AgentEventName = keyof AgentEvents;

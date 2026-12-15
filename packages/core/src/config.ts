@@ -151,6 +151,12 @@ export interface QuiescoConfig {
   };
   permissions?: Permission[];
   /**
+   * The URLs the app asks the system to open (`Linking.openURL`, expo-web-browser, on the web `window.open`
+   * and links out of the page; read with `app.device.openedUrls()`). `block`: they are not opened, so the
+   * app stays in front and no browser has to be closed. Default `open`.
+   */
+  externalUrls?: 'open' | 'block';
+  /**
    * Per-scenario artifacts (Phase 6.9): video, device logs and the timeline, each `none` / `failing` /
    * `all`, written under `dir` (default `artifacts`). Default video none, logs and timeline failing;
    * `QUIESCO_ARTIFACTS` overrides the three.
@@ -341,6 +347,7 @@ export function toAgentConfig(config: QuiescoConfig, gestureSlop?: GestureSlop, 
     ...(gestures !== undefined ? { gestures } : {}),
     workerIndex,
     logBox: config.appErrors?.logBox ?? 'clear',
+    ...(config.externalUrls === 'block' ? { externalUrls: { block: true } } : {}),
   };
 }
 

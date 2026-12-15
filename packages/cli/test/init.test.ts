@@ -319,6 +319,69 @@ describe('quiesco init', () => {
     expect(dyn.file('quiesco.config.mts')).toContain('// TODO: expo.android.package');
   });
 
+  it('--app-dir: the app\'s side goes to the app, the tests\' side to the working directory', async () => {
+    const ctx = fakeContext();
+    // The repository root holds the tests; the Expo app is a directory (a git submodule) in it.
+    ctx.put('frontend/package.json', JSON.stringify({ name: 'my-app', main: 'expo-router/entry', dependencies: { expo: '~58.0.23', 'expo-router': '~58.0.30', 'react-native-web': '^0.21.4' } }, null, 2));
+    ctx.put('frontend/app.json', JSON.stringify({ expo: { name: 'my-app', scheme: 'myapp', plugins: ['expo-router'] } }, null, 2));
+    ctx.put('frontend/package-lock.json', '{}');
+    ctx.put('frontend/src/app/_layout.tsx', 'export default function Layout() { return null; }\n');
+    ctx.put('package.json', JSON.stringify({ name: 'e2e', scripts: { test: 'echo' } }, null, 2));
+    ctx.put('pnpm-lock.yaml', '');
+    expect(await main(['init', '--runner', 'cucumber', '--app-dir', 'frontend'], ctx)).toBe(0);
+    // Each project with its own package manager: what the app bundles there, the runner and the CLI here.
+    expect(ctx.calls.map((c) => `${c.cwd ?? '.'}: ${c.command} ${c.args.join(' ')}`)).toEqual([
+      'frontend: npm install @quiesco/agent@9.9.9 @quiesco/native@9.9.9',
+      'frontend: npm install --save-dev @quiesco/expo-plugin@9.9.9',
+      '.: pnpm add -D quiesco@9.9.9 @quiesco/core@9.9.9 @quiesco/cucumber@9.9.9 @cucumber/cucumber @quiesco/web@9.9.9 playwright',
+    ]);
+    // The app: config plugin and IDs, Metro, the entry. No test files.
+    expect(JSON.parse(ctx.file('frontend/app.json') as string).expo).toMatchObject({ plugins: ['expo-router', '@quiesco/expo-plugin'], ios: { bundleIdentifier: 'com.anonymous.myapp' } });
+    expect(ctx.file('frontend/metro.config.js')).toContain('withQuiesco(getDefaultConfig(__dirname))');
+    expect(ctx.file('frontend/index.ts')).toContain("import '@quiesco/agent';");
+    const appPkg = JSON.parse(ctx.file('frontend/package.json') as string);
+    expect(appPkg.main).toBe('index.ts');
+    expect(appPkg.scripts).toBeUndefined();
+    for (const f of ['quiesco.config.mts', 'cucumber.mjs', 'features/app.feature']) expect(ctx.file(`frontend/${f}`)).toBeNull();
+    // The tests: the config names the app and the build outputs in it; no app files.
+    const config = ctx.file('quiesco.config.mts') as string;
+    expect(config).toContain("export default defineConfig({\n  // The app; the tests are here.\n  appDir: 'frontend',\n");
+    expect(config).toContain("binaryPath: 'frontend/ios/build/Build/Products/Debug-iphonesimulator/myapp.app',");
+    expect(config).toContain("binaryPath: 'frontend/android/app/build/outputs/apk/debug/app-debug.apk',");
+    expect(config).toContain("web: { distDir: 'frontend/dist' }");
+    expect(config).toContain("bundleId: 'com.anonymous.myapp',");
+    expect(ctx.file('features/package.json')).toBe('{ "type": "module" }\n');
+    expect(ctx.file('features/support/quiesco.ts')).toContain("import '@quiesco/cucumber/register'");
+    for (const f of ['metro.config.js', 'index.ts', 'app.json']) expect(ctx.file(f)).toBeNull();
+    // expo is the app's binary: those commands run there; quiesco reads appDir from the config.
+    expect(JSON.parse(ctx.file('package.json') as string).scripts).toEqual({
+      test: 'echo',
+      'e2e:start': 'cd frontend && EXPO_PUBLIC_QUIESCO=1 npx expo start',
+      'e2e:web': '(cd frontend && EXPO_PUBLIC_QUIESCO=1 npx expo export --platform web) && quiesco test --platform web',
+      'e2e:build:android': 'quiesco build android',
+      'e2e:android': 'quiesco test --platform android',
+      'e2e:build:ios': 'quiesco build ios',
+      'e2e:ios': 'quiesco test --platform ios',
+    });
+    const printed = ctx.lines.join('\n');
+    expect(printed).toMatch(/\+ frontend: metro\.config\.js — wrapped with withQuiesco\(\)/);
+    expect(printed).toMatch(/\+ quiesco\.config\.mts — apps: ios, android, web; appDir: frontend/);
+    expect(printed).toMatch(/Wrap the root layout in <QuiescoRoot>/);
+    expect(printed).toMatch(/pnpm e2e:build:ios/);
+  });
+
+  it('--app-dir: needs a React Native app there and a package.json here', async () => {
+    const none = fakeContext();
+    none.put('package.json', '{}');
+    expect(await main(['init', '--app-dir', 'frontend'], none)).toBe(1);
+    expect(none.errors.join('\n')).toMatch(/frontend is not a React Native project/);
+    const noTests = fakeContext();
+    noTests.put('frontend/package.json', JSON.stringify({ dependencies: { expo: '~58.0.23' } }));
+    expect(await main(['init', '--app-dir', 'frontend'], noTests)).toBe(1);
+    expect(noTests.errors.join('\n')).toMatch(/no package\.json in .* \(the test project\)/);
+    expect(noTests.calls).toEqual([]);
+  });
+
   it('matches tarball names exactly (quiesco vs quiesco-agent)', () => {
     const found = findTarballs('/t', ['quiesco', '@quiesco/agent'], () => ['quiesco-agent-0.1.0.tgz', 'quiesco-0.1.0.tgz', 'notes.txt']);
     expect(found.get('quiesco')).toBe(path.join('/t', 'quiesco-0.1.0.tgz'));

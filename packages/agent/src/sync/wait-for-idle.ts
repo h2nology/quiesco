@@ -19,6 +19,12 @@ export interface WaitForIdleOptions {
    * the SYNC_TIMEOUT message. Default: `timeoutMs`.
    */
   reportedTimeoutMs?: number;
+  /**
+   * Wait for these trackers only (by name; the disabled and skipped ones still do not count): the soft
+   * reset waits for the navigation it dispatched to finish on screen, not for what the tree it is about to
+   * remount loads.
+   */
+  only?: readonly string[];
 }
 
 const DEFAULT_POLL_MS = 16;
@@ -130,7 +136,9 @@ export class SyncEngine {
     const timeoutMs = options.timeoutMs ?? SyncDefaults.timeoutMs;
     const pollMs = options.pollIntervalMs ?? DEFAULT_POLL_MS;
     const start = this.clock.now();
-    const trackers = this.active();
+    const only = options.only;
+    const counted = (): IdleTracker[] => (only === undefined ? this.active() : this.active().filter((t) => only.includes(t.name)));
+    const trackers = counted();
     let wake: (() => void) | null = null;
     const unsubscribe = safe(() => this.onBackgroundChange?.(() => wake?.()), undefined);
     /** `nextTask`: the next macrotask (`clock.nextTask`, not bound to frames where the platform has one). */
@@ -165,7 +173,7 @@ export class SyncEngine {
     };
     const checks: string[] = [];
     const check = (confirming: boolean): IdleTracker[] => {
-      const busyNow = this.busyTrackers();
+      const busyNow = counted().filter((t) => !safe(() => t.isIdle(), false));
       const now = this.clock.now();
       for (const t of busyNow) {
         const seen = lastBusy.get(t.name);
@@ -210,10 +218,6 @@ export class SyncEngine {
       safe(() => unsubscribe?.(), undefined);
       for (const t of trackers) t.endWait?.(timedOut);
     }
-  }
-
-  private busyTrackers(): IdleTracker[] {
-    return this.active().filter((t) => !safe(() => t.isIdle(), false));
   }
 
   /**

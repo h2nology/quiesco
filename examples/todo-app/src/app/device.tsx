@@ -1,7 +1,8 @@
 /**
  * Hidden device-state page (opened by the `openDevice` backdoor), for features/device.feature (Phase 6.6):
  * what the app sees of orientation, color scheme, text size, language, location and its permission, the
- * network (NetInfo and a request to the mock backend) and the clipboard. Phase 6.10: a response whose body
+ * network (NetInfo and a request to the mock backend), the clipboard and links the app opens outside itself
+ * (Linking, expo-web-browser). Phase 6.10: a response whose body
  * arrives late through `expo/fetch` imported directly, and a WebSocket with a slow handshake — the steps
  * read the result once, without retrying, so they pass only if Quiesco waited for both.
  */
@@ -9,8 +10,9 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import * as Clipboard from 'expo-clipboard';
 import { fetch as expoFetch } from 'expo/fetch';
 import * as Location from 'expo-location';
+import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Platform, Pressable, Settings, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
+import { Linking, Platform, Pressable, Settings, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
 
 import { api, apiBase } from '../api';
 import { ScreenTransition } from '../components/ScreenTransition';
@@ -37,6 +39,7 @@ export default function Device() {
   const [position, setPosition] = useState('');
   const [request, setRequest] = useState('');
   const [clipboard, setClipboard] = useState('');
+  const [link, setLink] = useState('');
   const [slowBody, setSlowBody] = useState('');
   const [socket, setSocket] = useState('');
   const net = useNetInfo();
@@ -148,6 +151,20 @@ export default function Device() {
             {button('copy-text', '复制', () => void Clipboard.setStringAsync(COPIED_TEXT).then(() => setClipboard('已复制')))}
             <Text testID="clipboard-text" style={dark && styles.darkText}>
               {clipboard}
+            </Text>
+          </View>
+          {/* Links out of the app: app.device.openedUrls() lists them, externalUrls: 'block' keeps them closed. */}
+          <View style={styles.row}>
+            {button('open-terms', '服务条款', () => void Linking.openURL(`${apiBase()}/terms`).then(() => setLink('条款已打开')))}
+            {button('open-help', '帮助', () => void WebBrowser.openBrowserAsync(`${apiBase()}/help`).then(() => setLink('帮助已关闭')))}
+            {/* The web: a link the browser follows itself (react-native-web's href; no onPress). */}
+            {Platform.OS === 'web' && (
+              <Pressable testID="open-site" style={styles.button} {...({ href: `${apiBase()}/site`, hrefAttrs: { target: '_blank' } } as object)}>
+                <Text>官网</Text>
+              </Pressable>
+            )}
+            <Text testID="link-result" style={dark && styles.darkText}>
+              {link}
             </Text>
           </View>
         </View>

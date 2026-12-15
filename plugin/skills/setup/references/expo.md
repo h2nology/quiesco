@@ -145,3 +145,11 @@ Without `EXPO_PUBLIC_QUIESCO=1` Metro bundles a stub in place of the agent, auto
 `@quiesco/native` out and the config plugin writes nothing, so a release contains nothing of Quiesco and
 needs no setting for that. The native directories are made for one kind of build: after an e2e build, run
 `npx expo prebuild --clean` without the variable before you build a release from the same checkout.
+
+The app's unit tests (jest-expo) do not go through Metro, and jest does not compile `@quiesco/agent`: a test
+that renders the root layout with `<QuiescoRoot>` fails to load it (`Must use import to load ES Module`). Map
+it to the stub made for jest, in the jest config:
+
+```js
+moduleNameMapper: { '^@quiesco/agent$': '@quiesco/agent/jest' },
+```

@@ -75,7 +75,7 @@ await app.openUrl('myapp://todos/42');
 bringToForeground(): Promise<void>
 ```
 
-把处于后台的 App 切回前台——同一个进程，不重启——并等待它处于活跃且空闲状态。web 上不可用（`ACTION_NOT_SUPPORTED`）。
+把处于后台的 App 切回前台——同一个进程，不重启——并等待它处于活跃且空闲状态。App 自己离开前台时（例如在浏览器里打开了链接）也可以用它切回来；App 本来就在前台时什么都不做。web 上不可用（`ACTION_NOT_SUPPORTED`）。
 
 ```ts
 await app.device.sendToBackground();
@@ -330,6 +330,50 @@ expect(await app.device.clipboard.get()).toMatch(/^https:\/\/example\.com\/invit
 ```
 
 iOS 和 Android 需要 `@quiesco/native`（≥ Phase 6.6）；iOS 上读取失败时回退到 `simctl pbpaste`。
+
+### `openedUrls()` {#openedurls}
+
+```ts
+openedUrls(): Promise<string[]>
+```
+
+本次测试开始以来 App 请求系统打开的 URL，按时间先后排列：
+
+- `Linking.openURL`，expo-linking 和 Expo Router 的外部链接也走它。
+- expo-web-browser 的 `openBrowserAsync` 和 `openAuthSessionAsync`。
+- web 上的 `window.open`，以及点击会打开新窗口或离开当前页面 origin 的链接。
+
+```ts
+await app.tap('terms-link');
+expect(await app.device.openedUrls()).toEqual(['https://example.com/terms']);
+```
+
+App 每打开一个 URL 就上报一次，所以即使链接让 App 退到了后台（iOS 会把网页链接交给 Safari），列表也是完整的。可以用 [`bringToForeground()`](#bringtoforeground) 把 App 拉回前台，或者用 [`setExternalUrls('block')`](#setexternalurls) 让链接根本不打开。在此之前不要操作 App：系统会挂起后台的 App（iOS 上几秒之内），此时对 App 的调用会以 `AGENT_TIMEOUT` 失败，报错里会写出 App 打开的 URL。`openedUrls()` 和 [`app.system`](/api-system) 仍然可用。测试结束时 App 还留在后台也不会影响下一个测试：下一个测试重置之前会先把 App 拉回前台。
+
+web 页面自己跳走（`location.href = …`）的情况不会列出。
+
+### `setExternalUrls(mode)` {#setexternalurls}
+
+```ts
+setExternalUrls(mode: 'open' | 'block'): Promise<void>
+```
+
+`'block'`：从现在起，App 请求系统打开的 URL 仍会出现在 [`openedUrls()`](#openedurls) 里，但不会真的打开。不会弹出浏览器，App 一直在前台。`'open'` 恢复为真的打开。设置持续到下一个测试，下一个测试从配置里的 [`externalUrls`](./config#top-level) 开始。
+
+```ts
+await app.device.setExternalUrls('block');
+await app.tap('call-support');
+expect(await app.device.openedUrls()).toEqual(['tel:0312345678']);
+```
+
+被拦截时 App 得到的结果：
+
+| 调用 | 结果 |
+|---|---|
+| `Linking.openURL` | resolve |
+| `window.open` | `null`，和浏览器拦截弹窗时一样 |
+| `openBrowserAsync` | Android 上是 `{ type: 'opened' }`，iOS 上是 `{ type: 'cancel' }`（相当于用户关掉了浏览器） |
+| `openAuthSessionAsync` | iOS 上是 `{ type: 'cancel' }`；Android 上会继续等待它的重定向链接 |
 
 ### `setStatusBar(options)` {#setstatusbar}
 

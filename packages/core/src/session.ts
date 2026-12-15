@@ -146,6 +146,12 @@ export class Session {
   private appState: AppRunState = 'running';
   /** `app.device.setNetwork('offline')`: merged into every agent config sent (Phase 6.6). */
   private offline = false;
+  /** The URLs the app asked the system to open this scenario (`app.device.openedUrls()`). */
+  private openedUrls: string[] = [];
+  /** The URL a native app last opened without `setExternalUrls('block')`: it has probably left the foreground. */
+  private leftFor: string | null = null;
+  /** `app.device.setExternalUrls()` this scenario; null: as the config says. */
+  private blockUrls: boolean | null = null;
   private readonly defaultArgs: LaunchArgs;
 
   /** The platform under test (issue #22). */
@@ -169,6 +175,7 @@ export class Session {
       provider,
       connection: () => this.currentConnection(),
       explainDisconnect: (e) => this.explainDisconnect(e),
+      explainTimeout: (e) => this.explainTimeout(e),
       defaultTimeoutMs: toAgentConfig(config).sync.timeoutMs,
       ...(config.actions?.mode !== undefined ? { mode: config.actions.mode } : {}),
       ignoreAppErrors: ignoredAppErrors(config),
@@ -248,6 +255,8 @@ export class Session {
   }
 
   private async resetForScenario(info: ScenarioInfo): Promise<void> {
+    this.openedUrls = [];
+    this.leftFor = null;
     await this.sync.reset();
     await this.device.resetDeviceState(this.config.permissions ?? []);
     const mode = this.config.reset?.default ?? 'soft';
@@ -259,6 +268,8 @@ export class Session {
       this.appState = 'running';
     } else {
       if (this.appState === 'background') await this.device.bringToForeground();
+      // Not brought back: the reset goes on as before (and a silent app is started again).
+      else await this.device.bringBackIfLeft().catch((e: unknown) => this.logger.warn(`bringing the app back before the reset: ${(e as Error).message}`));
       // 'none': the test's own hooks reset the app (e.g. relaunch({ clearData: true })); a soft reset would be undone.
       if (mode === 'none') return;
       await this.driver.reset();
@@ -497,6 +508,16 @@ export class Session {
     return this.crash;
   }
 
+  /**
+   * A call got no answer after the app opened a URL in another app: the system suspends an app in the
+   * background (iOS within seconds), which looks like a blocked JS thread from here. Say so.
+   */
+  private explainTimeout(e: QuiescoError): QuiescoError {
+    if (this.leftFor === null || this.appState !== 'running') return e;
+    const hint = `The app opened ${this.leftFor} earlier in this test, so it is probably in the background, where the system suspends it: call app.device.bringToForeground() before using the app again, or keep it in front with app.device.setExternalUrls('block').`;
+    return new QuiescoError(e.errorName, `${e.message}\n${hint}`, { ...e.data, openedUrl: this.leftFor }, e.code);
+  }
+
   /** A call lost its connection (issue #76): APP_CRASHED when the app's process dies, else the error as it was. */
   private async explainDisconnect(e: QuiescoError): Promise<QuiescoError> {
     if (this.provider.isAppRunning === undefined) return e;
@@ -527,6 +548,11 @@ export class Session {
     this.checkBundle(conn);
     this.checkNativeModules(conn);
     conn.on('log', (l) => this.logger[l.level](`[app] ${l.message}`));
+    conn.on('openedUrl', (o) => {
+      if (typeof o?.url !== 'string') return;
+      this.openedUrls.push(o.url);
+      if (o.blocked !== true && this.provider.platform !== 'web') this.leftFor = o.url;
+    });
     this.driver.attach(conn);
   }
 
@@ -554,11 +580,13 @@ export class Session {
       },
       set appState(s: AppRunState) {
         session.appState = s;
+        session.leftFor = null;
       },
       launch: async (extra) => {
         const urlHandling = await this.launch(extra);
         return { nativeModule: (await this.currentConnection()).info.nativeModule, urlHandling };
       },
+      openedUrls: () => [...this.openedUrls],
       deviceInfo: (timeoutMs) => this.driver.request('deviceInfo', {}, timeoutMs),
       suspendInApp: async () => (await this.driver.request('suspend', {}, 3_000)).suspended,
       setOrientationInApp: (orientation) => this.driver.request('setOrientation', { orientation }, 5_000),
@@ -568,6 +596,10 @@ export class Session {
       postNotificationInApp: (n) => this.driver.request('postNotification', { title: n.title, body: n.body ?? '', data: n.data ?? {} }, 5_000),
       setOffline: async (offline) => {
         this.offline = offline;
+        await this.applyAgentConfig(this.sync.current());
+      },
+      setBlockUrls: async (block) => {
+        this.blockUrls = block;
         await this.applyAgentConfig(this.sync.current());
       },
       reapplyConfig: () => this.pushAgentConfig(),
@@ -596,7 +628,11 @@ export class Session {
 
   /** `app.sync.*`: the next hello carries `config`; a connected, running app gets it now. */
   private async applyAgentConfig(config: AgentConfig): Promise<void> {
-    this.server.agentConfig = this.offline ? { ...config, network: { offline: true } } : config;
+    this.server.agentConfig = {
+      ...config,
+      ...(this.offline ? { network: { offline: true } } : {}),
+      ...(this.blockUrls !== null ? { externalUrls: { block: this.blockUrls } } : {}),
+    };
     if (this.appState === 'running') await this.pushAgentConfig();
   }
 

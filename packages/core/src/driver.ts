@@ -68,6 +68,8 @@ export interface DriverOptions {
   timeline?: Timeline;
   /** A call lost its connection: say whether the app crashed (APP_CRASHED, issue #76), else return the error. */
   explainDisconnect?: (e: QuiescoError) => Promise<QuiescoError>;
+  /** A call got no answer: add what the session knows about why (the app left for another app). */
+  explainTimeout?: (e: QuiescoError) => QuiescoError;
 }
 
 /** type({ perCharacter: true }): time between two characters, about a quick typist's (issue #52). */
@@ -693,6 +695,7 @@ export class Driver {
           if (RETRYABLE.has(method)) return send();
           if (this.options.explainDisconnect !== undefined) throw await this.options.explainDisconnect(e);
         }
+        if (e instanceof QuiescoError && e.errorName === 'AGENT_TIMEOUT' && this.options.explainTimeout !== undefined) throw this.options.explainTimeout(e);
         throw e;
       }
     };

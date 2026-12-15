@@ -264,6 +264,58 @@ describe('NativeModuleTracker (#67)', () => {
     expect(tracker.describeBusy()).toHaveLength(names.length + 2);
   });
 
+  it("iOS: `expo.modules` cannot be replaced, so each module's methods are replaced on the module", async () => {
+    const s = storageModule();
+    const own = { ping: () => Promise.resolve() };
+    const ping = own.ping;
+    class Player {}
+    const audio = { Player, play: () => new Promise<void>(() => undefined) };
+    const modules = { Storage: s.module, QuiescoNative: own, ExpoAudio: audio } as Record<string, unknown>;
+    const expo = Object.defineProperty({} as { modules?: Record<string, unknown> }, 'modules', { value: modules, writable: false, configurable: false, enumerable: true });
+    const setItem = s.module.setItem;
+    const tracker = setup({ expo });
+    tracker.configure({ enabled: true });
+    expect(expo.modules).toBe(modules);
+    expect(s.module.setItem).not.toBe(setItem);
+    expect(own.ping).toBe(ping); // the agent's own module
+    expect(audio.Player).toBe(Player); // a class stays what it is
+    expect(new audio.Player()).toBeInstanceOf(Player);
+    const p = s.module.setItem('token');
+    expect(s.calls).toEqual([['storage', 'token']]);
+    expect(tracker.describeBusy()).toEqual(['Storage.setItem() 0ms']);
+    s.pending.resolve();
+    await p;
+    expect(tracker.isIdle()).toBe(true);
+    void audio.play();
+    expect(tracker.describeBusy()).toEqual(['ExpoAudio.play() 0ms']);
+    tracker.uninstall();
+    expect(s.module.setItem).toBe(setItem);
+  });
+
+  it("a legacy NativeModule's methods are JS functions (with a prototype): still wrapped", () => {
+    const module = {
+      load: function load(): Promise<void> {
+        return new Promise<void>(() => undefined);
+      },
+    };
+    const registry: ModuleRegistryLike = { get: () => module };
+    const tracker = setup({ registry });
+    tracker.configure({ enabled: true });
+    void (registry.get!('Legacy') as typeof module).load();
+    expect(tracker.describeBusy()).toEqual(['Legacy.load() 0ms']);
+  });
+
+  it('a class a module exports is not wrapped (the app calls it with new)', () => {
+    class File {
+      constructor(readonly path: string) {}
+    }
+    const expo = { modules: { FileSystem: { File } } as Record<string, unknown> };
+    setup({ expo });
+    const fs = expo.modules['FileSystem'] as { File: typeof File };
+    expect(fs.File).toBe(File);
+    expect(new fs.File('a').path).toBe('a');
+  });
+
   it('leaves the registry and Expo\'s modules alone when the build does not ask for wrapping (#74)', () => {
     const s = storageModule();
     const get = () => s.module;

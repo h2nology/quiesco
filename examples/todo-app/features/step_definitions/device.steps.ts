@@ -143,6 +143,40 @@ Then('剪贴板内容是 {string}', async function (this: QuiescoWorld, text: st
   assert.equal(await this.app.device.clipboard.get(), text);
 });
 
+Given('不真的打开外部链接', async function (this: QuiescoWorld) {
+  await this.app.device.setExternalUrls('block');
+});
+
+When('在 App 里点击服务条款', async function (this: QuiescoWorld) {
+  await this.app.tap('open-terms');
+});
+
+When('在 App 里点击官网', async function (this: QuiescoWorld) {
+  await this.app.tap('open-site');
+});
+
+When('在 App 里点击帮助', async function (this: QuiescoWorld) {
+  await this.app.tap('open-help');
+});
+
+Then('设备状态页显示链接结果 {string}', async function (this: QuiescoWorld, result: string) {
+  await this.app.expectText('link-result', result);
+});
+
+Then('App 依次打开过以 {string} 结尾的链接', async function (this: QuiescoWorld, end: string) {
+  const urls = await this.app.device.openedUrls();
+  assert.deepEqual(urls.map((u) => new URL(u).pathname), [end]);
+});
+
+Then('App 依次打开过以 {string} 和 {string} 结尾的链接', async function (this: QuiescoWorld, first: string, second: string) {
+  const urls = await this.app.device.openedUrls();
+  assert.deepEqual(urls.map((u) => new URL(u).pathname), [first, second]);
+});
+
+Then('App 没有打开过链接', async function (this: QuiescoWorld) {
+  assert.deepEqual(await this.app.device.openedUrls(), []);
+});
+
 When('把状态栏设为 9:41、满电、信号满格', async function (this: QuiescoWorld) {
   await this.app.device.setStatusBar({ time: '9:41', batteryLevel: 100, charging: false, wifiBars: 3, cellularBars: 4 });
 });

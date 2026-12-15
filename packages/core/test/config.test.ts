@@ -32,6 +32,8 @@ describe('config', () => {
   });
 
   it('passes the native-module tracker settings (#67)', () => {
+    expect(toAgentConfig({ apps: {}, externalUrls: 'block' }).externalUrls).toEqual({ block: true });
+    expect(toAgentConfig({ apps: {}, externalUrls: 'open' })).not.toHaveProperty('externalUrls');
     const sync = toAgentConfig({ apps: {}, sync: { trackers: { 'native-module': true }, nativeCallThresholdMs: 500, ignoreNativeCalls: ['ExpoLocation.', /^Share\./] } }).sync;
     expect(sync.trackers).toEqual({ 'native-module': true });
     expect(sync.nativeCallThresholdMs).toBe(500);

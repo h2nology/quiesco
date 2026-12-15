@@ -29,7 +29,7 @@ export interface ElementQuery {
    * message or the error". An alternative takes no `within` / `visible` / `index`; the outer matcher does. The
    * result's `alternative` is the index of the one that matched.
    */
-  anyOf?: readonly (ElementQuery | string)[];
+  anyOf?: readonly (ElementAlternative | string)[];
   /** Inside the single element matched by this matcher (Detox `withAncestor`). */
   within?: ElementQuery | string;
   /**
@@ -41,6 +41,9 @@ export interface ElementQuery {
   /** n-th match (0-based) in render order, the same order on every platform. */
   index?: number;
 }
+
+/** An alternative of `anyOf`: an `ElementQuery` without `within` / `visible` / `index`, which go on the matcher that has the `anyOf`. */
+export type ElementAlternative = Omit<ElementQuery, 'within' | 'visible' | 'index'>;
 
 export type MatcherInput = ElementQuery | string;
 
@@ -60,7 +63,9 @@ export function toMatcher(input: MatcherInput): Matcher {
   if (input.not !== undefined) m.not = toMatcher(input.not);
   if (input.anyOf !== undefined) {
     if (!Array.isArray(input.anyOf) || input.anyOf.length === 0) throw new TypeError('anyOf must be a list of at least one matcher');
-    m.anyOf = input.anyOf.map((a: ElementQuery | string) => {
+    m.anyOf = input.anyOf.map((alternative: ElementAlternative | string) => {
+      // A variable typed ElementQuery is still accepted by the type: checked here.
+      const a: ElementQuery | string = alternative;
       if (typeof a !== 'string' && (a.within !== undefined || a.index !== undefined || a.visible !== undefined)) throw new TypeError('an anyOf alternative takes no within / index / visible: put them on the matcher that has the anyOf');
       return toMatcher(a);
     });

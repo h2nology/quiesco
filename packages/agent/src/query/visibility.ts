@@ -61,7 +61,7 @@ export function screenNotOnTop(node: HostNode): HostNode | null {
   return null;
 }
 
-function intersect(a: Rect, b: Rect): Rect | null {
+export function intersect(a: Rect, b: Rect): Rect | null {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
   const w = Math.min(a.x + a.width, b.x + b.width) - x;

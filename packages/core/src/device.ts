@@ -67,6 +67,8 @@ export interface DeviceHost {
   appState: AppRunState;
   /** Launch with the session's connection parameters and wait until the app connected. */
   launch(extra: { args?: LaunchArgs; url?: string }): Promise<{ nativeModule: boolean; urlHandling: LaunchUrlHandling | void }>;
+  /** The URLs the app asked the system to open since the scenario began, as its agent reported them. */
+  openedUrls(): string[];
   /** Agent calls that bypass the "app is running" check. */
   deviceInfo(timeoutMs?: number): Promise<DeviceInfo>;
   suspendInApp(): Promise<boolean>;
@@ -78,6 +80,8 @@ export interface DeviceHost {
   nativeCoverInApp?(): Promise<{ supported: boolean; covered?: boolean }>;
   /** Simulated offline mode in the agent (Phase 6.6): sent now when running, and with every later hello. */
   setOffline(offline: boolean): Promise<void>;
+  /** `setExternalUrls()`: sent like `setOffline`; null goes back to the config's `externalUrls`. */
+  setBlockUrls(block: boolean | null): Promise<void>;
   /** Re-send the current agent config (after the app was in the background). */
   reapplyConfig(): Promise<void>;
   waitForIdle(): Promise<void>;
@@ -95,6 +99,8 @@ export interface DeviceHost {
 /** How long sendToBackground / bringToForeground wait for the app to report its new AppState. */
 const STATE_WAIT_MS = 5_000;
 const STATE_POLL_MS = 100;
+/** bringToForeground() on an app the test did not send to the background: how long it may take to say whether it is active. */
+const ACTIVE_PROBE_MS = 1_000;
 /** system.tapAt waits at most this long for the system UI to stop moving (issue #87). */
 const SYSTEM_SETTLE_MAX_MS = 2_000;
 /** How long a system-level touch waits for the app's native UI to settle (a presentation takes about 0.5 s), and how often it looks. */
@@ -111,6 +117,7 @@ export class DeviceApi {
   /** setNetwork('offline') and clipboard.set() this scenario, undone before the next one. */
   private offline = false;
   private clipboardSet = false;
+  private externalUrlsSet = false;
   /**
    * The window's shape before this scenario's first `setOrientation()` (Phase 6.12): the reset before
    * the next scenario waits for it to come back. Rotating is animated; a screen pushed while the
@@ -208,6 +215,26 @@ export class DeviceApi {
     denyPermission: (opts: SystemWaitOptions = {}): Promise<void> => this.answerPermission(false, opts),
   };
 
+  /**
+   * The URLs the app asked the system to open since the scenario began, oldest first: `Linking.openURL`
+   * (expo-linking, Expo Router's external links), expo-web-browser, and on the web `window.open` and links
+   * that open a new window or leave the page's origin. With the config's `externalUrls: 'block'` they are
+   * listed but not opened.
+   */
+  async openedUrls(): Promise<string[]> {
+    return this.host.openedUrls();
+  }
+
+  /**
+   * `block`: from now on the URLs the app asks the system to open are listed by `openedUrls()` but not
+   * opened; `open`: they are opened. Until the next scenario, which starts with the config's `externalUrls`.
+   */
+  async setExternalUrls(mode: 'open' | 'block'): Promise<void> {
+    if (mode !== 'open' && mode !== 'block') throw new RangeError(`mode must be 'open' or 'block', got ${String(mode)}`);
+    await this.host.setBlockUrls(mode === 'block');
+    this.externalUrlsSet = true;
+  }
+
   /** The device clipboard (plain text), as the app sees it. Cleared before the next scenario when set. */
   readonly clipboard = {
     set: async (text: string): Promise<void> => {
@@ -299,13 +326,51 @@ export class DeviceApi {
     await this.waitForAppState((s) => s === 'background', false);
   }
 
-  /** Bring the backgrounded app back (same process) and wait until it is active and idle. */
+  /**
+   * Bring the backgrounded app back (same process) and wait until it is active and idle. Also when the app
+   * left the foreground on its own (it opened a link in the browser): `appState` records what the test did,
+   * so it still says `running` then, and the app is asked. Active: nothing to do. In the background, or no
+   * answer (iOS suspends the app's JS there): brought back.
+   */
   async bringToForeground(): Promise<void> {
     const p = this.host.provider;
     if (p.bringToForeground === undefined) throw notSupported('bringToForeground', p.platform, BACKGROUND_HINT[p.platform]);
-    if (this.host.appState === 'running') return;
     if (this.host.appState === 'terminated') throw notRunning('bringToForeground');
-    await p.bringToForeground();
+    if (this.host.appState === 'running') {
+      const active = await this.host.deviceInfo(ACTIVE_PROBE_MS).then(
+        (info) => info.appState === 'active' || info.appState === 'unknown',
+        () => false,
+      );
+      if (active) {
+        // Known to be in front: the session forgets that the app left for a URL it opened.
+        this.host.appState = 'running';
+        return;
+      }
+    }
+    await this.foreground();
+  }
+
+  /**
+   * Before a scenario's reset: bring back an app the previous scenario left in the background without the
+   * test sending it there (it opened a link in the browser, and `appState` still says `running`). A reset
+   * of an app in the background would pass on Android, with the browser still in front of the next
+   * scenario, and get no answer on iOS. An app that says `inactive` (a system dialog is up) is left alone,
+   * and so is one that is gone: the reset finds that out.
+   */
+  async bringBackIfLeft(): Promise<void> {
+    const p = this.host.provider;
+    if (p.bringToForeground === undefined || this.host.appState !== 'running') return;
+    const left = await this.host.deviceInfo(ACTIVE_PROBE_MS).then(
+      (info) => info.appState === 'background',
+      (e: unknown) => e instanceof QuiescoError && e.errorName === 'AGENT_TIMEOUT',
+    );
+    if (!left) return;
+    this.host.logger.info('the previous scenario left the app in the background; bringing it back');
+    await this.foreground();
+  }
+
+  private async foreground(): Promise<void> {
+    await this.host.provider.bringToForeground?.();
     this.host.appState = 'running';
     await this.waitForAppState((s) => s === 'active', true);
     await this.host.reapplyConfig();
@@ -599,6 +664,10 @@ export class DeviceApi {
         (i) => (shape === 'landscape' ? i.window.width > i.window.height : i.window.height >= i.window.width),
         (i) => `the app's window is still ${i.window.width}×${i.window.height} after rotating it back to ${shape}`,
       ).catch((e: unknown) => this.host.logger.warn(`restoring the orientation: ${(e as Error).message}`));
+    }
+    if (this.externalUrlsSet) {
+      this.externalUrlsSet = false;
+      await this.host.setBlockUrls(null).catch(() => undefined);
     }
     if (this.offline) {
       // The provider brought the device's network back above.

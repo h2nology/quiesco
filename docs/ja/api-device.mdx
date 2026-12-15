@@ -75,7 +75,7 @@ await app.openUrl('myapp://todos/42');
 bringToForeground(): Promise<void>
 ```
 
-バックグラウンドのアプリを前面に戻し（再起動ではなく同じプロセス）、アクティブかつアイドルになるまで待ちます。Webでは使えません（`ACTION_NOT_SUPPORTED`）。
+バックグラウンドのアプリを前面に戻し（再起動ではなく同じプロセス）、アクティブかつアイドルになるまで待ちます。アプリが自分で前面を離れた場合（ブラウザーでリンクを開いたときなど）も戻せます。すでに前面にあるアプリには何もしません。Webでは使えません（`ACTION_NOT_SUPPORTED`）。
 
 ```ts
 await app.device.sendToBackground();
@@ -330,6 +330,50 @@ expect(await app.device.clipboard.get()).toMatch(/^https:\/\/example\.com\/invit
 ```
 
 iOSとAndroidでは`@quiesco/native`（≥ Phase 6.6）が必要です。iOSの読み取りは`simctl pbpaste`にフォールバックします。
+
+### `openedUrls()` {#openedurls}
+
+```ts
+openedUrls(): Promise<string[]>
+```
+
+テストの開始以降にアプリがシステムに開くよう求めたURLを、古い順に返します。
+
+- `Linking.openURL`。expo-linkingとExpo Routerの外部リンクもこれを呼びます。
+- expo-web-browserの`openBrowserAsync`と`openAuthSessionAsync`。
+- webでは`window.open`と、新しいウィンドウを開くリンクやページのオリジンを離れるリンクのクリック。
+
+```ts
+await app.tap('terms-link');
+expect(await app.device.openedUrls()).toEqual(['https://example.com/terms']);
+```
+
+アプリはURLを開くたびに報告するので、リンクでアプリがバックグラウンドに回った場合（iOSはwebのリンクをSafariに渡します）でも一覧は揃っています。[`bringToForeground()`](#bringtoforeground)でアプリを前面に戻すか、[`setExternalUrls('block')`](#setexternalurls)でリンクを開かないようにします。それまではアプリを操作しないでください。システムはバックグラウンドのアプリを停止させるので（iOSでは数秒以内）、アプリへの呼び出しは`AGENT_TIMEOUT`で失敗します。エラーにはアプリが開いたURLが出ます。`openedUrls()`と[`app.system`](/api-system)は引き続き使えます。テストがアプリをバックグラウンドに残したまま終わっても、次のテストには影響しません。次のテストのリセットの前にアプリを前面に戻します。
+
+webのページが自分で移動した場合（`location.href = …`）は一覧に入りません。
+
+### `setExternalUrls(mode)` {#setexternalurls}
+
+```ts
+setExternalUrls(mode: 'open' | 'block'): Promise<void>
+```
+
+`'block'`：これ以降、アプリがシステムに開くよう求めたURLは[`openedUrls()`](#openedurls)に載りますが、実際には開きません。ブラウザは出ず、アプリは前面のままです。`'open'`で再び開くようになります。次のテストまで続き、次のテストは設定の[`externalUrls`](./config#top-level)から始まります。
+
+```ts
+await app.device.setExternalUrls('block');
+await app.tap('call-support');
+expect(await app.device.openedUrls()).toEqual(['tel:0312345678']);
+```
+
+ブロックしたときにアプリが受け取る結果：
+
+| 呼び出し | 結果 |
+|---|---|
+| `Linking.openURL` | resolveします |
+| `window.open` | `null`（ブラウザがポップアップをブロックしたときと同じ） |
+| `openBrowserAsync` | Androidでは`{ type: 'opened' }`、iOSでは`{ type: 'cancel' }`（ユーザーがブラウザを閉じたときと同じ） |
+| `openAuthSessionAsync` | iOSでは`{ type: 'cancel' }`。Androidではリダイレクトのリンクを待ち続けます |
 
 ### `setStatusBar(options)` {#setstatusbar}
 

@@ -93,6 +93,38 @@ Feature: 设备状态（设备状态页）
     When 在 App 里点击复制
     Then 剪贴板内容是 "来自 App 的文字"
 
+  # externalUrls: 'block'（这里用 app.device.setExternalUrls 只对本场景打开）：链接被记下，但不真的打开，App 一直在前台。
+  Scenario: 记下 App 打开的外部链接，但不真的打开
+    Given 不真的打开外部链接
+    When 在 App 里点击服务条款
+    And 在 App 里点击帮助
+    Then 设备状态页显示链接结果 "帮助已关闭"
+    And App 依次打开过以 "/terms" 和 "/help" 结尾的链接
+
+  # 依赖场景顺序：紧接在上一个场景之后，确认记录在本场景开始前被清空。
+  Scenario: 上一个场景打开的链接不算在本场景里
+    Then App 没有打开过链接
+
+  # web：没有 onPress、由浏览器自己打开的链接（react-native-web 的 href，target=_blank）。
+  @web
+  Scenario: 记下浏览器自己打开的链接，但不真的打开
+    Given 不真的打开外部链接
+    When 在 App 里点击官网
+    Then App 依次打开过以 "/site" 结尾的链接
+
+  @web
+  Scenario: 记下浏览器自己在新窗口打开的链接
+    When 在 App 里点击官网
+    Then App 依次打开过以 "/site" 结尾的链接
+
+  # 真的打开：iOS 把链接交给 Safari，App 退到后台；记录照样拿得到，再把 App 拉回前台。
+  @ios
+  Scenario: 真的打开外部链接后回到 App
+    When 在 App 里点击服务条款
+    Then App 依次打开过以 "/terms" 结尾的链接
+    When 把 App 切回前台
+    Then 设备状态页显示链接结果 "条款已打开"
+
   Scenario: 截图用的状态栏
     When 把状态栏设为 9:41、满电、信号满格
     Then 截图附到报告

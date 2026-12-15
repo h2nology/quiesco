@@ -6,6 +6,7 @@
 import type { AppStateName, Platform, Rect } from '@quiesco/protocol';
 
 import type { NativeBridge } from './actions/native';
+import type { LinkingLike } from './external-urls';
 import type { InteractionManagerLike, ModuleRegistryLike } from './sync';
 
 declare const require: (id: string) => unknown;
@@ -34,6 +35,8 @@ export interface AppDeps {
    * `globalThis.expo` (its `modules`). Null where there are none (the web).
    */
   nativeModuleSources?(): { registry: ModuleRegistryLike | null; expo: { modules?: Record<string, unknown> } | null };
+  /** React Native's Linking (`app.device.openedUrls()`); null where it cannot be loaded. */
+  linking?(): LinkingLike | null;
   /** React Native's AppState (react-native-web: from the page visibility). */
   appState(): AppStateName;
   /**
@@ -85,6 +88,7 @@ interface RN {
   Dimensions: { get(dim: 'window'): { width: number; height: number } };
   PixelRatio: { get(): number; getFontScale(): number };
   Appearance: { getColorScheme(): string | null | undefined };
+  Linking?: LinkingLike;
 }
 
 const rn = (): RN => require('react-native') as RN;
@@ -149,6 +153,13 @@ export const defaultAppDeps: AppDeps = {
   createSocket(url) {
     const WS = (globalThis as unknown as { WebSocket: new (url: string) => SocketLike }).WebSocket;
     return new WS(url);
+  },
+  linking() {
+    try {
+      return rn().Linking ?? null;
+    } catch {
+      return null;
+    }
   },
   appState() {
     const s = rn().AppState.currentState;

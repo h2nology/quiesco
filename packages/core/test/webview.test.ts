@@ -5,7 +5,7 @@ import type { Point, Rect } from '@quiesco/protocol';
 import { WebView } from '../src/webview';
 import type { WebViewHost } from '../src/webview';
 import type { PageElement, PageOp } from '../src/webview-page';
-import { parsePageResult, pageScript } from '../src/webview-page';
+import { PAINT_WAIT_MS, parsePageResult, pageScript } from '../src/webview-page';
 
 const el = (over: Partial<PageElement> = {}): PageElement => ({ tag: 'button', id: '', text: 'Go', value: null, visible: true, disabled: false, rect: { x: 10, y: 20, width: 100, height: 40 }, ...over });
 
@@ -145,13 +145,49 @@ describe('pageScript / parsePageResult', () => {
     expect(parsePageResult('')).toMatchObject({ ok: false, error: expect.stringMatching(/returned nothing/) });
   });
 
+  it('does not tap a page that has not drawn yet (WebKit drops a tap begun before the first frame is on screen)', async () => {
+    let states = 0;
+    const { view, ops, taps } = fakeView((op) => {
+      if (op.op === 'state') return { ...idle, painted: ++states > 2 };
+      expect(states).toBeGreaterThan(2);
+      return { count: 1, elements: [el()], innerWidth: 100 };
+    });
+    await view.element({ text: 'Go' }).tap();
+    expect(taps).toHaveLength(1);
+    expect(ops[0]).toEqual({ op: 'state' });
+  });
+
+  it('the page has drawn after two animation frames; a hidden page, or one that never draws, does not wait forever', async () => {
+    const vm = await import('node:vm');
+    const page = (visibilityState: string) => {
+      const frames: (() => void)[] = [];
+      const win: Record<string, unknown> = { document: { readyState: 'complete', title: 'T', visibilityState }, location: { href: 'about:blank' }, innerWidth: 320, requestAnimationFrame: (f: () => void) => frames.push(f) };
+      win['window'] = win;
+      const ctx = vm.createContext(win);
+      const painted = () => (parsePageResult<{ painted: boolean }>(vm.runInContext(pageScript({ op: 'state' }), ctx) as string) as { value: { painted: boolean } }).value.painted;
+      return { frames, painted, win };
+    };
+    const shown = page('visible');
+    expect(shown.painted()).toBe(false);
+    shown.frames.shift()!();
+    expect(shown.painted()).toBe(false);
+    shown.frames.shift()!();
+    expect(shown.painted()).toBe(true);
+    expect(page('hidden').painted()).toBe(true);
+    // No frame ever runs: counts as drawn PAINT_WAIT_MS after the first look.
+    const stuck = page('visible');
+    expect(stuck.painted()).toBe(false);
+    (stuck.win['__quiescoPaint'] as { since: number }).since -= PAINT_WAIT_MS;
+    expect(stuck.painted()).toBe(true);
+  });
+
   it('runs in a page (Node vm with a tiny DOM stand-in): state and run ops', async () => {
     const vm = await import('node:vm');
     const win: Record<string, unknown> = { document: { readyState: 'complete', title: 'T' }, location: { href: 'about:blank' }, innerWidth: 320, JSON, Math, Error, Function, String, Object, Array, RegExp };
     win['window'] = win;
     const ctx = vm.createContext(win);
     const run = (op: PageOp) => parsePageResult<Record<string, unknown>>(vm.runInContext(pageScript(op), ctx) as string);
-    expect(run({ op: 'state' })).toEqual({ ok: true, value: { readyState: 'complete', pending: 0, url: 'about:blank', title: 'T', innerWidth: 320 } });
+    expect(run({ op: 'state' })).toEqual({ ok: true, value: { readyState: 'complete', pending: 0, painted: true, url: 'about:blank', title: 'T', innerWidth: 320 } });
     expect(run({ op: 'run', body: 'return arguments[0] + 1', args: [41], key: 'k' })).toEqual({ ok: true, value: { value: 42 } });
     expect(run({ op: 'run', body: 'throw new Error("x")', args: [], key: 'k' })).toEqual({ ok: false, error: 'x' });
   });

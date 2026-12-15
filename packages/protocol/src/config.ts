@@ -60,6 +60,11 @@ export interface AgentConfig {
    * (no toasts at all), or `keep` them. Optional for older hosts (`keep`).
    */
   logBox?: LogBoxMode;
+  /**
+   * `block`: the URLs the app asks the system to open are reported but not opened (config `externalUrls`).
+   * Optional for older hosts (opened).
+   */
+  externalUrls?: { block: boolean };
 }
 
 export type LogBoxMode = 'clear' | 'ignore' | 'keep';

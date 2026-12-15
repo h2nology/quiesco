@@ -141,3 +141,9 @@ npx quiesco init
 `@quiesco/native`，config plugin 也不写入任何东西，所以正式发布的版本里没有任何 Quiesco 的代码，
 也不需要为此做任何设置。原生目录是为某一种构建生成的：做过 e2e 构建之后，要在同一份代码目录里构建正式版本，
 先不带这个变量运行 `npx expo prebuild --clean`。
+
+App 的单元测试（jest-expo）不经过 Metro，jest 也不会编译 `@quiesco/agent`：渲染带 `<QuiescoRoot>` 的根布局的测试会加载失败（`Must use import to load ES Module`）。在 jest 配置里把它映射到为 jest 准备的空实现：
+
+```js
+moduleNameMapper: { '^@quiesco/agent$': '@quiesco/agent/jest' },
+```

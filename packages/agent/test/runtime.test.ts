@@ -79,6 +79,28 @@ describe('AgentRuntime', () => {
     expect(rt.config.sync.timeoutMs).toBe(1234);
   });
 
+  it("reports the URLs the app opens with Linking.openURL, and does not open them with externalUrls: 'block'", async () => {
+    const openURL = vi.fn(async (_url: string) => true);
+    const linking = { openURL };
+    const { rt, sockets, deps } = setup();
+    deps.linking = () => linking;
+    rt.mount(null);
+    sockets[0]!.open();
+    sockets[0]!.receive({ jsonrpc: '2.0', id: 'hello', result: { accepted: true, sessionId: 's', config: CONFIG } });
+    await linking.openURL('https://example.com/a');
+    expect(openURL).toHaveBeenCalledTimes(1);
+    rt.configure({ ...CONFIG, externalUrls: { block: true } });
+    await linking.openURL('https://example.com/b');
+    expect(openURL).toHaveBeenCalledTimes(1);
+    expect(sockets[0]!.sent.filter((m) => (m as { method?: string }).method === 'openedUrl')).toMatchObject([
+      { params: { url: 'https://example.com/a', via: 'linking', blocked: false } },
+      { params: { url: 'https://example.com/b', via: 'linking', blocked: true } },
+    ]);
+    rt.configure(CONFIG);
+    await linking.openURL('https://example.com/c');
+    expect(openURL).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the connection when QuiescoRoot is unmounted and mounted again in the same commit; stops one tick after the last unmount', async () => {
     const { rt, sockets } = setup();
     rt.mount(null);
@@ -736,6 +758,79 @@ describe('AgentRuntime', () => {
     expect(state).toEqual(initial);
     redirect = pushed;
     await expect(drive(call('reset', {}))).rejects.toMatchObject({ errorName: 'RESET_FAILED', data: { step: 'navigation', message: expect.stringMatching(/on \/students\/new after the soft reset, not on its initial route \//) } });
+  });
+
+  /** A navigation container that takes resets, a remount that records itself, and a scenario that ended on a pushed screen. */
+  function pushedScreen(rt: AgentRuntime, order: string[], onRemount: () => void = () => {}) {
+    const initial = { index: 0, routes: [{ name: 'index' }] };
+    let state: object = initial;
+    rt.navigation.setRef({
+      isReady: () => true,
+      getRootState: () => state as never,
+      resetRoot: (s) => {
+        order.push('navigation');
+        state = s as object;
+      },
+    });
+    rt.setRemount(() => {
+      order.push('remount');
+      onRemount();
+    });
+    return { push: () => void (state = { index: 1, routes: [{ name: 'index' }, { name: 'detail' }] }), go: (to: string) => void (state = { index: 0, routes: [{ name: to }] }) };
+  }
+
+  it('reset waits for the native transition of its navigation before it remounts (iOS), not for what the old tree loads', async () => {
+    const native = { getLaunchParams: () => ({ port: null, session: null }), idleState: () => ({ settling: false, reasons: [] }) } as never;
+    for (const [trackerName, waits] of [['native', true], ['network', false]] as const) {
+      let busy = false;
+      const { rt, call } = setup({ native, trackerName, busy: () => busy });
+      const order: string[] = [];
+      const nav = pushedScreen(rt, order);
+      await drive(call('reset', {})); // the first reset: nothing to put back
+      expect(order).toEqual(['remount']);
+      nav.push();
+      busy = true;
+      const reset = call('reset', {});
+      reset.catch(() => {});
+      await vi.advanceTimersByTimeAsync(200);
+      expect(order).toEqual(waits ? ['remount', 'navigation'] : ['remount', 'navigation', 'remount']);
+      busy = false;
+      await expect(drive(reset)).resolves.toMatchObject({ route: '/' });
+      expect(order).toEqual(['remount', 'navigation', 'remount']);
+    }
+  });
+
+  it('reset remounts after 3 s when the transition never ends, and at once where the native module reports none (Android, web)', async () => {
+    const native = { getLaunchParams: () => ({ port: null, session: null }), idleState: () => ({ settling: true, reasons: ['transition'] }) } as never;
+    for (const [mod, afterMs] of [[native, 3000], [null, 0]] as const) {
+      let busy = false;
+      const { rt, call } = setup({ native: mod, trackerName: 'native', busy: () => busy });
+      const order: string[] = [];
+      const nav = pushedScreen(rt, order, () => void (busy = false));
+      await drive(call('reset', {}));
+      nav.push();
+      busy = true;
+      const reset = call('reset', {});
+      reset.catch(() => {});
+      await vi.advanceTimersByTimeAsync(afterMs === 0 ? 100 : afterMs - 500);
+      expect(order).toEqual(afterMs === 0 ? ['remount', 'navigation', 'remount'] : ['remount', 'navigation']);
+      await expect(drive(reset, 1000)).resolves.toMatchObject({ route: '/' });
+      expect(order).toEqual(['remount', 'navigation', 'remount']);
+    }
+  });
+
+  it('RESET_FAILED at navigation names untracked native module calls in a native build that does not wrap them', async () => {
+    for (const [opts, hinted] of [[{}, true], [{ nativeModules: true }, false], [{ platform: 'web' }, false]] as const) {
+      const { rt, call } = setup(opts);
+      const order: string[] = [];
+      let redirect = false;
+      const nav = pushedScreen(rt, order, () => redirect && nav.go('login'));
+      await drive(call('reset', {}));
+      redirect = true; // e.g. the home screen reads its session from AsyncStorage, then replaces itself with /login
+      const failure = await drive(call('reset', {})).catch((e: unknown) => e as QuiescoError<'RESET_FAILED'>);
+      expect(failure).toMatchObject({ errorName: 'RESET_FAILED', data: { step: 'navigation', message: expect.stringMatching(/^the app is on \/login after the soft reset, not on its initial route \//) } });
+      expect((failure as Error).message.includes('nativeModules: true')).toBe(hinted);
+    }
   });
 
   it('goBack closes the keyboard first, then hands the back to the host (issue #4)', async () => {

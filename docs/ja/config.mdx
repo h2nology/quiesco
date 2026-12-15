@@ -58,6 +58,10 @@ export default defineConfig(({ workerIndex, workerCount }) => ({
   アプリの起動前に許可しておく権限。システムのダイアログがシナリオを中断しなくなります：`camera`、`microphone`、`location`、`notifications`、`contacts`、`photos`、`calendar`。プラットフォームが事前に許可できない権限は、警告を出して飛ばします（[プラットフォームごとの対応](./platforms#permissions)）。
 </ResponseField>
 
+<ResponseField name="externalUrls" type="'open' | 'block'" default="'open'">
+  アプリがシステムに開くよう求めたURL（`Linking.openURL`、expo-web-browser、webでは`window.open`とページの外へのリンク）の扱い。`'block'`：実際には開きません。ブラウザは出ず、アプリは前面のままです。どちらの場合も[`app.device.openedUrls()`](./api-device#openedurls)に載り、[`app.device.setExternalUrls()`](./api-device#setexternalurls)で1つのテストの間だけ切り替えられます。
+</ResponseField>
+
 <ResponseField name="launchArgs" type="Record<string, JSON>">
   起動のたびにアプリへ渡す起動引数（任意のJSON）。アプリでは`quiesco.launchArgs()`で読みます。`app.device.relaunch({ args })`は自分の引数をこれに浅くマージします。
 </ResponseField>
