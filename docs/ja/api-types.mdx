@@ -109,6 +109,7 @@ interface Rect {
 ### `TreeNode` {#treenode}
 
 ```ts
+/** 診断用のコンパクトな要素ツリー（`getTree`）。 */
 interface TreeNode {
   type: string;
   testID?: string;
@@ -117,8 +118,19 @@ interface TreeNode {
   semanticType?: SemanticType;
   /** 丸めた矩形。 */
   rect?: Rect;
+  /** `include: ['truncated']`を指定したとき、テキストに付く：一部の文字が描画されていなければ（`numberOfLines`、省略記号、自身の枠で切られている）true、すべて描画されていればfalse。判定できない場合はフィールドなし：テキストでない、別のテキストが描画するテキスト、プラットフォームが答えられないテキスト。 */
+  truncated?: boolean;
+  /** `include: ['focused']`を指定したとき：入力フォーカスを持つ要素ではtrue、それ以外の要素にはフィールドなし。 */
+  focused?: boolean;
   children: TreeNode[];
 }
+```
+
+### `TreeField` {#treefield}
+
+```ts
+/** `getTree`が指定（`include`）に応じてノードに加えるもの。`'truncated'`：テキストがすべての文字を表示しているか。`'focused'`：どの要素が入力フォーカスを持つか。 */
+type TreeField = 'truncated' | 'focused';
 ```
 
 ### `TrackerState` {#trackerstate}
@@ -316,6 +328,16 @@ interface MultiTouchOptions extends ActionOptions {
 interface VisibleOptions extends CallOptions {
   /** 要素の面積のうち見えていなければならない最小の割合。0–1（Detoxの `toBeVisible(75)` は `{ ratio: 0.75 }`）。 */
   ratio?: number;
+}
+```
+
+### `GetTreeOptions` {#gettreeoptions}
+
+```ts
+/** `getTree()`のオプション。 */
+interface GetTreeOptions {
+  /** ノードに加えるもの。デフォルトでは何も加えない。`'truncated'`：各テキストがすべての文字を表示しているか（画面上のテキスト1つにつき、アプリのネイティブ部分を1回多く呼び出す）。`'focused'`：どの要素が入力フォーカスを持つか。 */
+  include?: TreeField[];
 }
 ```
 

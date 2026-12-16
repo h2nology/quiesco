@@ -36,7 +36,7 @@ import { silentLogger } from './logger.js';
 import type { MatcherInput, TextQuery } from './matcher.js';
 import { toMatcher, toTextMatch } from './matcher.js';
 import type { DeviceProvider } from './devices/provider.js';
-import type { ActionOptions, CallOptions, DragOptions, LongPressAtOptions, LongPressOptions, MultiTouchOptions, PinchOptions, RotateOptions, ScrollOptions, ScrollToIndexOptions, SwipeOptions, TapOptions, TypeOptions, WaitForIdleOptions } from './options.js';
+import type { ActionOptions, CallOptions, DragOptions, GetTreeOptions, LongPressAtOptions, LongPressOptions, MultiTouchOptions, PinchOptions, RotateOptions, ScrollOptions, ScrollToIndexOptions, SwipeOptions, TapOptions, TypeOptions, WaitForIdleOptions } from './options.js';
 import type { VisibleOptions } from './expect.js';
 import { ElementExpectation, checkRatio } from './expect.js';
 import type { AgentConnection } from './server/ws-server.js';
@@ -47,7 +47,7 @@ import { WebView } from './webview.js';
 import { cropToRect } from './screenshots.js';
 import type { WebViewHost } from './webview.js';
 
-export type { ActionOptions, CallOptions, DragOptions, LongPressAtOptions, LongPressOptions, MultiTouchOptions, PinchOptions, RotateOptions, ScrollOptions, ScrollToIndexOptions, SwipeOptions, TapOptions, TypeOptions, WaitForIdleOptions } from './options.js';
+export type { ActionOptions, CallOptions, DragOptions, GetTreeOptions, LongPressAtOptions, LongPressOptions, MultiTouchOptions, PinchOptions, RotateOptions, ScrollOptions, ScrollToIndexOptions, SwipeOptions, TapOptions, TypeOptions, WaitForIdleOptions } from './options.js';
 
 export interface DriverOptions {
   provider: DeviceProvider;
@@ -481,8 +481,8 @@ export class Driver {
     return r.elements;
   }
 
-  async getTree(): Promise<TreeNode | null> {
-    return (await this.call('getTree', {})).root;
+  async getTree(options: GetTreeOptions = {}): Promise<TreeNode | null> {
+    return (await this.call('getTree', options.include === undefined ? {} : { include: options.include })).root;
   }
 
   async waitForIdle(opts: WaitForIdleOptions = {}): Promise<number> {

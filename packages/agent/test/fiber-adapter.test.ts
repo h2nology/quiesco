@@ -378,6 +378,109 @@ describe('host tree (native)', () => {
     });
   });
 
+  describe('whether a text shows all of its characters (getTree include truncated)', () => {
+    const all = (adapter: FiberAdapter) => {
+      const out: ReturnType<FiberAdapter['getHostRoots']>[number][] = [];
+      const visit = (n: (typeof out)[number]): void => {
+        out.push(n);
+        n.children.forEach(visit);
+      };
+      adapter.getHostRoots().forEach(visit);
+      return out;
+    };
+    const byId = (adapter: FiberAdapter, id: string) => all(adapter).find((n) => n.testID === id)!;
+    const box = { x: 20, y: 300, width: 200, height: 20 };
+    /** `textRects` of a text whose first character is drawn, and whose last one is when `whole`. */
+    const ends = (whole: boolean) => [0, 0, 8, 20, ...(whole ? [150, 0, 8, 20] : [0, 0, 0, 0])];
+
+    it('native: asks for the first and the last character of every text with a view, anew on every call', async () => {
+      const { adapter, target } = setup();
+      renderWith(target, makeRoot(host('RCTView', { __rect: { x: 0, y: 0, width: 400, height: 800 } },
+        host('RCTText', { testID: 'title', numberOfLines: 1, __rect: box }, text(' A long title '), host('RCTVirtualText', { testID: 'nested', __rect: { x: 0, y: 0, width: 0, height: 0 } }, text('that goes on'))),
+        host('RCTText', { testID: 'short', __rect: box }, text('OK')),
+        host('RCTText', { testID: 'blank', __rect: box }, text('  ')),
+        host('RCTText', { testID: 'unmeasured' }, text('nowhere')),
+      )));
+      // not asked yet: not known
+      expect(byId(adapter, 'title').truncated?.()).toBeNull();
+
+      const title = byId(adapter, 'title').nativeTag();
+      const rects = vi.fn(async (tag: number, _ranges: number[], _lines: number) => ends(tag !== title));
+      expect(await adapter.locateTextEnds(rects)).toBe(2);
+      expect(rects).toHaveBeenCalledTimes(2);
+      // the whole string the view lays out, nested text included: " A long title that goes on"
+      expect(rects).toHaveBeenCalledWith(title, [1, 1, 25, 1], 1);
+      expect(rects).toHaveBeenCalledWith(byId(adapter, 'short').nativeTag(), [0, 1, 1, 1], 0);
+      expect(byId(adapter, 'title').truncated?.()).toBe(true);
+      expect(byId(adapter, 'short').truncated?.()).toBe(false);
+      // its paragraph answers / draws nothing / has no place / not a text
+      expect(byId(adapter, 'nested').truncated?.()).toBeNull();
+      expect(byId(adapter, 'blank').truncated?.()).toBeNull();
+      expect(byId(adapter, 'unmeasured').truncated?.()).toBeNull();
+      expect(adapter.getHostRoots()[0]!.truncated?.()).toBeNull();
+
+      // the same string in the same box may fit now (a smaller font scale): asked again
+      expect(await adapter.locateTextEnds(async () => ends(true))).toBe(2);
+      expect(byId(adapter, 'title').truncated?.()).toBe(false);
+    });
+
+    it('native: a text that is not asked for, not answered for or gone is not known', async () => {
+      const { adapter, target } = setup();
+      renderWith(target, makeRoot(
+        host('RCTText', { testID: 'fit', adjustsFontSizeToFit: true, __rect: box }, text('Shrinks')),
+        host('RNUITextView', { testID: 'other', __rect: box }, text('Not drawn by React Native')),
+        host('RCTText', { testID: 'gone', __rect: box }, text('Unmounted meanwhile')),
+        host('RCTText', { testID: 'inline', __rect: box }, text('An icon '), host('RCTView', { __rect: { x: 80, y: 300, width: 16, height: 16 } }, host('RCTText', { testID: 'badge', __rect: { x: 80, y: 300, width: 16, height: 16 } }, text('9'))), text(' and more')),
+      ));
+      const tagOf = (id: string) => byId(adapter, id).nativeTag();
+      const rects = vi.fn(async (tag: number, _ranges: number[], _lines: number) => {
+        if (tag === tagOf('other')) return [];
+        if (tag === tagOf('gone')) throw new Error('view not found');
+        return tag === tagOf('badge') ? [4, 0, 8, 16, 4, 0, 8, 16] : ends(true);
+      });
+      expect(await adapter.locateTextEnds(rects, (props) => props['adjustsFontSizeToFit'] === true)).toBe(2);
+      expect(rects.mock.calls.map((c) => c[0])).not.toContain(tagOf('fit'));
+      expect(byId(adapter, 'fit').truncated?.()).toBeNull();
+      expect(byId(adapter, 'other').truncated?.()).toBeNull();
+      expect(byId(adapter, 'gone').truncated?.()).toBeNull();
+      // an inline view is not in the string the native side counts: "An icon  and more"
+      expect(rects).toHaveBeenCalledWith(tagOf('inline'), [0, 1, 16, 1], 0);
+      expect(byId(adapter, 'inline').truncated?.()).toBe(false);
+      expect(byId(adapter, 'badge').truncated?.()).toBe(false);
+    });
+
+    it('web: the DOM tells, and nothing is asked', async () => {
+      const styles = new Map<unknown, Record<string, string>>();
+      const { adapter, target } = setup({}, { platformDeps: { viewport: () => ({ width: 400, height: 800 }), getComputedStyle: (el) => styles.get(el) ?? null } });
+      const el = (style: Record<string, string>, sizes: Record<string, unknown> = {}) => {
+        const node = { scrollWidth: 100, clientWidth: 100, scrollHeight: 20, clientHeight: 20, ...sizes };
+        styles.set(node, { display: 'block', overflowX: 'visible', overflowY: 'visible', ...style });
+        return node;
+      };
+      const hidden = { overflowX: 'hidden', overflowY: 'hidden' };
+      const dom = (type: string, id: string, stateNode: unknown, ...children: ReturnType<typeof host>[]) => ({ ...host(type, { 'data-testid': id }, ...children), stateNode });
+      const cell = el(hidden, { scrollWidth: 260 });
+      const link = el({ display: 'inline' }, { scrollWidth: 0, clientWidth: 0, parentElement: cell });
+      renderWith(target, makeRoot(
+        dom('div', 'ellipsis', el(hidden, { scrollWidth: 180 }), text('One line that does not fit')),
+        dom('div', 'clamp', el(hidden, { scrollHeight: 60 }), text('Three lines in the room of one')),
+        dom('div', 'fits', el(hidden, { scrollWidth: 101 }), text('Fits')),
+        dom('div', 'overflows', el({}, { scrollWidth: 180 }), text('Drawn outside its box')),
+        dom('div', 'scrolls', el({ overflowX: 'auto', overflowY: 'auto' }, { scrollHeight: 400 }), text('Can be scrolled to')),
+        dom('div', 'empty', el(hidden, { scrollWidth: 180 })),
+        dom('div', 'cell', cell, dom('a', 'link', link, text('A link the cell cuts off'))),
+        dom('div', 'detached', { scrollWidth: 180, clientWidth: 100, scrollHeight: 20, clientHeight: 20 }, text('No computed style')),
+      ), 'react-dom');
+      const cut = (id: string) => byId(adapter, id).truncated?.();
+      expect([cut('ellipsis'), cut('clamp'), cut('fits'), cut('overflows'), cut('scrolls')]).toEqual([true, true, false, false, false]);
+      expect([cut('empty'), cut('cell'), cut('link'), cut('detached')]).toEqual([null, null, true, null]);
+
+      const rects = vi.fn(async () => []);
+      expect(await adapter.locateTextEnds(rects)).toBe(0);
+      expect(rects).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not calibrate web rects', async () => {
     const { adapter, target } = setup();
     renderWith(target, makeRoot(host('div', { __rect: { x: 0, y: 5, width: 10, height: 10 } })), 'react-dom');

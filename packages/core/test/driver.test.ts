@@ -233,6 +233,15 @@ describe('Driver', () => {
     ]);
   });
 
+  it('getTree sends what to include, and nothing by default', async () => {
+    const seen: unknown[] = [];
+    const root = { type: 'RCTText', text: 'A long title', truncated: true, children: [] };
+    const { driver } = await setup((m, p) => (m === 'getTree' ? (seen.push(p), { root }) : {}));
+    await expect(driver.getTree()).resolves.toEqual(root);
+    await expect(driver.getTree({ include: ['truncated', 'focused'] })).resolves.toEqual(root);
+    expect(seen).toEqual([{}, { include: ['truncated', 'focused'] }]);
+  });
+
   it('backdoor checks arguments on the host and returns the value; reset returns the duration', async () => {
     const { driver } = await setup((m, p) => (m === 'backdoor' ? { value: { got: p['args'] } } : { durationMs: 42 }));
     await expect(driver.backdoor('seedTodos', ['a', 'b'])).resolves.toEqual({ got: [['a', 'b']] });

@@ -109,6 +109,7 @@ interface Rect {
 ### `TreeNode` {#treenode}
 
 ```ts
+/** 用于诊断的精简元素树（`getTree`）。 */
 interface TreeNode {
   type: string;
   testID?: string;
@@ -117,8 +118,19 @@ interface TreeNode {
   semanticType?: SemanticType;
   /** 取整后的矩形。 */
   rect?: Rect;
+  /** 传入 `include: ['truncated']` 时出现在文字上：有字符没有画出来（被 `numberOfLines`、省略号或自身的框截掉）时为 true，全部画出来时为 false。无法判断时没有该字段：不是文字、由另一段文字绘制的文字，或者平台答不了的文字。 */
+  truncated?: boolean;
+  /** 传入 `include: ['focused']` 时：拥有输入焦点的元素上为 true，其他元素上没有该字段。 */
+  focused?: boolean;
   children: TreeNode[];
 }
+```
+
+### `TreeField` {#treefield}
+
+```ts
+/** `getTree` 按要求（`include`）给节点增加的内容。`'truncated'`：文字是否显示了全部字符；`'focused'`：哪个元素拥有输入焦点。 */
+type TreeField = 'truncated' | 'focused';
 ```
 
 ### `TrackerState` {#trackerstate}
@@ -316,6 +328,16 @@ interface MultiTouchOptions extends ActionOptions {
 interface VisibleOptions extends CallOptions {
   /** 元素面积的最小可见比例，0–1（Detox 的 `toBeVisible(75)` 即 `{ ratio: 0.75 }`）。 */
   ratio?: number;
+}
+```
+
+### `GetTreeOptions` {#gettreeoptions}
+
+```ts
+/** `getTree()` 的选项。 */
+interface GetTreeOptions {
+  /** 给节点增加的内容；默认不增加。`'truncated'`：每段文字是否显示了全部字符（屏幕上每段文字多调用一次应用的原生部分）；`'focused'`：哪个元素拥有输入焦点。 */
+  include?: TreeField[];
 }
 ```
 

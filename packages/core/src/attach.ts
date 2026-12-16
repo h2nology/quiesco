@@ -12,6 +12,7 @@ import type { Platform, TreeNode } from '@quiesco/protocol';
 import type { QuiescoConfig } from './config.js';
 import { DEFAULT_CONNECT_TIMEOUT_MS, serverPort, toAgentConfig } from './config.js';
 import type { Logger } from './logger.js';
+import type { GetTreeOptions } from './options.js';
 import { silentLogger } from './logger.js';
 import { QuiescoServer } from './server/ws-server.js';
 import { agentVersionMismatch } from './version.js';
@@ -31,7 +32,7 @@ export interface AttachOptions {
 export interface AttachedApp {
   readonly platform: Platform;
   readonly port: number;
-  getTree(): Promise<TreeNode | null>;
+  getTree(options?: GetTreeOptions): Promise<TreeNode | null>;
   close(): Promise<void>;
 }
 
@@ -62,8 +63,8 @@ export async function attachToRunningApp(options: AttachOptions): Promise<Attach
     return {
       platform: connection.platform,
       port,
-      async getTree() {
-        return (await connection.request('getTree', {}, REQUEST_TIMEOUT_MS)).root;
+      async getTree(options = {}) {
+        return (await connection.request('getTree', options.include === undefined ? {} : { include: options.include }, REQUEST_TIMEOUT_MS)).root;
       },
       close: () => server.stop(),
     };

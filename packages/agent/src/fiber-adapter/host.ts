@@ -50,6 +50,17 @@ export interface HostPlatform {
    * not drawn (cut off by `numberOfLines`), a negative one that the native side cannot tell.
    */
   textRuns?: Map<string, Rect>;
+  /**
+   * Native only: where the first and the last character of the texts are drawn (text-ends.ts), relative
+   * to the text view's origin, by {@link textRunKey} of the whole string. Filled anew by every
+   * FiberAdapter.locateTextEnds; no entry for a text the native side cannot tell about.
+   */
+  textEnds?: Map<string, Rect[]>;
+  /**
+   * Web only: whether the element (or, for an inline one, the block it is in) hides text that does not
+   * fit (`overflow: hidden` / `clip` with more content than room). Null when the DOM cannot tell.
+   */
+  textCut?(fiber: Fiber): boolean | null;
   viewport(): Viewport | null;
 }
 
@@ -127,6 +138,14 @@ function clips(overflow: unknown): boolean {
   return typeof overflow === 'string' && overflow !== '' && overflow !== 'visible';
 }
 
+/** Overflow that is cut off for good: not scrollable, not visible. */
+function hides(overflow: unknown): boolean {
+  return overflow === 'hidden' || overflow === 'clip';
+}
+
+/** How far up `textCut` looks for the block an inline element is in. */
+const MAX_INLINE_ANCESTORS = 8;
+
 function focusedElement(deps: PlatformDeps): unknown {
   try {
     return deps.focusedElement?.() ?? null;
@@ -156,6 +175,7 @@ export function nativePlatform(deps: PlatformDeps): HostPlatform {
     kind: 'native',
     coordinateOffset: offset,
     textRuns: new Map(),
+    textEnds: new Map(),
     testID: (p) => str(p['testID']),
     label: (p) => str(p['accessibilityLabel']) ?? str(p['aria-label']),
     role: (p) => str(p['accessibilityRole']) ?? str(p['role']),
@@ -264,6 +284,24 @@ export function webPlatform(deps: PlatformDeps): HostPlatform {
       return str(live) ?? str(p['value']) ?? str(p['defaultValue']) ?? '';
     },
     measure: (fiber) => callRect(fiber.stateNode),
+    textCut(fiber) {
+      let el: unknown = fiber.stateNode;
+      // An inline element has no box of its own: the block it is in cuts its text.
+      for (let up = 0; up < MAX_INLINE_ANCESTORS; up++) {
+        if (!isObject(el)) return null;
+        const computed = deps.getComputedStyle?.(el) ?? null;
+        if (computed === null) return null;
+        if (computed.display === 'inline' || computed.display === 'contents') {
+          el = el['parentElement'];
+          continue;
+        }
+        const { scrollWidth, clientWidth, scrollHeight, clientHeight } = el;
+        if (typeof scrollWidth !== 'number' || typeof clientWidth !== 'number' || typeof scrollHeight !== 'number' || typeof clientHeight !== 'number') return null;
+        // 1px: the sizes are rounded.
+        return (hides(computed.overflowX) && scrollWidth > clientWidth + 1) || (hides(computed.overflowY) && scrollHeight > clientHeight + 1);
+      }
+      return null;
+    },
     nativeTag: () => null,
     viewport: () => deps.viewport?.() ?? null,
   };

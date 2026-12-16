@@ -84,6 +84,11 @@ quiesco.backdoor('openShowcase', () => {
   router.push('/showcase');
 });
 
+// Texts that fit their box and texts that do not (src/app/text-fit.tsx), used by e2e/vitest/truncated.test.ts.
+quiesco.backdoor('openTextFit', () => {
+  router.push('/text-fit');
+});
+
 quiesco.onReset(async () => {
   await api.replaceTodos([]);
   store.clear();

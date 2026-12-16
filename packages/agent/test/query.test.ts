@@ -195,6 +195,25 @@ describe('serialization', () => {
     expect(getTree(tree({}, {}))?.type).toBe('root');
   });
 
+  it('getTree() adds truncated / focused only when asked, and only where they are known', () => {
+    const roots = tree({
+      rect: null,
+      children: [
+        { type: 'RCTText', text: 'cut', rect: null, truncated: true },
+        { type: 'RCTText', text: 'whole', rect: null, truncated: false },
+        { type: 'RCTText', text: 'unknown', rect: null },
+        { type: 'RCTTextInput', testID: 'email', rect: null, focused: true },
+      ],
+    });
+    const fields = (options?: Parameters<typeof getTree>[1]) => getTree(roots, options)?.children.map((c) => ({ truncated: c.truncated, focused: c.focused }));
+    const none = { truncated: undefined, focused: undefined };
+    expect(fields()).toEqual([none, none, none, none]);
+    expect(fields({ truncated: true })).toEqual([{ ...none, truncated: true }, { ...none, truncated: false }, none, none]);
+    expect(fields({ focused: true })).toEqual([none, none, none, { ...none, focused: true }]);
+    expect(getTree(roots, { truncated: true, focused: true })).not.toHaveProperty('truncated');
+    expect(getTree(roots, { truncated: true, focused: true })).not.toHaveProperty('focused');
+  });
+
   it('structureLines() leaves out skipped elements with their subtrees', () => {
     const spinning = node({ children: [{ text: 'glow', rect: { x: 0, y: 0, width: 228, height: 228 } }] });
     const page = node({ children: [] });

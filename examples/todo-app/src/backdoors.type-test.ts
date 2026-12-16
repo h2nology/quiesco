@@ -24,6 +24,7 @@ export async function backdoorTypes(app: Driver): Promise<void> {
 
   // the app: the registered function must match the declaration (async or not)
   quiesco.backdoor('openShowcase', () => {});
+  quiesco.backdoor('openTextFit', () => {});
   quiesco.backdoor('loginAs', async (email: string) => void email);
   // @ts-expect-error wrong parameter type
   quiesco.backdoor('loginAs', async (email: number) => void email);

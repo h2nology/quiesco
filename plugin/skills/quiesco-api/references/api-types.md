@@ -124,6 +124,7 @@ interface Rect {
 ### `TreeNode` {#treenode}
 
 ```ts
+/** Compact element tree for diagnostics (`getTree`). */
 interface TreeNode {
   type: string;
   testID?: string;
@@ -132,8 +133,26 @@ interface TreeNode {
   semanticType?: SemanticType;
   /** Rounded rect. */
   rect?: Rect;
+  /**
+   * With `include: ['truncated']`, on a text: true when some of its characters are not drawn (cut off by
+   * `numberOfLines`, an ellipsis or its own box), false when all are. Absent where it cannot be told: not
+   * a text, a text another text draws, or a text the platform cannot answer for.
+   */
+  truncated?: boolean;
+  /** With `include: ['focused']`: true on the element that has the input focus, absent on the others. */
+  focused?: boolean;
   children: TreeNode[];
 }
+```
+
+### `TreeField` {#treefield}
+
+```ts
+/**
+ * What `getTree` adds to the nodes when asked (`include`). `'truncated'`: whether a text shows all of
+ * its characters; `'focused'`: which element has the input focus.
+ */
+type TreeField = 'truncated' | 'focused';
 ```
 
 ### `TrackerState` {#trackerstate}
@@ -340,6 +359,20 @@ interface MultiTouchOptions extends ActionOptions {
 interface VisibleOptions extends CallOptions {
   /** Minimum visible fraction of the element's area, 0–1 (Detox's `toBeVisible(75)` is `{ ratio: 0.75 }`). */
   ratio?: number;
+}
+```
+
+### `GetTreeOptions` {#gettreeoptions}
+
+```ts
+/** `getTree()` options. */
+interface GetTreeOptions {
+  /**
+   * What to add to the nodes; none by default. `'truncated'`: whether each text shows all of its
+   * characters (one more call into the app's native part per text on screen); `'focused'`: which element
+   * has the input focus.
+   */
+  include?: TreeField[];
 }
 ```
 

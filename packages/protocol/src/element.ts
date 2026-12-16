@@ -42,7 +42,6 @@ export interface ElementSummary {
   props: Record<string, JsonValue>;
 }
 
-/** Compact element tree for diagnostics (`getTree`). */
 /**
  * One entry of the condensed element list in failure evidence (issue #2): only elements with a testID, a
  * label or text of their own, in tree order.
@@ -61,6 +60,13 @@ export interface ElementBrief {
   rect?: Rect;
 }
 
+/**
+ * What `getTree` adds to the nodes when asked (`include`). `'truncated'`: whether a text shows all of
+ * its characters; `'focused'`: which element has the input focus.
+ */
+export type TreeField = 'truncated' | 'focused';
+
+/** Compact element tree for diagnostics (`getTree`). */
 export interface TreeNode {
   type: string;
   testID?: string;
@@ -69,5 +75,13 @@ export interface TreeNode {
   semanticType?: SemanticType;
   /** Rounded rect. */
   rect?: Rect;
+  /**
+   * With `include: ['truncated']`, on a text: true when some of its characters are not drawn (cut off by
+   * `numberOfLines`, an ellipsis or its own box), false when all are. Absent where it cannot be told: not
+   * a text, a text another text draws, or a text the platform cannot answer for.
+   */
+  truncated?: boolean;
+  /** With `include: ['focused']`: true on the element that has the input focus, absent on the others. */
+  focused?: boolean;
   children: TreeNode[];
 }

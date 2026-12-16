@@ -26,6 +26,8 @@ export interface NodeSpec {
   /** ownerNames(): component names rendering this host, nearest first. */
   ownerNames?: string[];
   focused?: boolean;
+  /** truncated(): whether the text is cut off; null (default) when it cannot be told. */
+  truncated?: boolean | null;
   /** Clips its descendants (scroll view / overflow hidden). */
   clips?: boolean;
   zIndex?: number;
@@ -97,6 +99,7 @@ export function node(spec: NodeSpec, parent: MutableNode | null = null): Mutable
     },
     findInstance: () => spec.instance ?? null,
     nativeTag: () => spec.tag ?? null,
+    truncated: () => spec.truncated ?? null,
     textRun() {
       return spec.runIn === undefined || this.parent === null ? null : { paragraph: this.parent, start: 0, length: 1, located: spec.runIn };
     },

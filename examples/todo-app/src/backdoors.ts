@@ -20,5 +20,6 @@ declare module '@quiesco/agent' {
     openWebView: () => void;
     openSheet: () => void;
     openShowcase: () => void;
+    openTextFit: () => void;
   }
 }

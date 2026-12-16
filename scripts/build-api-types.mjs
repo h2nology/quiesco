@@ -24,7 +24,7 @@ const docs = path.join(root, 'docs');
 /** Groups of the page, in order: id -> the types in it. */
 export const GROUPS = {
   matchers: ['MatcherInput', 'ElementQuery', 'ElementAlternative', 'TextQuery'],
-  results: ['ElementSummary', 'Rect', 'TreeNode', 'TrackerState', 'TrackerName'],
+  results: ['ElementSummary', 'Rect', 'TreeNode', 'TreeField', 'TrackerState', 'TrackerName'],
   geometry: ['Point', 'TimedPoint'],
   'call-options': [
     'CallOptions',
@@ -41,6 +41,7 @@ export const GROUPS = {
     'RotateOptions',
     'MultiTouchOptions',
     'VisibleOptions',
+    'GetTreeOptions',
     'WaitForIdleOptions',
   ],
   device: ['RelaunchOptions', 'StatusBarOptions', 'NotificationSpec', 'OpenNotificationOptions', 'SystemQuery', 'SystemWaitOptions', 'ScreenshotTarget', 'ScreenshotOptions'],

@@ -62,10 +62,10 @@ console.log(row.rect); // { x, y, width, height }
 ### `getTree()` {#gettree}
 
 ```ts
-getTree(): Promise<TreeNode | null>
+getTree(options?: GetTreeOptions): Promise<TreeNode | null>
 ```
 
-类型： [`TreeNode`](./api-types#treenode)
+类型： [`TreeNode`](./api-types#treenode)、[`GetTreeOptions`](./api-types#gettreeoptions)
 
 以 JSON 返回元素树，带语义类型：每个节点包含 `type`、`testID`、`text`、`role`、`semanticType`、取整后的 `rect` 及其 `children`。失败的测试也会附上这棵树（[产物](./api-artifacts)）。
 
@@ -73,6 +73,31 @@ getTree(): Promise<TreeNode | null>
 const tree = await app.getTree();
 console.log(JSON.stringify(tree, null, 2));
 ```
+
+`include` 会给节点增加字段。不传时元素树与上面相同，失败的测试附带的那棵树也不变。
+
+| `include` | 增加的字段 | 出现在 |
+|---|---|---|
+| `'truncated'` | `truncated`：文字有字符没有画出来时为 `true`，全部画出来时为 `false` | 文字 |
+| `'focused'` | `focused: true` | 拥有输入焦点的元素 |
+
+```ts
+const tree = await app.getTree({ include: ['truncated', 'focused'] });
+```
+
+#### 被截断的文字 {#truncated}
+
+`numberOfLines`、省略号或文字自身的框使部分字符没有显示时，这段文字就是被截断的。它的 `text` 仍是完整的字符串，`rect` 也在容器之内，所以没有这个字段，元素树无法区分。
+
+`truncated` 有三种状态：`true`、`false` 和没有该字段。没有该字段表示 Quiesco 无法判断，不表示文字是完整的：
+
+- 节点不是文字，或者不画任何字符；
+- 文字嵌套在另一段文字里：由拥有视图的外层文字回答整段的情况；
+- 在 iOS 和 Android 上，应用里没有 `@quiesco/native`，或者这段文字不是 React Native 画的（文本输入框、其他库的文字视图）；
+- 在 iOS 上，文字设置了 `adjustsFontSizeToFit`；
+- 在 Android 上，文字设置了 `ellipsizeMode="middle"`。
+
+在 iOS 和 Android 上，屏幕上每段文字要多调用一次应用的原生部分（[各平台的做法](./platforms)）。在 Web 上，元素隐藏了放不下的内容时（`overflow: hidden` 或 `clip`），文字就是被截断的；画在框外的文字、滚动后能看到的文字不算。
 
 ## 元素摘要 {#element-summary}
 
