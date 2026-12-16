@@ -34,6 +34,7 @@ export interface Spec extends TurboModule {
   webviewAddStartScript(tag: number, source: string): Promise<boolean>;
   setScrollIndicators(tag: number, visible: boolean): Promise<number>;
   textRects(tag: number, ranges: Array<number>, numberOfLines: number): Promise<Array<number>>;
+  windowInsets(): Promise<Object>;
 }
 
 export default TurboModuleRegistry.get<Spec>('QuiescoNative');

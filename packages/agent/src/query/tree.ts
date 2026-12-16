@@ -2,11 +2,11 @@
  * Serialization of HostNodes: element summaries (query / assert results), the compact diagnostic
  * tree (`getTree`), and the structure hash used by the frame-stable tracker.
  */
-import type { ElementBrief, ElementSummary, JsonValue, Rect, TreeNode } from '@quiesco/protocol';
+import type { ElementBrief, ElementSummary, JsonValue, Rect, SemanticType, TreeNode } from '@quiesco/protocol';
 
 import type { HostNode, Viewport } from '../fiber-adapter';
-import { checkedState, elementValue, selectedState, isEnabled, isFocusedWidget, semanticType, widgetLabel } from './semantic';
-import { intersect, invisibleReason, isModalHost, visibleRatio } from './visibility';
+import { checkedState, elementValue, selectedState, isEnabled, isFocusedWidget, isWidgetPart, semanticType, widgetLabel } from './semantic';
+import { intersect, invisibleReason, isModalHost, visibleCenterPoint, visibleRatio } from './visibility';
 
 /** Props never worth sending: structural, or huge and useless for assertions. */
 // `ref`: React 19 passes it as a prop; a DOM ref holds the element and its fiber (huge, circular).
@@ -84,6 +84,53 @@ export interface TreeOptions {
   truncated?: boolean;
   /** `focused` on the element with the input focus. */
   focused?: boolean;
+  /** `style`: colors and font size. */
+  style?: boolean;
+  /** `clickable` (and `hitRect`) on the enabled elements that take a press. */
+  clickable?: boolean;
+  /**
+   * `visibleRatio` and `obscured`. `viewport`: the window; `topAt`: the element a touch at a window point
+   * reaches (the runtime's hit test, over everything the app draws), without which nothing is `obscured`.
+   */
+  visibility?: { viewport: Viewport | null; topAt?: (p: { x: number; y: number }) => HostNode | null };
+}
+
+/** Handlers that make an element take a press (React Native and the DOM). */
+const PRESS_HANDLERS = ['onPress', 'onLongPress', 'onPressIn', 'onClick'];
+/** Elements made to be pressed, whatever handlers they show. */
+const PRESSED_TYPES: ReadonlySet<string> = new Set<SemanticType>(['button', 'link', 'input', 'switch', 'checkbox', 'radio', 'slider', 'picker']);
+
+function takesPress(props: Readonly<Record<string, unknown>>): boolean {
+  return PRESS_HANDLERS.some((name) => typeof props[name] === 'function');
+}
+
+/**
+ * Whether an enabled element takes a press: it or the component that renders it has a press handler, or
+ * it is a control (a button, a link, an input, …). A part of a widget (the `<input>` inside a switch)
+ * leaves it to the widget.
+ */
+export function isClickable(node: HostNode): boolean {
+  const kind = semanticType(node);
+  if (isWidgetPart(node, kind)) return false;
+  if (!takesPress(node.props) && !takesPress(node.ownerProps()) && (kind === undefined || !PRESSED_TYPES.has(kind))) return false;
+  return isEnabled(node);
+}
+
+/** `rect` grown by a `hitSlop` (a number, or per side); null without one. */
+function withHitSlop(rect: Rect, slop: unknown): Rect | null {
+  const side = (name: string): number => {
+    const v = typeof slop === 'number' ? slop : typeof slop === 'object' && slop !== null ? (slop as Record<string, unknown>)[name] : 0;
+    return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+  };
+  const [top, right, bottom, left] = [side('top'), side('right'), side('bottom'), side('left')];
+  if (top === 0 && right === 0 && bottom === 0 && left === 0) return null;
+  return { x: rect.x - left, y: rect.y - top, width: rect.width + left + right, height: rect.height + top + bottom };
+}
+
+/** Whether `a` is `b` or one of its ancestors. */
+function isAround(a: HostNode, b: HostNode): boolean {
+  for (let n: HostNode | null = b; n !== null; n = n.parent) if (a.isSameElement(n)) return true;
+  return false;
 }
 
 export function toTreeNode(node: HostNode, options: TreeOptions = {}): TreeNode {
@@ -99,8 +146,29 @@ export function toTreeNode(node: HostNode, options: TreeOptions = {}): TreeNode 
   if (options.truncated === true) {
     const cut = node.truncated?.() ?? null;
     if (cut !== null) t.truncated = cut;
+    if (node.overflows?.() === true) t.overflows = true;
   }
   if (options.focused === true && node.isFocused()) t.focused = true;
+  if (options.style === true) {
+    const style = node.style?.() ?? {};
+    if (Object.keys(style).length > 0) t.style = style;
+  }
+  if (options.clickable === true && isClickable(node)) {
+    t.clickable = true;
+    const hit = rect === null ? null : withHitSlop(rect, node.props['hitSlop'] ?? node.ownerProps()['hitSlop']);
+    if (hit !== null) t.hitRect = roundRect(hit);
+  }
+  if (options.visibility !== undefined && rect !== null) {
+    const { viewport, topAt } = options.visibility;
+    const ratio = visibleRatio(node, viewport, rect);
+    t.visibleRatio = Math.round(ratio * 1000) / 1000;
+    if (ratio > 0 && topAt !== undefined) {
+      const at = visibleCenterPoint(node, viewport, rect) ?? { x: rect.width / 2, y: rect.height / 2 };
+      const top = topAt({ x: rect.x + at.x, y: rect.y + at.y });
+      // Inside it (a child takes the touch) or around it (it lets touches through): not covered.
+      if (top !== null && !isAround(node, top) && !isAround(top, node)) t.obscured = true;
+    }
+  }
   return t;
 }
 

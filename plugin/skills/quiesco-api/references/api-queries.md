@@ -87,10 +87,16 @@ failed tests.
 |---|---|---|
 | `'truncated'` | `truncated`: `true` when some characters of a text are not drawn, `false` when all are | on texts |
 | `'focused'` | `focused: true` | on the element that has the input focus |
+| `'style'` | `style`: `color`, `backgroundColor`, `fontSize` | on elements that have one of them |
+| `'clickable'` | `clickable: true`, and `hitRect` with a `hitSlop` | on enabled elements that take a press |
+| `'visibility'` | `visibleRatio` (0–1), and `obscured: true` | on elements with a rect; `obscured` on the covered ones |
 
 ```ts
 const tree = await app.getTree({ include: ['truncated', 'focused'] });
 ```
+
+The window these rects are in, its safe area and the keyboard come from
+[`getWindowInfo()`](#getwindowinfo).
 
 #### Truncated texts {#truncated}
 
@@ -108,10 +114,79 @@ the text is whole:
 - on iOS, the text has `adjustsFontSizeToFit`;
 - on Android, the text has `ellipsizeMode="middle"`.
 
+A text with more lines than its fixed height has room for is cut at its box on iOS and Android,
+whatever its `overflow`: that is `truncated` too. On the web such a text is drawn outside its box
+unless something hides it, over what comes next; `include: ['truncated']` marks it with
+`overflows: true` there, and its `truncated` is `false`.
+
 On iOS and Android this costs one call into the app's native part for each text on screen
 ([per platform](./platforms.md)). On the web a text is truncated when its element hides
 what does not fit (`overflow: hidden` or `clip`); text that is drawn outside its box, or that can be
 scrolled to, is not.
+
+#### Style {#tree-style}
+
+`style` has the text color and font size of a text and the background color of any element; a field
+the element does not have is left out, and so is a transparent background.
+
+- On iOS and Android these are the values the element's style gives it, as written (`'#2563eb'`,
+  `'white'`). A text nested in a text takes the color and size it does not set from the outer text.
+  A color the style does not set (the default text color) is not there, nor is one that is not a
+  string (`PlatformColor`). `fontSize` is the size before the system font scale is applied.
+- On the web they are the computed values (`'rgb(37, 99, 235)'`, font size in CSS px).
+
+#### Clickable elements {#clickable}
+
+An element is `clickable` when it is enabled and takes a press: it or the component that renders it
+has `onPress`, `onLongPress`, `onPressIn` or `onClick`, or it is a button, a link, an input, a
+switch, a checkbox, a radio, a slider or a picker. A text inside a button is not: the button is.
+
+Its `rect` is what is drawn. With a `hitSlop` the press is taken in a larger area, which is in
+`hitRect`; compare that one with a minimum touch target.
+
+#### Visibility {#tree-visibility}
+
+`visibleRatio` is the fraction of the element's area that is inside the window and inside every
+ancestor that clips its content, like [`visibleRatio`](#element-summary) of an element summary.
+
+`obscured` is `true` when a touch at the middle of the element's visible part would reach another
+element that is neither inside it nor around it: something is drawn over that point. It follows the
+order and `zIndex` React lays the elements out in, and skips what lets touches through
+(`pointerEvents="none"`), so a decoration drawn over an element does not obscure it. What the system
+or another native window draws over the app is not seen.
+
+### `getWindowInfo()` {#getwindowinfo}
+
+```ts
+getWindowInfo(): Promise<WindowInfo>
+```
+
+Types: [`WindowInfo`](./api-types.md#windowinfo)
+
+Returns the window the app draws in, in the units and coordinates of element rects:
+
+| Field | Meaning |
+|---|---|
+| `width`, `height` | The window |
+| `safeArea` | `{ top, right, bottom, left }`: what the system keeps at each edge (status bar, notch, home indicator, navigation bar). Absent when it cannot be told |
+| `keyboard` | The software keyboard's rect while it is shown, else `null` |
+
+```ts
+const { height, safeArea, keyboard } = await app.getWindowInfo();
+const [submit] = await app.query('submit');
+const bottom = (submit?.rect?.y ?? 0) + (submit?.rect?.height ?? 0);
+// below the keyboard, or under the home indicator?
+const limit = keyboard?.y ?? height - (safeArea?.bottom ?? 0);
+expect(bottom).toBeLessThanOrEqual(limit);
+```
+
+The keyboard comes up a moment after an input gets the focus, and Quiesco does not wait for it: ask
+again until `keyboard` is there (`expect.poll`). On Android its rect ends where the navigation bar
+begins (`height - safeArea.bottom`), on iOS at the bottom of the window.
+
+On iOS and Android `safeArea` comes from `@quiesco/native`: an app without it, or built with a
+version that does not have this yet, has none (rebuild the app). On the web it is the page's `env(safe-area-inset-*)`,
+and `keyboard` is always `null`.
 
 ## The element summary {#element-summary}
 

@@ -91,8 +91,10 @@ function drawOrder(hosts: readonly HostNode[]): readonly HostNode[] {
  *
  * A React Native `<Modal>` is presented over the app (issue #131; see isModalHost): it is tested after
  * everything outside it, wherever it is in the tree, and no ancestor of it clips or hides it.
+ *
+ * `measure`: where a host is, for a caller that tests many points on one tree and keeps the rects.
  */
-export function hitTest(roots: readonly HostNode[], p: { x: number; y: number }): HostNode | null {
+export function hitTest(roots: readonly HostNode[], p: { x: number; y: number }, measure: (n: HostNode) => Rect | null = (n) => n.measure()): HostNode | null {
   let top: HostNode | null = null;
   // Modals found on the way, in render order: a later one is presented over an earlier one.
   const modals: HostNode[] = [];
@@ -100,7 +102,7 @@ export function hitTest(roots: readonly HostNode[], p: { x: number; y: number })
   const test = (n: HostNode, cut: boolean): void => {
     const pe = n.props['pointerEvents'];
     const off = cut || n.hiddenByStyle || pe === 'none';
-    const r = n.measure();
+    const r = measure(n);
     const inside = r !== null && r.width > 0 && r.height > 0 && contains(r, p);
     if (!off && pe !== 'box-none' && inside) top = n;
     const below = off || (n.clipsContent && r !== null && !inside);

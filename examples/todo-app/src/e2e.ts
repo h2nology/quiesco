@@ -89,6 +89,11 @@ quiesco.backdoor('openTextFit', () => {
   router.push('/text-fit');
 });
 
+// What a layout check reads (src/app/layout-check.tsx), used by e2e/vitest/layout-check.test.ts.
+quiesco.backdoor('openLayoutCheck', () => {
+  router.push('/layout-check');
+});
+
 quiesco.onReset(async () => {
   await api.replaceTodos([]);
   store.clear();

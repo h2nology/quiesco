@@ -27,6 +27,7 @@ import type {
   TimedPoint,
   TrackerState,
   TreeNode,
+  WindowInfo,
 } from '@quiesco/protocol';
 
 import { QuiescoError, captureCallSite, withCallSite } from './errors.js';
@@ -483,6 +484,14 @@ export class Driver {
 
   async getTree(options: GetTreeOptions = {}): Promise<TreeNode | null> {
     return (await this.call('getTree', options.include === undefined ? {} : { include: options.include })).root;
+  }
+
+  /**
+   * The window the app draws in: its size, what the system keeps at its edges (`safeArea`) and the
+   * software keyboard's rect while it is shown. In the units and coordinates of element rects.
+   */
+  async getWindowInfo(): Promise<WindowInfo> {
+    return this.call('windowInfo', {});
   }
 
   async waitForIdle(opts: WaitForIdleOptions = {}): Promise<number> {

@@ -34,6 +34,13 @@ export const defaultPlatformDeps: PlatformDeps = {
     const s = w.getComputedStyle(el);
     return { display: s.display, opacity: s.opacity, overflowX: s.overflowX, overflowY: s.overflowY, zIndex: s.zIndex };
   },
+  getPaintStyle(el) {
+    const w = win();
+    const ElementClass = (globalThis as { Element?: abstract new () => object }).Element;
+    if (w === null || ElementClass === undefined || !(el instanceof ElementClass)) return null;
+    const s = w.getComputedStyle(el) as unknown as { color: string; backgroundColor: string; fontSize: string };
+    return { color: s.color, backgroundColor: s.backgroundColor, fontSize: s.fontSize };
+  },
 };
 
 export function loadScheduler(): unknown {

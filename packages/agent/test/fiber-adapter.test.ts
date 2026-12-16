@@ -474,10 +474,55 @@ describe('host tree (native)', () => {
       const cut = (id: string) => byId(adapter, id).truncated?.();
       expect([cut('ellipsis'), cut('clamp'), cut('fits'), cut('overflows'), cut('scrolls')]).toEqual([true, true, false, false, false]);
       expect([cut('empty'), cut('cell'), cut('link'), cut('detached')]).toEqual([null, null, true, null]);
+      // drawn outside its box: not cut, but it overflows; what is cut or can be scrolled to does not
+      const over = (id: string) => byId(adapter, id).overflows?.();
+      expect([over('overflows'), over('ellipsis'), over('fits'), over('scrolls'), over('empty'), over('detached')]).toEqual([true, false, false, false, false, false]);
 
       const rects = vi.fn(async () => []);
       expect(await adapter.locateTextEnds(rects)).toBe(0);
       expect(rects).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('colors and font size (getTree include style)', () => {
+    const find = (adapter: FiberAdapter, id: string) => {
+      const visit = (n: ReturnType<FiberAdapter['getHostRoots']>[number]): typeof n | undefined => (n.testID === id ? n : n.children.map(visit).find((x) => x !== undefined));
+      return adapter.getHostRoots().map(visit).find((x) => x !== undefined)!;
+    };
+
+    it('native: what the style says; a nested text takes what it lacks from the outer ones', () => {
+      const { adapter, target } = setup();
+      renderWith(target, makeRoot(host('RCTView', { testID: 'card', style: [{ backgroundColor: '#fff' }, null, { backgroundColor: 'white', padding: 8 }] },
+        host('RCTText', { testID: 'line', style: { color: '#111827', fontSize: 15 } }, text('Agree to the '),
+          host('RCTVirtualText', { testID: 'link', style: { color: '#2563eb' } }, text('terms '), host('RCTVirtualText', { testID: 'bold', style: { fontWeight: '700' } }, text('now')))),
+        host('RCTView', { testID: 'clear', style: { backgroundColor: 'transparent', color: 7 } }),
+        host('RCTView', { testID: 'bare' }),
+      )));
+      expect(find(adapter, 'card').style?.()).toEqual({ backgroundColor: 'white' });
+      expect(find(adapter, 'line').style?.()).toEqual({ color: '#111827', fontSize: 15 });
+      expect(find(adapter, 'link').style?.()).toEqual({ color: '#2563eb', fontSize: 15 });
+      expect(find(adapter, 'bold').style?.()).toEqual({ color: '#2563eb', fontSize: 15 });
+      expect(find(adapter, 'clear').style?.()).toEqual({});
+      expect(find(adapter, 'bare').style?.()).toEqual({});
+    });
+
+    it('web: the computed style; text color and font size only where there is text', () => {
+      const styles = new Map<unknown, Record<string, string>>();
+      const { adapter, target } = setup({}, { platformDeps: { viewport: () => ({ width: 400, height: 800 }), getPaintStyle: (el) => styles.get(el) ?? null } });
+      const dom = (type: string, id: string, style: Record<string, string> | null, ...children: ReturnType<typeof host>[]) => {
+        const stateNode = {};
+        if (style !== null) styles.set(stateNode, style);
+        return { ...host(type, { 'data-testid': id }, ...children), stateNode };
+      };
+      renderWith(target, makeRoot(
+        dom('div', 'card', { color: 'rgb(17, 24, 39)', backgroundColor: 'rgb(255, 255, 255)', fontSize: '14px' },
+          dom('div', 'title', { color: 'rgb(17, 24, 39)', backgroundColor: 'rgba(0, 0, 0, 0)', fontSize: '24px' }, text('Todos'), dom('span', 'badge', { color: 'rgb(220, 38, 38)', backgroundColor: 'rgba(0, 0, 0, 0)', fontSize: '12.5px' }, text('3')))),
+        dom('div', 'detached', null, text('No computed style')),
+      ), 'react-dom');
+      expect(find(adapter, 'card').style?.()).toEqual({ backgroundColor: 'rgb(255, 255, 255)' });
+      expect(find(adapter, 'title').style?.()).toEqual({ color: 'rgb(17, 24, 39)', fontSize: 24 });
+      expect(find(adapter, 'badge').style?.()).toEqual({ color: 'rgb(220, 38, 38)', fontSize: 12.5 });
+      expect(find(adapter, 'detached').style?.()).toEqual({});
     });
   });
 

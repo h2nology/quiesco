@@ -686,6 +686,43 @@ describe('AgentRuntime', () => {
     await expect(bare.call('getTree', { include: ['truncated', 'focused'] })).resolves.toMatchObject({ root: { type: 'root' } });
   });
 
+  it('getTree with include visibility: what a touch would reach, over everything the app draws', async () => {
+    const { target, call } = setup();
+    sameRoot(target)(
+      host('RCTView', { testID: 'banner', __rect: { x: 0, y: 0, width: 100, height: 40 } }),
+      host('RCTView', { testID: 'toast', __rect: { x: 20, y: 5, width: 60, height: 30 } }),
+      host('RCTView', { testID: 'glass', pointerEvents: 'none', __rect: { x: 0, y: 100, width: 100, height: 40 } }),
+      host('RCTView', { testID: 'under-glass', __rect: { x: 0, y: 100, width: 100, height: 40 } }),
+      host('RCTView', { testID: 'off-screen', __rect: { x: 0, y: 900, width: 100, height: 40 } }),
+    );
+    const r = (await call('getTree', { include: ['visibility'] })) as { root: { children: { testID: string; visibleRatio?: number; obscured?: boolean }[] } };
+    expect(r.root.children.map((c) => [c.testID, c.visibleRatio, c.obscured])).toEqual([
+      ['banner', 1, true],
+      ['toast', 1, undefined],
+      // under what lets touches through, and above what is drawn before it
+      ['glass', 1, true],
+      ['under-glass', 1, undefined],
+      ['off-screen', 0, undefined],
+    ]);
+  });
+
+  it('windowInfo: the window, the safe area the native part tells, the keyboard while it is shown', async () => {
+    const windowInsets = vi.fn(async () => ({ top: 62.004, right: 0, bottom: 34, left: 0 }));
+    const shown = setup({ platform: 'ios', native: { windowInsets } as never, keyboard: () => ({ x: 0, y: 500, width: 400, height: 300 }) });
+    const size = (await shown.call('windowInfo', {})) as { width: number; height: number };
+    await expect(shown.call('windowInfo', {})).resolves.toEqual({ ...size, safeArea: { top: 62, right: 0, bottom: 34, left: 0 }, keyboard: { x: 0, y: 500, width: 400, height: 300 } });
+    expect(size.width).toBeGreaterThan(0);
+
+    // an app built before windowInsets (the call fails), and one without @quiesco/native: no safe area
+    const old = setup({ platform: 'android', native: { windowInsets: async () => Promise.reject(new Error('not a function')) } as never });
+    const bare = setup({ platform: 'android' });
+    for (const s of [old, bare]) {
+      const info = (await s.call('windowInfo', {})) as Record<string, unknown>;
+      expect(info).not.toHaveProperty('safeArea');
+      expect(info['keyboard']).toBeNull();
+    }
+  });
+
   it('getTree / getIdleState / unknown methods', async () => {
     const { target, call } = setup();
     sameRoot(target)(host('RCTView', { testID: 'a', ...R(0) }));

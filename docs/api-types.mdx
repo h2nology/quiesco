@@ -139,8 +139,34 @@ interface TreeNode {
    * a text, a text another text draws, or a text the platform cannot answer for.
    */
   truncated?: boolean;
+  /**
+   * With `include: ['truncated']`, on the web: true on a text that is drawn outside its box (more text
+   * than room, and nothing hides it). Absent otherwise, and always on iOS and Android, where a text is
+   * cut at its box.
+   */
+  overflows?: boolean;
   /** With `include: ['focused']`: true on the element that has the input focus, absent on the others. */
   focused?: boolean;
+  /**
+   * With `include: ['style']`: the colors and the font size the element has. Native: the ones its style
+   * gives it (a text nested in a text takes them from the outer one); web: the computed ones. Absent
+   * when it has none of them.
+   */
+  style?: TreeStyle;
+  /** With `include: ['clickable']`: true on an enabled element that takes a press, absent on the others. */
+  clickable?: boolean;
+  /** With `include: ['clickable']`, on a clickable element with a `hitSlop`: the rounded rect a press is taken in. */
+  hitRect?: Rect;
+  /**
+   * With `include: ['visibility']`: the visible fraction of the element's area (0–1): the part inside
+   * the window and inside every ancestor that clips its content. Absent without a rect.
+   */
+  visibleRatio?: number;
+  /**
+   * With `include: ['visibility']`: true when a touch at the middle of the element's visible part would
+   * reach another element that is neither inside it nor around it. Absent when nothing covers it.
+   */
+  obscured?: boolean;
   children: TreeNode[];
 }
 ```
@@ -150,9 +176,53 @@ interface TreeNode {
 ```ts
 /**
  * What `getTree` adds to the nodes when asked (`include`). `'truncated'`: whether a text shows all of
- * its characters; `'focused'`: which element has the input focus.
+ * its characters; `'focused'`: which element has the input focus; `'style'`: colors and font size;
+ * `'clickable'`: which elements take a press, and where; `'visibility'`: how much of an element is in
+ * sight and whether another one covers it.
  */
-type TreeField = 'truncated' | 'focused';
+type TreeField = 'truncated' | 'focused' | 'style' | 'clickable' | 'visibility';
+```
+
+### `TreeStyle` {#treestyle}
+
+```ts
+/** Colors and font size of a tree node (`include: ['style']`). */
+interface TreeStyle {
+  /** Text color, on texts. */
+  color?: string;
+  backgroundColor?: string;
+  /** Font size in logical units, on texts; on native before the system font scale is applied. */
+  fontSize?: number;
+}
+```
+
+### `WindowInfo` {#windowinfo}
+
+```ts
+/** The window the app draws in (`getWindowInfo`), in logical units and window coordinates. */
+interface WindowInfo {
+  width: number;
+  height: number;
+  /**
+   * What the system keeps for itself at the edges: status bar, notch, home indicator, navigation bar.
+   * Absent when it cannot be told (iOS / Android: the app's `@quiesco/native` is older than this).
+   */
+  safeArea?: Insets;
+  /** The software keyboard's rect while it is shown, else null. Always null on the web. */
+  keyboard: Rect | null;
+}
+```
+
+### `Insets` {#insets}
+
+```ts
+/** Space taken from each side of the window, in logical units. */
+interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
 ```
 
 ### `TrackerState` {#trackerstate}
@@ -368,9 +438,8 @@ interface VisibleOptions extends CallOptions {
 /** `getTree()` options. */
 interface GetTreeOptions {
   /**
-   * What to add to the nodes; none by default. `'truncated'`: whether each text shows all of its
-   * characters (one more call into the app's native part per text on screen); `'focused'`: which element
-   * has the input focus.
+   * What to add to the nodes; none by default. `'truncated'` costs one more call into the app's native
+   * part per text on screen, `'visibility'` a hit test per element.
    */
   include?: TreeField[];
 }

@@ -26,6 +26,7 @@ import android.webkit.WebView
 import android.widget.AbsSeekBar
 import android.widget.EditText
 import android.widget.TextView
+import android.view.WindowInsets
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.facebook.react.bridge.ActivityEventListener
@@ -203,6 +204,19 @@ class QuiescoNativeModule(context: ReactApplicationContext) : NativeQuiescoNativ
     val ranges = ranges.ints()
     val view = findView(tag) ?: return@uiTask promise.reject("E_NO_VIEW", "view $tag not found")
     promise.resolve(bridged(textRects(view, ranges)))
+  }
+
+  /** `windowInsets`: the system bars and the display cutout over the activity's window (not the keyboard), in dp. */
+  override fun windowInsets(promise: Promise) = ui(promise) {
+    val root = activity()?.window?.decorView?.rootWindowInsets
+    // left, top, right, bottom in px
+    val px = when {
+      root == null -> intArrayOf(0, 0, 0, 0)
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> root.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { intArrayOf(it.left, it.top, it.right, it.bottom) }
+      else -> @Suppress("DEPRECATION") intArrayOf(root.stableInsetLeft, root.stableInsetTop, root.stableInsetRight, root.stableInsetBottom)
+    }
+    val d = density()
+    mapOf("left" to px[0] / d, "top" to px[1] / d, "right" to px[2] / d, "bottom" to px[3] / d)
   }
 
   // ---- Phase 6.8 WebView (spike) ----

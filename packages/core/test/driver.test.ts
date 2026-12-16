@@ -242,6 +242,12 @@ describe('Driver', () => {
     expect(seen).toEqual([{}, { include: ['truncated', 'focused'] }]);
   });
 
+  it('getWindowInfo returns what the agent tells', async () => {
+    const info = { width: 402, height: 874, safeArea: { top: 62, right: 0, bottom: 34, left: 0 }, keyboard: null };
+    const { driver } = await setup((m) => (m === 'windowInfo' ? info : {}));
+    await expect(driver.getWindowInfo()).resolves.toEqual(info);
+  });
+
   it('backdoor checks arguments on the host and returns the value; reset returns the duration', async () => {
     const { driver } = await setup((m, p) => (m === 'backdoor' ? { value: { got: p['args'] } } : { durationMs: 42 }));
     await expect(driver.backdoor('seedTodos', ['a', 'b'])).resolves.toEqual({ got: [['a', 'b']] });

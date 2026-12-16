@@ -10,6 +10,7 @@ import type {
   ActionType,
   HostInput,
   AgentConfig,
+  Insets,
   AgentMethods,
   AssertionSpec,
   ElementSummary,
@@ -21,6 +22,7 @@ import type {
   SyncOption,
 } from '@quiesco/protocol';
 
+import { hitTest } from './actions/hit-test';
 import * as js from './actions/js';
 import { fromNativeError, nativePerformer } from './actions/native';
 import { NativeSettleTracker } from './sync/native-settle';
@@ -48,6 +50,7 @@ import { appLogBox } from './reset/logbox';
 import type { LogBoxLike } from './reset/logbox';
 import { defaultStorageAdapters } from './reset/storage-defaults';
 import { describeMatcher, findAll, getTree, invisibleReason, isCenterVisible, isVisible, listElements, matchedAlternative, sizedAncestor, structure, summarize, swappedTextLabelHint, toRegExp, visiblePart } from './query';
+import type { TreeOptions } from './query';
 import type { Clock, FetchFn, IdleTracker, TimerGlobals } from './sync';
 import { FrameStableTracker, IdleCallbackTracker, NativeModuleTracker, NetworkTracker, OfflineGate, ReactTracker, SyncEngine, TimerTracker, ownConnection, realClock } from './sync';
 import { AGENT_VERSION } from './version';
@@ -445,6 +448,23 @@ export class AgentRuntime {
   }
 
   /**
+   * What the system keeps at the window's edges (`getWindowInfo`): from @quiesco/native on iOS and
+   * Android, from the page's `env(safe-area-inset-*)` on the web. Null when it cannot be told (no
+   * @quiesco/native, or one built before `windowInsets`: its call fails).
+   */
+  private async safeArea(): Promise<Insets | null> {
+    try {
+      const read = this.deps.platform() === 'web' ? this.deps.webSafeArea : this.nativeModule()?.windowInsets;
+      const raw = (await read?.()) ?? null;
+      if (raw === null) return null;
+      const side = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
+      return { top: side(raw.top), right: side(raw.right), bottom: side(raw.bottom), left: side(raw.left) };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * `getTree({ include: ['truncated'] })`: where the ends of the texts are drawn (FiberAdapter.locateTextEnds).
    * Not asked for the texts the native side answers wrongly for:
    * - iOS lays the string out again at the font size of the style, so a text `adjustsFontSizeToFit`
@@ -491,7 +511,24 @@ export class AgentRuntime {
     getTree: async (p) => {
       const include = new Set(Array.isArray(p.include) ? p.include : []);
       if (include.has('truncated')) await this.locateTextEnds();
-      return { root: getTree(this.adapter.getHostRoots(), { truncated: include.has('truncated'), focused: include.has('focused') }) };
+      const options: TreeOptions = { truncated: include.has('truncated'), focused: include.has('focused'), style: include.has('style'), clickable: include.has('clickable') };
+      if (include.has('visibility')) {
+        // One hit test per element: every host is measured once, not once per test.
+        const all = this.adapter.getAllHostRoots();
+        const rects = new Map<HostNode, Rect | null>();
+        const measure = (n: HostNode): Rect | null => {
+          let r = rects.get(n);
+          if (r === undefined) rects.set(n, (r = n.measure()));
+          return r;
+        };
+        options.visibility = { viewport: this.adapter.viewport(), topAt: (p) => hitTest(all, p, measure) };
+      }
+      return { root: getTree(this.adapter.getHostRoots(), options) };
+    },
+    windowInfo: async () => {
+      const w = this.deps.windowInfo();
+      const safeArea = await this.safeArea();
+      return { width: w.width, height: w.height, ...(safeArea !== null ? { safeArea } : {}), keyboard: this.deps.keyboardFrame() };
     },
     listElements: async () => ({ route: this.navigation.current(), ...listElements(this.adapter.getHostRoots(), this.adapter.viewport()) }),
     action: async (p) => this.action(p.action, p.mode, p),

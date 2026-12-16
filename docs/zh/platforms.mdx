@@ -14,6 +14,7 @@ description: "iOS、Android 和 Web 并列对比：输入、权限、系统弹�
 | 文本输入 | `insertText` | `InputConnection.commitText`（任何语言，一次性写入） | Playwright 键盘 |
 | 没有 `@quiesco/native` 时 | 只有 `js` 模式（此时为默认）；`openUrl` 不可用 | 只有 `js` 模式（此时为默认） | 始终是真实输入 |
 | `getTree({ include: ['truncated'] })` | `@quiesco/native` 在视图里把文字重新排一遍；设置了 `adjustsFontSizeToFit` 的文字不回答 | `@quiesco/native` 读取文字视图实际绘制的排版；`ellipsizeMode="middle"` 不回答 | DOM：隐藏了放不下的内容的元素 |
+| `getWindowInfo()` | `safeArea`：key window 的安全区域（`@quiesco/native`）；`keyboard`：React Native 的 `Keyboard.metrics()` | `safeArea`：Activity 窗口的系统栏和屏幕挖孔（`@quiesco/native`）；`keyboard`：同左，止于导航栏上沿 | `safeArea`：页面的 `env(safe-area-inset-*)`；`keyboard`：始终为 `null` |
 | `pressBack()` | 不可用（`ACTION_NOT_SUPPORTED`） | 返回键 | 浏览器后退 |
 | `goBack()` | 导航栏返回按钮，没有时从左边缘右滑 | 返回键 | 浏览器后退 |
 | 在某个坐标 `tap`、`drag`、`pressKey`（native 模式） | 需要用 `@quiesco/native` ≥ Phase 6.2 构建的 App（`gesture`、`pressKey`）；较旧的构建会得到 `ACTION_NOT_SUPPORTED` 并提示重新构建 | 同左 | 通过 Playwright 进行真实输入 |

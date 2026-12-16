@@ -120,8 +120,20 @@ interface TreeNode {
   rect?: Rect;
   /** `include: ['truncated']`を指定したとき、テキストに付く：一部の文字が描画されていなければ（`numberOfLines`、省略記号、自身の枠で切られている）true、すべて描画されていればfalse。判定できない場合はフィールドなし：テキストでない、別のテキストが描画するテキスト、プラットフォームが答えられないテキスト。 */
   truncated?: boolean;
+  /** `include: ['truncated']`を指定したとき、Webで：枠の外に描画されるテキストではtrue（収まらない分があり、何も隠していない）。それ以外ではフィールドなし。iOSとAndroidではテキストが枠の端で切られるため、常にフィールドなし。 */
+  overflows?: boolean;
   /** `include: ['focused']`を指定したとき：入力フォーカスを持つ要素ではtrue、それ以外の要素にはフィールドなし。 */
   focused?: boolean;
+  /** `include: ['style']`を指定したとき：要素の色とフォントサイズ。ネイティブ：スタイルが与える値（テキストの中のテキストは外側のテキストから受け継ぐ）。Web：計算後の値。どれも持たない場合はフィールドなし。 */
+  style?: TreeStyle;
+  /** `include: ['clickable']`を指定したとき：押下を受け取る有効な要素ではtrue、それ以外の要素にはフィールドなし。 */
+  clickable?: boolean;
+  /** `include: ['clickable']`を指定したとき、`hitSlop`を持つ押せる要素に付く：押下を受け取る範囲（丸めたrect）。 */
+  hitRect?: Rect;
+  /** `include: ['visibility']`を指定したとき：要素の面積のうち見えている割合（0〜1）。ウィンドウの中にあり、かつ内容を切り取るすべての祖先の中にある部分。rectがない場合はフィールドなし。 */
+  visibleRatio?: number;
+  /** `include: ['visibility']`を指定したとき：要素の見えている部分の中央をタッチすると、その要素の内側でも外側でもない別の要素に届く場合はtrue。何も覆っていない場合はフィールドなし。 */
+  obscured?: boolean;
   children: TreeNode[];
 }
 ```
@@ -129,8 +141,47 @@ interface TreeNode {
 ### `TreeField` {#treefield}
 
 ```ts
-/** `getTree`が指定（`include`）に応じてノードに加えるもの。`'truncated'`：テキストがすべての文字を表示しているか。`'focused'`：どの要素が入力フォーカスを持つか。 */
-type TreeField = 'truncated' | 'focused';
+/** `getTree`が指定（`include`）に応じてノードに加えるもの。`'truncated'`：テキストがすべての文字を表示しているか。`'focused'`：どの要素が入力フォーカスを持つか。`'style'`：色とフォントサイズ。`'clickable'`：どの要素が押下を受け取るか、その範囲はどこか。`'visibility'`：要素がどれだけ見えているか、別の要素に覆われているか。 */
+type TreeField = 'truncated' | 'focused' | 'style' | 'clickable' | 'visibility';
+```
+
+### `TreeStyle` {#treestyle}
+
+```ts
+/** ツリーのノードの色とフォントサイズ（`include: ['style']`）。 */
+interface TreeStyle {
+  /** 文字色。テキストに付く。 */
+  color?: string;
+  backgroundColor?: string;
+  /** フォントサイズ（論理単位）。テキストに付く。ネイティブではシステムのフォント倍率を掛ける前の値。 */
+  fontSize?: number;
+}
+```
+
+### `WindowInfo` {#windowinfo}
+
+```ts
+/** アプリが描画するウィンドウ（`getWindowInfo`）。論理単位、ウィンドウ座標。 */
+interface WindowInfo {
+  width: number;
+  height: number;
+  /** システムが各辺に確保する領域：ステータスバー、ノッチ、ホームインジケーター、ナビゲーションバー。判定できない場合はフィールドなし（iOS / Android：アプリの`@quiesco/native`がこの機能より古い）。 */
+  safeArea?: Insets;
+  /** ソフトウェアキーボードが表示されている間はそのrect、それ以外はnull。Webでは常にnull。 */
+  keyboard: Rect | null;
+}
+```
+
+### `Insets` {#insets}
+
+```ts
+/** ウィンドウの各辺で確保される領域。論理単位。 */
+interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
 ```
 
 ### `TrackerState` {#trackerstate}
@@ -336,7 +387,7 @@ interface VisibleOptions extends CallOptions {
 ```ts
 /** `getTree()`のオプション。 */
 interface GetTreeOptions {
-  /** ノードに加えるもの。デフォルトでは何も加えない。`'truncated'`：各テキストがすべての文字を表示しているか（画面上のテキスト1つにつき、アプリのネイティブ部分を1回多く呼び出す）。`'focused'`：どの要素が入力フォーカスを持つか。 */
+  /** ノードに加えるもの。デフォルトでは何も加えない。`'truncated'`は画面上のテキスト1つにつきアプリのネイティブ部分を1回多く呼び出し、`'visibility'`は要素1つにつきヒットテストを1回行う。 */
   include?: TreeField[];
 }
 ```

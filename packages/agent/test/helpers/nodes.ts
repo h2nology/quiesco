@@ -1,5 +1,5 @@
 /** Build HostNode trees directly (query-layer tests do not need fibers). */
-import type { Rect } from '@quiesco/protocol';
+import type { Rect, TreeStyle } from '@quiesco/protocol';
 
 import type { HandlerRef, HostNode, InstanceRef, PropsRef } from '../../src/fiber-adapter';
 
@@ -28,6 +28,10 @@ export interface NodeSpec {
   focused?: boolean;
   /** truncated(): whether the text is cut off; null (default) when it cannot be told. */
   truncated?: boolean | null;
+  /** overflows(): the text is drawn outside its box (web). */
+  overflows?: boolean;
+  /** style(): colors and font size. */
+  style?: TreeStyle;
   /** Clips its descendants (scroll view / overflow hidden). */
   clips?: boolean;
   zIndex?: number;
@@ -100,6 +104,8 @@ export function node(spec: NodeSpec, parent: MutableNode | null = null): Mutable
     findInstance: () => spec.instance ?? null,
     nativeTag: () => spec.tag ?? null,
     truncated: () => spec.truncated ?? null,
+    overflows: () => spec.overflows ?? false,
+    style: () => ({ ...spec.style }),
     textRun() {
       return spec.runIn === undefined || this.parent === null ? null : { paragraph: this.parent, start: 0, length: 1, located: spec.runIn };
     },

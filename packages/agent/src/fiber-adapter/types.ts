@@ -1,4 +1,4 @@
-import type { Rect } from '@quiesco/protocol';
+import type { Rect, TreeStyle } from '@quiesco/protocol';
 
 /**
  * Renderer-independent element model. This is the ONLY shape the rest of the agent sees;
@@ -64,6 +64,16 @@ export interface HostNode {
    * answers), or, on native, a text FiberAdapter.locateTextEnds got no answer for.
    */
   truncated?(): boolean | null;
+  /**
+   * Web: whether the text is drawn outside its box (more content than room, `overflow: visible`). Never
+   * on native, where a text view cuts its text at its box (that is `truncated`).
+   */
+  overflows?(): boolean;
+  /**
+   * The colors and the font size of the element (`getTree({ include: ['style'] })`). Native: what its
+   * style says, and for a text nested in a text what the outer ones say where its own is silent.
+   */
+  style?(): TreeStyle;
   /** Native: what FiberAdapter.locateTextEnds asks for this text; null for what is not a text with a view. */
   textEndProbe?(): TextEndProbe | null;
   /**

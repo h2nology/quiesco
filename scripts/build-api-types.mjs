@@ -24,7 +24,7 @@ const docs = path.join(root, 'docs');
 /** Groups of the page, in order: id -> the types in it. */
 export const GROUPS = {
   matchers: ['MatcherInput', 'ElementQuery', 'ElementAlternative', 'TextQuery'],
-  results: ['ElementSummary', 'Rect', 'TreeNode', 'TreeField', 'TrackerState', 'TrackerName'],
+  results: ['ElementSummary', 'Rect', 'TreeNode', 'TreeField', 'TreeStyle', 'WindowInfo', 'Insets', 'TrackerState', 'TrackerName'],
   geometry: ['Point', 'TimedPoint'],
   'call-options': [
     'CallOptions',

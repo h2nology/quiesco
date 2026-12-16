@@ -46,6 +46,8 @@ export interface AppDeps {
   onAppStateChange?(listener: () => void): () => void;
   /** The window in logical units and physical pixels per unit. */
   windowInfo(): { width: number; height: number; pixelRatio: number };
+  /** Web: the page's `env(safe-area-inset-*)` in CSS px; null where there is no document. */
+  webSafeArea?(): { top: number; right: number; bottom: number; left: number } | null;
   /** What the app sees of the device settings (Phase 6.6 read-backs). */
   settings(): { colorScheme: 'light' | 'dark' | null; fontScale: number; locale: string; preferredLanguages?: string[] };
 }
@@ -73,6 +75,8 @@ export type NativeModuleLike = NativeBridge & {
   setScrollIndicators?(tag: number, visible: boolean): Promise<number>;
   /** Where parts of a text view's string are drawn (issue #136), see FiberAdapter.locateTextRuns. */
   textRects?(tag: number, ranges: number[], numberOfLines: number): Promise<number[]>;
+  /** What the system keeps at the edges of the app's window, in dp / pt (`getWindowInfo`). Rejects in a native build without it. */
+  windowInsets?(): Promise<{ top?: number; right?: number; bottom?: number; left?: number }>;
 };
 
 interface RN {
@@ -110,6 +114,12 @@ export function preferredLanguages(reactNative: unknown): { preferredLanguages?:
   } catch {
     return {};
   }
+}
+
+/** What `webSafeArea` uses of the DOM. */
+interface DocumentLike {
+  body: { appendChild(el: unknown): void; removeChild(el: unknown): void } | null;
+  createElement(tag: string): { style: { cssText: string } };
 }
 
 type MatchMedia = (query: string) => { matches: boolean };
@@ -172,6 +182,22 @@ export const defaultAppDeps: AppDeps = {
   windowInfo() {
     const { width, height } = rn().Dimensions.get('window');
     return { width, height, pixelRatio: rn().PixelRatio.get() };
+  },
+  webSafeArea() {
+    const doc = (globalThis as { document?: DocumentLike }).document;
+    const view = (globalThis as unknown as { getComputedStyle?: (el: unknown) => Record<string, string> }).getComputedStyle;
+    if (doc?.body === undefined || doc.body === null || typeof view !== 'function') return null;
+    // `env()` has no value of its own to read: an element takes it as padding, and is measured.
+    const probe = doc.createElement('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    doc.body.appendChild(probe);
+    try {
+      const s = view(probe);
+      const px = (v: string | undefined): number => Number.parseFloat(v ?? '') || 0;
+      return { top: px(s['paddingTop']), right: px(s['paddingRight']), bottom: px(s['paddingBottom']), left: px(s['paddingLeft']) };
+    } finally {
+      doc.body.removeChild(probe);
+    }
   },
   settings() {
     const mm = (globalThis as { matchMedia?: MatchMedia }).matchMedia;
