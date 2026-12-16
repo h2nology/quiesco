@@ -1,4 +1,4 @@
-import type { ActionMode, Point, Speed } from '@quiesco/protocol';
+import type { ActionMode, Point, Speed, TreeField } from '@quiesco/protocol';
 
 import type { MatcherInput } from './matcher.js';
 
@@ -93,6 +93,16 @@ export interface RotateOptions extends ActionOptions {
 export interface MultiTouchOptions extends ActionOptions {
   /** The points are in this element's own coordinates (it must be visible) instead of the window's. */
   within?: MatcherInput;
+}
+
+/** `getTree()` options. */
+export interface GetTreeOptions {
+  /**
+   * What to add to the nodes; none by default. `'truncated'`: whether each text shows all of its
+   * characters (one more call into the app's native part per text on screen); `'focused'`: which element
+   * has the input focus.
+   */
+  include?: TreeField[];
 }
 
 /** `waitForIdle()` options. */

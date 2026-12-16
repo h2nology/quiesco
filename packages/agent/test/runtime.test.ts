@@ -661,6 +661,31 @@ describe('AgentRuntime', () => {
     expect(warn2).not.toHaveBeenCalled();
   });
 
+  it('getTree with include: asks the native part for the ends of the texts, except where it answers wrongly', async () => {
+    const paragraphs = () => [
+      host('RCTText', { testID: 'cut', numberOfLines: 1, ...R(0) }, text('A title that does not fit')),
+      host('RCTText', { testID: 'fit', adjustsFontSizeToFit: true, numberOfLines: 1, ...R(40) }, text('Shrinks')),
+      host('RCTText', { testID: 'middle', ellipsizeMode: 'middle', numberOfLines: 1, ...R(80) }, text('A file name')),
+    ];
+    const run = async (platform: 'ios' | 'android', include?: ('truncated' | 'focused')[]) => {
+      const textRects = vi.fn(async () => [0, 0, 8, 20, 0, 0, 0, 0]);
+      const { target, call } = setup({ platform, native: { textRects } as never });
+      sameRoot(target)(...paragraphs());
+      const r = (await call('getTree', include === undefined ? {} : { include })) as { root: { children: { testID: string; truncated?: boolean }[] } };
+      return { asked: textRects.mock.calls.length, truncated: Object.fromEntries(r.root.children.map((c) => [c.testID, c.truncated])) };
+    };
+    // not asked for: no native call, no field
+    expect(await run('ios')).toEqual({ asked: 0, truncated: { cut: undefined, fit: undefined, middle: undefined } });
+    expect(await run('ios', ['focused'])).toMatchObject({ asked: 0 });
+    expect(await run('ios', ['truncated'])).toEqual({ asked: 2, truncated: { cut: true, fit: undefined, middle: true } });
+    expect(await run('android', ['truncated'])).toEqual({ asked: 2, truncated: { cut: true, fit: true, middle: undefined } });
+
+    // without @quiesco/native in the app: the tree as ever
+    const bare = setup();
+    sameRoot(bare.target)(...paragraphs());
+    await expect(bare.call('getTree', { include: ['truncated', 'focused'] })).resolves.toMatchObject({ root: { type: 'root' } });
+  });
+
   it('getTree / getIdleState / unknown methods', async () => {
     const { target, call } = setup();
     sameRoot(target)(host('RCTView', { testID: 'a', ...R(0) }));

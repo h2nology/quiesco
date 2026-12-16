@@ -444,6 +444,26 @@ export class AgentRuntime {
     }
   }
 
+  /**
+   * `getTree({ include: ['truncated'] })`: where the ends of the texts are drawn (FiberAdapter.locateTextEnds).
+   * Not asked for the texts the native side answers wrongly for:
+   * - iOS lays the string out again at the font size of the style, so a text `adjustsFontSizeToFit`
+   *   made smaller would count as cut off;
+   * - Android's layout draws both ends of a text with `ellipsizeMode="middle"`.
+   */
+  private async locateTextEnds(): Promise<void> {
+    const rects = this.nativeModule()?.textRects;
+    if (rects === undefined) return;
+    const os = this.deps.platform();
+    const skip = (props: Readonly<Record<string, unknown>>): boolean =>
+      os === 'ios' ? props['adjustsFontSizeToFit'] === true : os === 'android' && props['ellipsizeMode'] === 'middle' && typeof props['numberOfLines'] === 'number' && props['numberOfLines'] > 0;
+    try {
+      await this.adapter.locateTextEnds((tag, ranges, lines) => rects(tag, ranges, lines), skip);
+    } catch {
+      // the tree could not be read: the call itself reports what is wrong
+    }
+  }
+
   /** Time spent in syncIfNeeded during the current timed call. */
   private syncSpent = 0;
   /** What its waits ended on, by tracker (the latest wait's reason per tracker, issue #93). */
@@ -468,7 +488,11 @@ export class AgentRuntime {
     },
     waitForIdle: async (p) => ({ waitedMs: (await this.engine.waitForIdle({ timeoutMs: p.timeoutMs ?? this.config.sync.timeoutMs })).waitedMs }),
     getIdleState: async () => ({ trackers: this.engine.getIdleState() }),
-    getTree: async () => ({ root: getTree(this.adapter.getHostRoots()) }),
+    getTree: async (p) => {
+      const include = new Set(Array.isArray(p.include) ? p.include : []);
+      if (include.has('truncated')) await this.locateTextEnds();
+      return { root: getTree(this.adapter.getHostRoots(), { truncated: include.has('truncated'), focused: include.has('focused') }) };
+    },
     listElements: async () => ({ route: this.navigation.current(), ...listElements(this.adapter.getHostRoots(), this.adapter.viewport()) }),
     action: async (p) => this.action(p.action, p.mode, p),
     assert: async (p) => this.assert(p.assertion, p),

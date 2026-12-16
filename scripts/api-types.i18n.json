@@ -117,7 +117,13 @@
     "Only elements that are visible (`true`) or not (`false`), as `expectVisible` decides: on screen, not hidden by style, not on a screen kept mounted below the current one. Applied before `index`, so `{ id: 'likeBtn', visible: true, index: 0 }` is the first visible one.": "只保留可见（`true`）或不可见（`false`）的元素，按 `expectVisible` 的规则判断：在屏幕上、没有被样式隐藏、不在当前页面下面仍挂载着的页面上。在 `index` 之前应用，所以 `{ id: 'likeBtn', visible: true, index: 0 }` 是第一个可见的元素。",
     "Selected state of tabs, segments and menu items (`accessibilityState.selected`, `aria-selected`).": "标签页、分段和菜单项的选定状态（`accessibilityState.selected`、`aria-selected`）。",
     "For a matcher with `anyOf`: the index of the first alternative this element matches.": "匹配器带 `anyOf` 时：该元素相符的第一个备选的序号。",
-    "An alternative of `anyOf`: an `ElementQuery` without `within` / `visible` / `index`, which go on the matcher that has the `anyOf`.": "`anyOf` 的一个候选：不带 `within` / `visible` / `index` 的 `ElementQuery`，这三项写在带 `anyOf` 的匹配器上。"
+    "An alternative of `anyOf`: an `ElementQuery` without `within` / `visible` / `index`, which go on the matcher that has the `anyOf`.": "`anyOf` 的一个候选：不带 `within` / `visible` / `index` 的 `ElementQuery`，这三项写在带 `anyOf` 的匹配器上。",
+    "Compact element tree for diagnostics (`getTree`).": "用于诊断的精简元素树（`getTree`）。",
+    "With `include: ['truncated']`, on a text: true when some of its characters are not drawn (cut off by `numberOfLines`, an ellipsis or its own box), false when all are. Absent where it cannot be told: not a text, a text another text draws, or a text the platform cannot answer for.": "传入 `include: ['truncated']` 时出现在文字上：有字符没有画出来（被 `numberOfLines`、省略号或自身的框截掉）时为 true，全部画出来时为 false。无法判断时没有该字段：不是文字、由另一段文字绘制的文字，或者平台答不了的文字。",
+    "With `include: ['focused']`: true on the element that has the input focus, absent on the others.": "传入 `include: ['focused']` 时：拥有输入焦点的元素上为 true，其他元素上没有该字段。",
+    "What `getTree` adds to the nodes when asked (`include`). `'truncated'`: whether a text shows all of its characters; `'focused'`: which element has the input focus.": "`getTree` 按要求（`include`）给节点增加的内容。`'truncated'`：文字是否显示了全部字符；`'focused'`：哪个元素拥有输入焦点。",
+    "`getTree()` options.": "`getTree()` 的选项。",
+    "What to add to the nodes; none by default. `'truncated'`: whether each text shows all of its characters (one more call into the app's native part per text on screen); `'focused'`: which element has the input focus.": "给节点增加的内容；默认不增加。`'truncated'`：每段文字是否显示了全部字符（屏幕上每段文字多调用一次应用的原生部分）；`'focused'`：哪个元素拥有输入焦点。"
   },
   "ja": {
     "testID: exact string or RegExp.": "testID：完全一致の文字列またはRegExp。",
@@ -237,6 +243,12 @@
     "Only elements that are visible (`true`) or not (`false`), as `expectVisible` decides: on screen, not hidden by style, not on a screen kept mounted below the current one. Applied before `index`, so `{ id: 'likeBtn', visible: true, index: 0 }` is the first visible one.": "見えている要素（`true`）か、見えていない要素（`false`）だけを残します。判定は`expectVisible`と同じで、画面上にあること、スタイルで隠されていないこと、今の画面の下にマウントされたままの画面にないことです。`index`より先に適用するので、`{ id: 'likeBtn', visible: true, index: 0 }`は最初の見えている要素です。",
     "Selected state of tabs, segments and menu items (`accessibilityState.selected`, `aria-selected`).": "タブ、セグメント、メニュー項目の選択状態（`accessibilityState.selected`、`aria-selected`）。",
     "For a matcher with `anyOf`: the index of the first alternative this element matches.": "`anyOf`を持つマッチャーの場合：この要素がマッチする最初の候補のインデックス。",
-    "An alternative of `anyOf`: an `ElementQuery` without `within` / `visible` / `index`, which go on the matcher that has the `anyOf`.": "`anyOf`の選択肢。`within` / `visible` / `index`を持たない`ElementQuery`で、この3つは`anyOf`を持つマッチャーの側に書きます。"
+    "An alternative of `anyOf`: an `ElementQuery` without `within` / `visible` / `index`, which go on the matcher that has the `anyOf`.": "`anyOf`の選択肢。`within` / `visible` / `index`を持たない`ElementQuery`で、この3つは`anyOf`を持つマッチャーの側に書きます。",
+    "Compact element tree for diagnostics (`getTree`).": "診断用のコンパクトな要素ツリー（`getTree`）。",
+    "With `include: ['truncated']`, on a text: true when some of its characters are not drawn (cut off by `numberOfLines`, an ellipsis or its own box), false when all are. Absent where it cannot be told: not a text, a text another text draws, or a text the platform cannot answer for.": "`include: ['truncated']`を指定したとき、テキストに付く：一部の文字が描画されていなければ（`numberOfLines`、省略記号、自身の枠で切られている）true、すべて描画されていればfalse。判定できない場合はフィールドなし：テキストでない、別のテキストが描画するテキスト、プラットフォームが答えられないテキスト。",
+    "With `include: ['focused']`: true on the element that has the input focus, absent on the others.": "`include: ['focused']`を指定したとき：入力フォーカスを持つ要素ではtrue、それ以外の要素にはフィールドなし。",
+    "What `getTree` adds to the nodes when asked (`include`). `'truncated'`: whether a text shows all of its characters; `'focused'`: which element has the input focus.": "`getTree`が指定（`include`）に応じてノードに加えるもの。`'truncated'`：テキストがすべての文字を表示しているか。`'focused'`：どの要素が入力フォーカスを持つか。",
+    "`getTree()` options.": "`getTree()`のオプション。",
+    "What to add to the nodes; none by default. `'truncated'`: whether each text shows all of its characters (one more call into the app's native part per text on screen); `'focused'`: which element has the input focus.": "ノードに加えるもの。デフォルトでは何も加えない。`'truncated'`：各テキストがすべての文字を表示しているか（画面上のテキスト1つにつき、アプリのネイティブ部分を1回多く呼び出す）。`'focused'`：どの要素が入力フォーカスを持つか。"
   }
 }

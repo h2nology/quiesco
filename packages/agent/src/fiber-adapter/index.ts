@@ -226,6 +226,46 @@ export class FiberAdapter {
     return asked;
   }
 
+  /**
+   * For `getTree({ include: ['truncated'] })`: ask the native side where the first and the last character
+   * of every text on screen are drawn (HostPlatform.textEnds), so that `HostNode.truncated()` can answer.
+   * Asked anew on every call (a font scale changes what fits without changing the string or the box), one
+   * native call per text. `skip`: texts the native side would answer wrongly for. Returns how many were
+   * answered; nothing on the web, where the DOM tells.
+   */
+  async locateTextEnds(rects: (tag: number, ranges: number[], numberOfLines: number) => Promise<number[]>, skip?: (props: Readonly<Record<string, unknown>>) => boolean): Promise<number> {
+    let answered = 0;
+    for (const [rendererID, roots] of this.requireHook().roots) {
+      const platform = this.platformFor(rendererID);
+      const known = platform.textEnds;
+      if (known === undefined) continue;
+      known.clear();
+      const asks: Promise<void>[] = [];
+      const visit = (n: HostNode): void => {
+        const probe = n.textEndProbe?.() ?? null;
+        if (probe !== null && skip?.(n.props) !== true) {
+          const lines = n.props['numberOfLines'];
+          asks.push(
+            rects(probe.tag, probe.ranges, typeof lines === 'number' && lines > 0 ? lines : 0).then(
+              (flat) => {
+                // Fewer numbers: not a text view React Native draws.
+                if (flat.length < 8 || flat.some((v) => typeof v !== 'number')) return;
+                const [ax, ay, aw, ah, bx, by, bw, bh] = flat as [number, number, number, number, number, number, number, number];
+                known.set(probe.key, [{ x: ax, y: ay, width: aw, height: ah }, { x: bx, y: by, width: bw, height: bh }]);
+                answered++;
+              },
+              () => undefined, // the view is gone: not known
+            ),
+          );
+        }
+        for (const c of n.children) visit(c);
+      };
+      for (const root of roots) for (const n of buildHostTree(root.current, platform)) visit(n);
+      await Promise.all(asks);
+    }
+    return answered;
+  }
+
   /** Window size of the (first) renderer in use, in the same units as `HostNode.measure()`. */
   viewport(): Viewport | null {
     const first = this.requireHook().roots.keys().next();

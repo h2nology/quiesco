@@ -1,7 +1,7 @@
 import type { ActionMode, ActionSpec, HostInput } from './actions.js';
 import type { AssertionSpec } from './assertions.js';
 import type { AgentConfig } from './config.js';
-import type { ElementBrief, ElementSummary, Rect, TreeNode } from './element.js';
+import type { ElementBrief, ElementSummary, Rect, TreeField, TreeNode } from './element.js';
 import type { JsonValue } from './json.js';
 import type { Matcher } from './matcher.js';
 import type { StepTiming, WaitEnd } from './timing.js';
@@ -65,7 +65,7 @@ export interface AgentMethods {
   };
   assert: { params: { assertion: AssertionSpec } & SyncOption; result: { elements: ElementSummary[] } & SyncTiming };
   waitForIdle: { params: { timeoutMs?: number }; result: { waitedMs: number } };
-  getTree: { params: Record<string, never>; result: { root: TreeNode | null } };
+  getTree: { params: { include?: TreeField[] }; result: { root: TreeNode | null } };
   /** The condensed element list for failure evidence, with the route (issue #2). */
   listElements: { params: Record<string, never>; result: { route: string | null; elements: ElementBrief[]; truncated: boolean } };
   /** `route`: the focused route the reset ended on (Expo Router apps; issue #1). */

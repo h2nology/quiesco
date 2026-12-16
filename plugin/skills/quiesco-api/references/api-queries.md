@@ -66,10 +66,10 @@ console.log(row.rect); // { x, y, width, height }
 ### `getTree()` {#gettree}
 
 ```ts
-getTree(): Promise<TreeNode | null>
+getTree(options?: GetTreeOptions): Promise<TreeNode | null>
 ```
 
-Types: [`TreeNode`](./api-types.md#treenode)
+Types: [`TreeNode`](./api-types.md#treenode), [`GetTreeOptions`](./api-types.md#gettreeoptions)
 
 Returns the element tree as JSON, with semantic types: each node has `type`, `testID`, `text`, `role`,
 `semanticType`, a rounded `rect` and its `children`. The tree is also attached to failed tests
@@ -79,6 +79,39 @@ Returns the element tree as JSON, with semantic types: each node has `type`, `te
 const tree = await app.getTree();
 console.log(JSON.stringify(tree, null, 2));
 ```
+
+`include` adds fields to the nodes. Without it the tree is as above, and so is the one attached to
+failed tests.
+
+| `include` | Adds | Where |
+|---|---|---|
+| `'truncated'` | `truncated`: `true` when some characters of a text are not drawn, `false` when all are | on texts |
+| `'focused'` | `focused: true` | on the element that has the input focus |
+
+```ts
+const tree = await app.getTree({ include: ['truncated', 'focused'] });
+```
+
+#### Truncated texts {#truncated}
+
+A text is truncated when `numberOfLines`, an ellipsis or its own box leaves characters out. Its `text`
+is still the whole string, and its `rect` is inside its container, so the tree cannot tell without
+this field.
+
+`truncated` has three states: `true`, `false`, and absent. Absent means Quiesco cannot tell, not that
+the text is whole:
+
+- the node is not a text, or draws no character;
+- the text is nested in another text: the outer one, which has the view, answers for all of it;
+- on iOS and Android, the app has no `@quiesco/native`, or the text is not one React Native draws
+  (a text input, a text view of another library);
+- on iOS, the text has `adjustsFontSizeToFit`;
+- on Android, the text has `ellipsizeMode="middle"`.
+
+On iOS and Android this costs one call into the app's native part for each text on screen
+([per platform](./platforms.md)). On the web a text is truncated when its element hides
+what does not fit (`overflow: hidden` or `clip`); text that is drawn outside its box, or that can be
+scrolled to, is not.
 
 ## The element summary {#element-summary}
 

@@ -78,8 +78,16 @@ function roundRect(r: Rect): Rect {
   return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
 }
 
-export function toTreeNode(node: HostNode): TreeNode {
-  const t: TreeNode = { type: node.type, children: node.children.map(toTreeNode) };
+/** What `getTree` adds to the nodes when asked (protocol `TreeField`). */
+export interface TreeOptions {
+  /** `truncated` on texts; on native after FiberAdapter.locateTextEnds. */
+  truncated?: boolean;
+  /** `focused` on the element with the input focus. */
+  focused?: boolean;
+}
+
+export function toTreeNode(node: HostNode, options: TreeOptions = {}): TreeNode {
+  const t: TreeNode = { type: node.type, children: node.children.map((c) => toTreeNode(c, options)) };
   if (node.testID !== undefined) t.testID = node.testID;
   const text = node.ownText;
   if (text !== '') t.text = text;
@@ -88,14 +96,19 @@ export function toTreeNode(node: HostNode): TreeNode {
   if (kind !== undefined) t.semanticType = kind;
   const rect = node.measure();
   if (rect !== null) t.rect = roundRect(rect);
+  if (options.truncated === true) {
+    const cut = node.truncated?.() ?? null;
+    if (cut !== null) t.truncated = cut;
+  }
+  if (options.focused === true && node.isFocused()) t.focused = true;
   return t;
 }
 
 /** `getTree` result. Several top-level hosts are wrapped in a synthetic `root` node. */
-export function getTree(roots: readonly HostNode[]): TreeNode | null {
+export function getTree(roots: readonly HostNode[], options: TreeOptions = {}): TreeNode | null {
   if (roots.length === 0) return null;
-  if (roots.length === 1) return toTreeNode(roots[0] as HostNode);
-  return { type: 'root', children: roots.map(toTreeNode) };
+  if (roots.length === 1) return toTreeNode(roots[0] as HostNode, options);
+  return { type: 'root', children: roots.map((n) => toTreeNode(n, options)) };
 }
 
 /** At most this many entries in the condensed element list. */

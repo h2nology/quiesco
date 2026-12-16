@@ -59,6 +59,14 @@ export interface HostNode {
    */
   textRun?(): TextRun | null;
   /**
+   * For a text: whether some of its characters are not drawn (cut off by `numberOfLines`, an ellipsis or
+   * its box). Null when that cannot be told: not a text, a text nested in another one (its paragraph
+   * answers), or, on native, a text FiberAdapter.locateTextEnds got no answer for.
+   */
+  truncated?(): boolean | null;
+  /** Native: what FiberAdapter.locateTextEnds asks for this text; null for what is not a text with a view. */
+  textEndProbe?(): TextEndProbe | null;
+  /**
    * Whether `other` is the same rendered element. HostNode objects are rebuilt on every tree walk, so
    * identity is the underlying host instance (Fabric instance / DOM element), not the object.
    */
@@ -111,6 +119,18 @@ export interface TextRun {
    * the paragraph's rect, which says whether the run can be on screen but not where to touch it.
    */
   located: boolean;
+}
+
+/** What to ask @quiesco/native (`textRects`) to know whether a text is drawn to its ends. */
+export interface TextEndProbe {
+  /** The text view. */
+  tag: number;
+  /** Where the answer is kept (HostPlatform.textEnds). */
+  key: string;
+  /** Flat `[start, length, start, length]`: the first and the last character it draws. */
+  ranges: number[];
+  /** The view's rect. */
+  at: Rect;
 }
 
 export interface HandlerRef {

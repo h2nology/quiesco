@@ -13,7 +13,8 @@ import type { Fiber } from './fiber';
 import { WorkTag, isObject, walkSiblings } from './fiber';
 import type { HostPlatform } from './host';
 import { textRunKey } from './host';
-import type { CompositeNode, HandlerRef, HostNode, InstanceRef, PropsRef, PropsTest, TextRun } from './types';
+import { endsCut, textEndRanges } from './text-ends';
+import type { CompositeNode, HandlerRef, HostNode, InstanceRef, PropsRef, PropsTest, TextEndProbe, TextRun } from './types';
 
 class Node implements HostNode {
   readonly type: string;
@@ -35,6 +36,11 @@ class Node implements HostNode {
    */
   runStart = 0;
   runLength = 0;
+  /**
+   * The string this host's text view lays out, as @quiesco/native counts it: its own text and that of
+   * the texts nested in it, without inline views.
+   */
+  laidText = '';
   /** Its text came from a `text` prop (HostPlatform.propText): a virtual child its parent draws. */
   textFromProp = false;
 
@@ -108,6 +114,30 @@ class Node implements HostNode {
     let p = this.parent;
     for (; p !== null && this.platform.inlineText(p.type); p = p.parent) start += p.runStart;
     return p === null || this.runLength === 0 ? null : { paragraph: p, start, length: this.runLength };
+  }
+
+  /**
+   * For a text with a view of its own (not nested in another text): what to ask @quiesco/native for to
+   * know whether all of it is drawn, and the key the answer is kept under (HostPlatform.textEnds).
+   */
+  textEndProbe(): TextEndProbe | null {
+    if (this.platform.inlineText(this.type)) return null;
+    const ranges = textEndRanges(this.laidText);
+    if (ranges === null) return null;
+    const tag = this.nativeTag();
+    const at = this.measure();
+    if (tag === null || at === null || at.width <= 0 || at.height <= 0) return null;
+    return { tag, key: textRunKey(tag, 0, this.laidText.length, at, this.laidText), ranges, at };
+  }
+
+  truncated(): boolean | null {
+    if (this.platform.inlineText(this.type) || textEndRanges(this.laidText) === null) return null;
+    if (this.platform.textCut !== undefined) return this.platform.textCut(this.fiber);
+    const known = this.platform.textEnds;
+    if (known === undefined) return null;
+    const probe = this.textEndProbe();
+    const ends = probe === null ? undefined : known.get(probe.key);
+    return probe === null || ends === undefined ? null : endsCut(ends, probe.at);
   }
 
   textRun(): TextRun | null {
@@ -287,6 +317,8 @@ interface TextAcc {
   lastBlock: boolean;
   /** Length of the string the native text lays out so far (Node.runStart). */
   run: number;
+  /** That string without inline views (Node.laidText). */
+  laid: string;
 }
 
 /** Append a piece of display text: a space between separate blocks, none inside one text. */
@@ -307,7 +339,7 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
         const node = new Node(f, platform, parent, viaComponent, viaPortal);
         const { text: mine, fromProp } = stringChildren(f, platform, node.type);
         node.textFromProp = fromProp;
-        const inner: TextAcc = { text: mine, own: mine, display: mine, lastBlock: false, run: mine.length };
+        const inner: TextAcc = { text: mine, own: mine, display: mine, lastBlock: false, run: mine.length, laid: mine };
         collect(f.child, node, platform, node.children, inner);
         node.runStart = acc.run;
         node.runLength = platform.inlineText(node.type) ? inner.run : 1;
@@ -315,6 +347,8 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
         node.text = inner.text;
         node.ownText = inner.own;
         node.displayText = inner.display;
+        node.laidText = inner.laid;
+        if (platform.inlineText(node.type)) acc.laid += inner.laid;
         out.push(node);
         acc.text += node.text;
         addDisplay(acc, node.displayText, !platform.inlineText(node.type));
@@ -326,6 +360,7 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
           acc.text += t;
           acc.own += t;
           acc.run += t.length;
+          acc.laid += t;
           addDisplay(acc, t, false);
         }
         break;
@@ -340,7 +375,7 @@ function collect(first: Fiber | null, parent: Node | null, platform: HostPlatfor
 /** Host nodes directly below `fiber` (the fiber itself is not included). */
 export function buildHostTree(fiber: Fiber, platform: HostPlatform): HostNode[] {
   const out: Node[] = [];
-  collect(fiber.child, null, platform, out, { text: '', own: '', display: '', lastBlock: false, run: 0 });
+  collect(fiber.child, null, platform, out, { text: '', own: '', display: '', lastBlock: false, run: 0, laid: '' });
   return out;
 }
 

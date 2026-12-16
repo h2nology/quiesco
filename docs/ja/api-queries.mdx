@@ -62,10 +62,10 @@ console.log(row.rect); // { x, y, width, height }
 ### `getTree()` {#gettree}
 
 ```ts
-getTree(): Promise<TreeNode | null>
+getTree(options?: GetTreeOptions): Promise<TreeNode | null>
 ```
 
-型： [`TreeNode`](./api-types#treenode)
+型： [`TreeNode`](./api-types#treenode)、[`GetTreeOptions`](./api-types#gettreeoptions)
 
 セマンティックな型付きの要素ツリーをJSONで返します。各ノードは`type`、`testID`、`text`、`role`、`semanticType`、丸めた`rect`、そして`children`を持ちます。ツリーは失敗したテストにも添付されます（[成果物](./api-artifacts)）。
 
@@ -73,6 +73,31 @@ getTree(): Promise<TreeNode | null>
 const tree = await app.getTree();
 console.log(JSON.stringify(tree, null, 2));
 ```
+
+`include`を指定すると、ノードにフィールドが加わります。指定しなければツリーは上のとおりで、失敗したテストに添付されるツリーも変わりません。
+
+| `include` | 加わるもの | 対象 |
+|---|---|---|
+| `'truncated'` | `truncated`：テキストの一部の文字が描画されていなければ`true`、すべて描画されていれば`false` | テキスト |
+| `'focused'` | `focused: true` | 入力フォーカスを持つ要素 |
+
+```ts
+const tree = await app.getTree({ include: ['truncated', 'focused'] });
+```
+
+#### 途切れたテキスト {#truncated}
+
+`numberOfLines`、省略記号、またはテキスト自身の枠によって文字が表示されないとき、そのテキストは途切れています。`text`は元の文字列のままで、`rect`もコンテナの中に収まっているため、このフィールドがなければツリーからは区別できません。
+
+`truncated`には`true`、`false`、フィールドなしの3つの状態があります。フィールドがないのは「判定できない」という意味で、「途切れていない」という意味ではありません。
+
+- ノードがテキストでない、または文字を何も描画しない。
+- テキストが別のテキストの中にある。ビューを持つ外側のテキストが全体について答えます。
+- iOSとAndroidで、アプリに`@quiesco/native`がない、またはReact Nativeが描画するテキストでない（テキスト入力、他のライブラリのテキストビュー）。
+- iOSで、テキストに`adjustsFontSizeToFit`が付いている。
+- Androidで、テキストに`ellipsizeMode="middle"`が付いている。
+
+iOSとAndroidでは、画面上のテキスト1つにつきアプリのネイティブ部分を1回呼び出します（[プラットフォーム別](./platforms)）。Webでは、収まらない部分を要素が隠すとき（`overflow: hidden`または`clip`）にテキストが途切れていると判定します。枠の外に描画されるテキストや、スクロールすれば見えるテキストは途切れているとは判定しません。
 
 ## 要素の概要 {#element-summary}
 
