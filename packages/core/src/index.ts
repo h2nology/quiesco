@@ -1,6 +1,6 @@
 export { PROTOCOL_VERSION } from '@quiesco/protocol';
 export * from './constants.js';
-export type { Backdoors, ElementSummary, JsonCompatible, JsonValue, Point, Rect, TimedPoint, TrackerName, TrackerState, TreeField, TreeNode } from '@quiesco/protocol';
+export type { Backdoors, ElementSummary, Insets, JsonCompatible, JsonValue, Point, Rect, TimedPoint, TrackerName, TrackerState, TreeField, TreeNode, TreeStyle, WindowInfo } from '@quiesco/protocol';
 
 export { defineConfig, loadConfig, resolveConfig, resolvePlatform, serverPort, toAgentConfig, ignoredAppErrors, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_IGNORED_APP_ERRORS } from './config.js';
 export type { AndroidAppConfig, AndroidDeviceConfig, ConfigContext, QuiescoConfigInput, IosAppConfig, IosDeviceConfig, QuiescoConfig, WebAppConfig, WebDeviceConfig, WebViewport } from './config.js';

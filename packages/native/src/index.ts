@@ -186,6 +186,11 @@ export interface QuiescoNativeModule {
    * view's origin; width 0 for a range that is not drawn, empty when the view has no text layout.
    */
   textRects?(tag: number, ranges: number[], numberOfLines: number): Promise<number[]>;
+  /**
+   * What the system keeps at the edges of the app's window (status bar, notch, home indicator, navigation
+   * bar; not the keyboard), in dp / pt. Rejects in an app built before this method.
+   */
+  windowInsets?(): Promise<{ top: number; right: number; bottom: number; left: number }>;
 }
 
 export interface WebViewInfo {
@@ -216,7 +221,7 @@ export interface WebViewInfo {
 export const METHODS = [
   'getLaunchParams', 'idleState', 'suspend', 'setOrientation', 'postNotification', 'getClipboard', 'setClipboard', 'locate', 'hitAt',
   'tap', 'swipe', 'typeText', 'gesture', 'multiGesture', 'pressKey', 'openUrl', 'sliderInfo', 'wheelInfo', 'accessibilityAction',
-  'webviewInfo', 'webviewEval', 'webviewAddStartScript', 'setScrollIndicators', 'textRects',
+  'webviewInfo', 'webviewEval', 'webviewAddStartScript', 'setScrollIndicators', 'textRects', 'windowInsets',
 ] as const satisfies readonly (keyof Spec)[];
 
 export const IOS_ONLY: readonly (keyof Spec)[] = ['suspend', 'setOrientation', 'openUrl', 'idleState', 'wheelInfo'];

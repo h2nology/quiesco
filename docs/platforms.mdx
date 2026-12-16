@@ -14,6 +14,7 @@ The same features, steps and `this.app` calls run on all three platforms. What d
 | Text input | `insertText` | `InputConnection.commitText` (any language, written at once) | Playwright keyboard |
 | Without `@quiesco/native` | `js` mode only (the default then); `openUrl` unavailable | `js` mode only (the default then) | always real input |
 | `getTree({ include: ['truncated'] })` | `@quiesco/native` lays the text out again in its view; no answer for a text with `adjustsFontSizeToFit` | `@quiesco/native` reads the layout the text view draws; no answer for `ellipsizeMode="middle"` | the DOM: an element that hides more content than it has room for |
+| `getWindowInfo()` | `safeArea`: the key window's safe area insets (`@quiesco/native`); `keyboard`: React Native's `Keyboard.metrics()` | `safeArea`: system bars and display cutout of the activity's window (`@quiesco/native`); `keyboard`: the same, ending above the navigation bar | `safeArea`: the page's `env(safe-area-inset-*)`; `keyboard`: always `null` |
 | `pressBack()` | not available (`ACTION_NOT_SUPPORTED`) | back key | browser back |
 | `goBack()` | navigation bar back button, else edge swipe | back key | browser back |
 | `tap` at a point, `drag`, `pressKey` (native mode) | needs an app built with `@quiesco/native` ≥ Phase 6.2 (`gesture`, `pressKey`); older builds get `ACTION_NOT_SUPPORTED` with a rebuild hint | same | real input through Playwright |

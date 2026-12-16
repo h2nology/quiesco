@@ -21,5 +21,6 @@ declare module '@quiesco/agent' {
     openSheet: () => void;
     openShowcase: () => void;
     openTextFit: () => void;
+    openLayoutCheck: () => void;
   }
 }

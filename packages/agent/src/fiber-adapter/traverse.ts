@@ -7,7 +7,7 @@
  *   double counting on Fabric). Native: else a string `text` prop of such a host (HostPlatform.propText).
  * - HostSingleton (html/head/body) is transparent; HostHoistable (<title>, <link>, ...) is skipped.
  */
-import type { Rect } from '@quiesco/protocol';
+import type { Rect, TreeStyle } from '@quiesco/protocol';
 
 import type { Fiber } from './fiber';
 import { WorkTag, isObject, walkSiblings } from './fiber';
@@ -130,9 +130,32 @@ class Node implements HostNode {
     return { tag, key: textRunKey(tag, 0, this.laidText.length, at, this.laidText), ranges, at };
   }
 
+  style(): TreeStyle {
+    const p = this.platform;
+    const inline = p.inlineText(this.type);
+    const own = p.styleOf(this.fiber, this.props as Record<string, unknown>, inline || textEndRanges(this.laidText) !== null);
+    if (p.kind !== 'native' || !inline) return own;
+    // A nested text is drawn with the outer texts' color and size where it has none of its own.
+    for (let a = this.parent; a !== null && (own.color === undefined || own.fontSize === undefined); a = a.parent) {
+      const outer = p.styleOf(a.fiber, a.props as Record<string, unknown>, true);
+      if (own.color === undefined && outer.color !== undefined) own.color = outer.color;
+      if (own.fontSize === undefined && outer.fontSize !== undefined) own.fontSize = outer.fontSize;
+      if (!p.inlineText(a.type)) break;
+    }
+    return own;
+  }
+
+  overflows(): boolean {
+    if (this.platform.textFit === undefined || this.platform.inlineText(this.type) || textEndRanges(this.laidText) === null) return false;
+    return this.platform.textFit(this.fiber) === 'over';
+  }
+
   truncated(): boolean | null {
     if (this.platform.inlineText(this.type) || textEndRanges(this.laidText) === null) return null;
-    if (this.platform.textCut !== undefined) return this.platform.textCut(this.fiber);
+    if (this.platform.textFit !== undefined) {
+      const fit = this.platform.textFit(this.fiber);
+      return fit === null ? null : fit === 'cut';
+    }
     const known = this.platform.textEnds;
     if (known === undefined) return null;
     const probe = this.textEndProbe();

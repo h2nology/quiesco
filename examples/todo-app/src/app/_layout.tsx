@@ -36,6 +36,7 @@ function App() {
       <Stack.Screen name="sheet" options={{ title: '底部面板' }} />
       <Stack.Screen name="showcase" options={{ title: '能力一览' }} />
       <Stack.Screen name="text-fit" options={{ title: '文字是否放得下' }} />
+      <Stack.Screen name="layout-check" options={{ title: '布局检查' }} />
       {/* Rows are dragged vertically; no back swipe on a page whose content is dragged. */}
       <Stack.Screen name="reorder" options={{ title: '拖拽排序', gestureEnabled: false }} />
     </Stack>

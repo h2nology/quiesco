@@ -98,9 +98,8 @@ export interface MultiTouchOptions extends ActionOptions {
 /** `getTree()` options. */
 export interface GetTreeOptions {
   /**
-   * What to add to the nodes; none by default. `'truncated'`: whether each text shows all of its
-   * characters (one more call into the app's native part per text on screen); `'focused'`: which element
-   * has the input focus.
+   * What to add to the nodes; none by default. `'truncated'` costs one more call into the app's native
+   * part per text on screen, `'visibility'` a hit test per element.
    */
   include?: TreeField[];
 }

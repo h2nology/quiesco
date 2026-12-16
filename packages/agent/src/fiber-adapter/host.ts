@@ -3,7 +3,7 @@
  * react-dom + react-native-web that the query layer needs (docs/spikes/07-web-fiber-query.md),
  * plus style-based hiding and the viewport size.
  */
-import type { Rect } from '@quiesco/protocol';
+import type { TreeStyle, Rect } from '@quiesco/protocol';
 
 import type { Fiber } from './fiber';
 import { isObject } from './fiber';
@@ -57,10 +57,18 @@ export interface HostPlatform {
    */
   textEnds?: Map<string, Rect[]>;
   /**
-   * Web only: whether the element (or, for an inline one, the block it is in) hides text that does not
-   * fit (`overflow: hidden` / `clip` with more content than room). Null when the DOM cannot tell.
+   * Web only: what becomes of the content of the element (or, for an inline one, of the block it is in)
+   * that does not fit: `cut` when it is hidden (`overflow: hidden` / `clip`), `over` when it is drawn
+   * outside the box (`overflow: visible`), `fits` when there is none or it can be scrolled to. Null when
+   * the DOM cannot tell.
    */
-  textCut?(fiber: Fiber): boolean | null;
+  textFit?(fiber: Fiber): 'cut' | 'over' | 'fits' | null;
+  /**
+   * The colors and the font size of the host. Native: what its own style says (strings and numbers only;
+   * a `PlatformColor` is left out). Web: the computed style; `text` is false for an element with no text
+   * of its own, which gets no text color and no font size.
+   */
+  styleOf(fiber: Fiber, props: Record<string, unknown>, text: boolean): TreeStyle;
   viewport(): Viewport | null;
 }
 
@@ -75,6 +83,8 @@ export interface PlatformDeps {
   viewport?: () => Viewport | null;
   /** `window.getComputedStyle` on web. */
   getComputedStyle?: (el: unknown) => ComputedStyleLike | null;
+  /** Web: the computed colors and font size of an element (read only for `getTree({ include: ['style'] })`). */
+  getPaintStyle?: (el: unknown) => { color?: string; backgroundColor?: string; fontSize?: string } | null;
   /** The focused element: `TextInput.State.currentlyFocusedInput()` on native, `document.activeElement` on web. */
   focusedElement?: () => unknown;
 }
@@ -138,6 +148,11 @@ function clips(overflow: unknown): boolean {
   return typeof overflow === 'string' && overflow !== '' && overflow !== 'visible';
 }
 
+/** A background that shows nothing: `transparent`, or a color with no alpha. */
+function isTransparent(color: string): boolean {
+  return color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color) || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/i.test(color);
+}
+
 /** Overflow that is cut off for good: not scrollable, not visible. */
 function hides(overflow: unknown): boolean {
   return overflow === 'hidden' || overflow === 'clip';
@@ -176,6 +191,14 @@ export function nativePlatform(deps: PlatformDeps): HostPlatform {
     coordinateOffset: offset,
     textRuns: new Map(),
     textEnds: new Map(),
+    styleOf: (_fiber, p) => {
+      const s = flattenStyle(p['style']);
+      const out: TreeStyle = {};
+      if (typeof s['color'] === 'string') out.color = s['color'];
+      if (typeof s['backgroundColor'] === 'string' && !isTransparent(s['backgroundColor'])) out.backgroundColor = s['backgroundColor'];
+      if (typeof s['fontSize'] === 'number') out.fontSize = s['fontSize'];
+      return out;
+    },
     testID: (p) => str(p['testID']),
     label: (p) => str(p['accessibilityLabel']) ?? str(p['aria-label']),
     role: (p) => str(p['accessibilityRole']) ?? str(p['role']),
@@ -284,7 +307,17 @@ export function webPlatform(deps: PlatformDeps): HostPlatform {
       return str(live) ?? str(p['value']) ?? str(p['defaultValue']) ?? '';
     },
     measure: (fiber) => callRect(fiber.stateNode),
-    textCut(fiber) {
+    styleOf(fiber, _p, text) {
+      const computed = deps.getPaintStyle?.(fiber.stateNode) ?? null;
+      const out: TreeStyle = {};
+      if (computed === null) return out;
+      if (text && typeof computed.color === 'string' && computed.color !== '') out.color = computed.color;
+      if (typeof computed.backgroundColor === 'string' && computed.backgroundColor !== '' && !isTransparent(computed.backgroundColor)) out.backgroundColor = computed.backgroundColor;
+      const size = text ? Number.parseFloat(computed.fontSize ?? '') : Number.NaN;
+      if (Number.isFinite(size)) out.fontSize = size;
+      return out;
+    },
+    textFit(fiber) {
       let el: unknown = fiber.stateNode;
       // An inline element has no box of its own: the block it is in cuts its text.
       for (let up = 0; up < MAX_INLINE_ANCESTORS; up++) {
@@ -298,7 +331,10 @@ export function webPlatform(deps: PlatformDeps): HostPlatform {
         const { scrollWidth, clientWidth, scrollHeight, clientHeight } = el;
         if (typeof scrollWidth !== 'number' || typeof clientWidth !== 'number' || typeof scrollHeight !== 'number' || typeof clientHeight !== 'number') return null;
         // 1px: the sizes are rounded.
-        return (hides(computed.overflowX) && scrollWidth > clientWidth + 1) || (hides(computed.overflowY) && scrollHeight > clientHeight + 1);
+        const wide = scrollWidth > clientWidth + 1;
+        const tall = scrollHeight > clientHeight + 1;
+        if ((wide && hides(computed.overflowX)) || (tall && hides(computed.overflowY))) return 'cut';
+        return (wide && computed.overflowX === 'visible') || (tall && computed.overflowY === 'visible') ? 'over' : 'fits';
       }
       return null;
     },

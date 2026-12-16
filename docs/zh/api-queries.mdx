@@ -80,10 +80,15 @@ console.log(JSON.stringify(tree, null, 2));
 |---|---|---|
 | `'truncated'` | `truncated`：文字有字符没有画出来时为 `true`，全部画出来时为 `false` | 文字 |
 | `'focused'` | `focused: true` | 拥有输入焦点的元素 |
+| `'style'` | `style`：`color`、`backgroundColor`、`fontSize` | 有其中任意一项的元素 |
+| `'clickable'` | `clickable: true`，有 `hitSlop` 时还有 `hitRect` | 可以按下的、启用的元素 |
+| `'visibility'` | `visibleRatio`（0–1）和 `obscured: true` | 有 rect 的元素；`obscured` 出现在被盖住的元素上 |
 
 ```ts
 const tree = await app.getTree({ include: ['truncated', 'focused'] });
 ```
+
+这些 rect 所在的窗口、窗口的安全区域和键盘，由 [`getWindowInfo()`](#getwindowinfo) 返回。
 
 #### 被截断的文字 {#truncated}
 
@@ -97,7 +102,57 @@ const tree = await app.getTree({ include: ['truncated', 'focused'] });
 - 在 iOS 上，文字设置了 `adjustsFontSizeToFit`；
 - 在 Android 上，文字设置了 `ellipsizeMode="middle"`。
 
+高度固定、行数放不下的文字，在 iOS 和 Android 上不管 `overflow` 怎么设置，都在自身的框边上被截掉：这也算 `truncated`。在 Web 上，只要没有东西把它隐藏，这样的文字会画到框外面，盖在后面的内容上；这时 `include: ['truncated']` 给它加上 `overflows: true`，它的 `truncated` 是 `false`。
+
 在 iOS 和 Android 上，屏幕上每段文字要多调用一次应用的原生部分（[各平台的做法](./platforms)）。在 Web 上，元素隐藏了放不下的内容时（`overflow: hidden` 或 `clip`），文字就是被截断的；画在框外的文字、滚动后能看到的文字不算。
+
+#### 样式 {#tree-style}
+
+`style` 包含文字的颜色和字号，以及元素的背景色；元素没有的字段不出现，透明的背景也不出现。
+
+- 在 iOS 和 Android 上，是元素的样式里写的值，原样返回（`'#2563eb'`、`'white'`）。嵌套在文字里的文字，自己没有设置的颜色和字号取外层文字的。样式里没有设置的颜色（默认文字颜色）不会出现，不是字符串的颜色（`PlatformColor`）也不会出现。`fontSize` 是乘以系统字号倍率之前的值。
+- 在 Web 上，是计算后的值（`'rgb(37, 99, 235)'`，字号为 CSS px）。
+
+#### 可点击的元素 {#clickable}
+
+启用且接收按下的元素是 `clickable`：它自己或渲染它的组件有 `onPress`、`onLongPress`、`onPressIn` 或 `onClick`，或者它是按钮、链接、输入框、开关、复选框、单选框、滑块、选择器。按钮里的文字不算，算的是按钮。
+
+`rect` 是画出来的范围。有 `hitSlop` 时，按下在更大的范围内被接收，这个范围在 `hitRect` 里；和最小点击区域比较时用它。
+
+#### 可见性 {#tree-visibility}
+
+`visibleRatio` 是元素面积中位于窗口之内、并且位于每个裁剪内容的祖先之内的那部分所占的比例，与元素摘要的 [`visibleRatio`](#element-summary) 相同。
+
+当触摸元素可见部分的中点会落到另一个元素上，而那个元素既不在它里面、也不在它外层时，`obscured` 为 `true`：那个位置上画着别的东西。判断依据是 React 排布元素的顺序和 `zIndex`，并且跳过让触摸穿透的元素（`pointerEvents="none"`），所以画在元素上面的装饰不算遮挡。系统或其他原生窗口画在应用上面的东西看不到。
+
+### `getWindowInfo()` {#getwindowinfo}
+
+```ts
+getWindowInfo(): Promise<WindowInfo>
+```
+
+类型： [`WindowInfo`](./api-types#windowinfo)
+
+返回应用绘制所在的窗口，单位和坐标与元素的 rect 相同：
+
+| 字段 | 含义 |
+|---|---|
+| `width`、`height` | 窗口 |
+| `safeArea` | `{ top, right, bottom, left }`：系统在每条边上占用的部分（状态栏、刘海、Home 指示条、导航栏）。无法判断时没有该字段 |
+| `keyboard` | 软键盘显示时是它的 rect，否则为 `null` |
+
+```ts
+const { height, safeArea, keyboard } = await app.getWindowInfo();
+const [submit] = await app.query('submit');
+const bottom = (submit?.rect?.y ?? 0) + (submit?.rect?.height ?? 0);
+// 有没有被键盘挡住，或者伸到 Home 指示条下面？
+const limit = keyboard?.y ?? height - (safeArea?.bottom ?? 0);
+expect(bottom).toBeLessThanOrEqual(limit);
+```
+
+键盘在输入框获得焦点之后过一会儿才弹出，Quiesco 不会等它：反复获取，直到 `keyboard` 有值（`expect.poll`）。在 Android 上键盘的 rect 止于导航栏的上沿（`height - safeArea.bottom`），在 iOS 上止于窗口底边。
+
+在 iOS 和 Android 上，`safeArea` 来自 `@quiesco/native`：没有它的应用，或者用还没有这项功能的版本构建的应用，没有这个字段（需要重新构建应用）。在 Web 上是页面的 `env(safe-area-inset-*)`，`keyboard` 始终为 `null`。
 
 ## 元素摘要 {#element-summary}
 

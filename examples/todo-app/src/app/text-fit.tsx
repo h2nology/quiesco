@@ -56,6 +56,11 @@ export default function TextFit() {
             {LONG}
           </Text>
 
+          <Text testID="over-box" style={[styles.text, styles.oneLine]}>
+            {LONG}
+          </Text>
+          <View style={styles.room} />
+
           <Text testID="shrink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.text}>
             这段文字按原来的字号一行放不下，要缩小字号才能放进一行
           </Text>
@@ -72,6 +77,8 @@ const styles = StyleSheet.create({
   text: { fontSize: 15, lineHeight: 22 },
   bold: { fontWeight: '700' },
   oneLineBox: { height: 22, overflow: 'hidden' },
+  oneLine: { height: 22 },
+  room: { height: 70 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#2563eb' },
   input: { height: 40, borderWidth: 1, borderColor: '#d1d5db', paddingHorizontal: 8 },
 });

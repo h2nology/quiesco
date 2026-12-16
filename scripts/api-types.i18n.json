@@ -121,9 +121,22 @@
     "Compact element tree for diagnostics (`getTree`).": "用于诊断的精简元素树（`getTree`）。",
     "With `include: ['truncated']`, on a text: true when some of its characters are not drawn (cut off by `numberOfLines`, an ellipsis or its own box), false when all are. Absent where it cannot be told: not a text, a text another text draws, or a text the platform cannot answer for.": "传入 `include: ['truncated']` 时出现在文字上：有字符没有画出来（被 `numberOfLines`、省略号或自身的框截掉）时为 true，全部画出来时为 false。无法判断时没有该字段：不是文字、由另一段文字绘制的文字，或者平台答不了的文字。",
     "With `include: ['focused']`: true on the element that has the input focus, absent on the others.": "传入 `include: ['focused']` 时：拥有输入焦点的元素上为 true，其他元素上没有该字段。",
-    "What `getTree` adds to the nodes when asked (`include`). `'truncated'`: whether a text shows all of its characters; `'focused'`: which element has the input focus.": "`getTree` 按要求（`include`）给节点增加的内容。`'truncated'`：文字是否显示了全部字符；`'focused'`：哪个元素拥有输入焦点。",
     "`getTree()` options.": "`getTree()` 的选项。",
-    "What to add to the nodes; none by default. `'truncated'`: whether each text shows all of its characters (one more call into the app's native part per text on screen); `'focused'`: which element has the input focus.": "给节点增加的内容；默认不增加。`'truncated'`：每段文字是否显示了全部字符（屏幕上每段文字多调用一次应用的原生部分）；`'focused'`：哪个元素拥有输入焦点。"
+    "With `include: ['style']`: the colors and the font size the element has. Native: the ones its style gives it (a text nested in a text takes them from the outer one); web: the computed ones. Absent when it has none of them.": "传入 `include: ['style']` 时：元素的颜色和字号。原生端：样式里给它的值（嵌套在文字里的文字取外层的）；Web：计算后的值。一项都没有时没有该字段。",
+    "With `include: ['clickable']`: true on an enabled element that takes a press, absent on the others.": "传入 `include: ['clickable']` 时：启用且接收按下的元素上为 true，其他元素上没有该字段。",
+    "With `include: ['clickable']`, on a clickable element with a `hitSlop`: the rounded rect a press is taken in.": "传入 `include: ['clickable']` 时，出现在有 `hitSlop` 的可点击元素上：接收按下的范围（取整后的 rect）。",
+    "With `include: ['visibility']`: the visible fraction of the element's area (0–1): the part inside the window and inside every ancestor that clips its content. Absent without a rect.": "传入 `include: ['visibility']` 时：元素面积的可见比例（0–1），即位于窗口之内、并且位于每个裁剪内容的祖先之内的部分。没有 rect 时没有该字段。",
+    "With `include: ['visibility']`: true when a touch at the middle of the element's visible part would reach another element that is neither inside it nor around it. Absent when nothing covers it.": "传入 `include: ['visibility']` 时：触摸元素可见部分的中点会落到另一个既不在它里面、也不在它外层的元素上时为 true。没有东西盖住它时没有该字段。",
+    "With `include: ['truncated']`, on the web: true on a text that is drawn outside its box (more text than room, and nothing hides it). Absent otherwise, and always on iOS and Android, where a text is cut at its box.": "传入 `include: ['truncated']` 时，在 Web 上：画到自身框外面的文字上为 true（文字比空间多，并且没有东西把它隐藏）。其他情况没有该字段；在 iOS 和 Android 上始终没有，那里文字在自身的框边上被截掉。",
+    "What `getTree` adds to the nodes when asked (`include`). `'truncated'`: whether a text shows all of its characters; `'focused'`: which element has the input focus; `'style'`: colors and font size; `'clickable'`: which elements take a press, and where; `'visibility'`: how much of an element is in sight and whether another one covers it.": "`getTree` 按要求（`include`）给节点增加的内容。`'truncated'`：文字是否显示了全部字符；`'focused'`：哪个元素拥有输入焦点；`'style'`：颜色和字号；`'clickable'`：哪些元素接收按下、范围在哪里；`'visibility'`：元素有多少在视野内、有没有被别的元素盖住。",
+    "Colors and font size of a tree node (`include: ['style']`).": "树节点的颜色和字号（`include: ['style']`）。",
+    "Text color, on texts.": "文字颜色，出现在文字上。",
+    "Font size in logical units, on texts; on native before the system font scale is applied.": "字号（逻辑单位），出现在文字上；原生端是乘以系统字号倍率之前的值。",
+    "The window the app draws in (`getWindowInfo`), in logical units and window coordinates.": "应用绘制所在的窗口（`getWindowInfo`），使用逻辑单位和窗口坐标。",
+    "What the system keeps for itself at the edges: status bar, notch, home indicator, navigation bar. Absent when it cannot be told (iOS / Android: the app's `@quiesco/native` is older than this).": "系统在各条边上占用的部分：状态栏、刘海、Home 指示条、导航栏。无法判断时没有该字段（iOS / Android：应用里的 `@quiesco/native` 早于这项功能）。",
+    "The software keyboard's rect while it is shown, else null. Always null on the web.": "软键盘显示时是它的 rect，否则为 null。在 Web 上始终为 null。",
+    "Space taken from each side of the window, in logical units.": "窗口每条边上被占用的空间，使用逻辑单位。",
+    "What to add to the nodes; none by default. `'truncated'` costs one more call into the app's native part per text on screen, `'visibility'` a hit test per element.": "给节点增加的内容；默认不增加。`'truncated'` 要为屏幕上每段文字多调用一次应用的原生部分，`'visibility'` 要为每个元素做一次命中测试。"
   },
   "ja": {
     "testID: exact string or RegExp.": "testID：完全一致の文字列またはRegExp。",
@@ -247,8 +260,21 @@
     "Compact element tree for diagnostics (`getTree`).": "診断用のコンパクトな要素ツリー（`getTree`）。",
     "With `include: ['truncated']`, on a text: true when some of its characters are not drawn (cut off by `numberOfLines`, an ellipsis or its own box), false when all are. Absent where it cannot be told: not a text, a text another text draws, or a text the platform cannot answer for.": "`include: ['truncated']`を指定したとき、テキストに付く：一部の文字が描画されていなければ（`numberOfLines`、省略記号、自身の枠で切られている）true、すべて描画されていればfalse。判定できない場合はフィールドなし：テキストでない、別のテキストが描画するテキスト、プラットフォームが答えられないテキスト。",
     "With `include: ['focused']`: true on the element that has the input focus, absent on the others.": "`include: ['focused']`を指定したとき：入力フォーカスを持つ要素ではtrue、それ以外の要素にはフィールドなし。",
-    "What `getTree` adds to the nodes when asked (`include`). `'truncated'`: whether a text shows all of its characters; `'focused'`: which element has the input focus.": "`getTree`が指定（`include`）に応じてノードに加えるもの。`'truncated'`：テキストがすべての文字を表示しているか。`'focused'`：どの要素が入力フォーカスを持つか。",
     "`getTree()` options.": "`getTree()`のオプション。",
-    "What to add to the nodes; none by default. `'truncated'`: whether each text shows all of its characters (one more call into the app's native part per text on screen); `'focused'`: which element has the input focus.": "ノードに加えるもの。デフォルトでは何も加えない。`'truncated'`：各テキストがすべての文字を表示しているか（画面上のテキスト1つにつき、アプリのネイティブ部分を1回多く呼び出す）。`'focused'`：どの要素が入力フォーカスを持つか。"
+    "With `include: ['style']`: the colors and the font size the element has. Native: the ones its style gives it (a text nested in a text takes them from the outer one); web: the computed ones. Absent when it has none of them.": "`include: ['style']`を指定したとき：要素の色とフォントサイズ。ネイティブ：スタイルが与える値（テキストの中のテキストは外側のテキストから受け継ぐ）。Web：計算後の値。どれも持たない場合はフィールドなし。",
+    "With `include: ['clickable']`: true on an enabled element that takes a press, absent on the others.": "`include: ['clickable']`を指定したとき：押下を受け取る有効な要素ではtrue、それ以外の要素にはフィールドなし。",
+    "With `include: ['clickable']`, on a clickable element with a `hitSlop`: the rounded rect a press is taken in.": "`include: ['clickable']`を指定したとき、`hitSlop`を持つ押せる要素に付く：押下を受け取る範囲（丸めたrect）。",
+    "With `include: ['visibility']`: the visible fraction of the element's area (0–1): the part inside the window and inside every ancestor that clips its content. Absent without a rect.": "`include: ['visibility']`を指定したとき：要素の面積のうち見えている割合（0〜1）。ウィンドウの中にあり、かつ内容を切り取るすべての祖先の中にある部分。rectがない場合はフィールドなし。",
+    "With `include: ['visibility']`: true when a touch at the middle of the element's visible part would reach another element that is neither inside it nor around it. Absent when nothing covers it.": "`include: ['visibility']`を指定したとき：要素の見えている部分の中央をタッチすると、その要素の内側でも外側でもない別の要素に届く場合はtrue。何も覆っていない場合はフィールドなし。",
+    "With `include: ['truncated']`, on the web: true on a text that is drawn outside its box (more text than room, and nothing hides it). Absent otherwise, and always on iOS and Android, where a text is cut at its box.": "`include: ['truncated']`を指定したとき、Webで：枠の外に描画されるテキストではtrue（収まらない分があり、何も隠していない）。それ以外ではフィールドなし。iOSとAndroidではテキストが枠の端で切られるため、常にフィールドなし。",
+    "What `getTree` adds to the nodes when asked (`include`). `'truncated'`: whether a text shows all of its characters; `'focused'`: which element has the input focus; `'style'`: colors and font size; `'clickable'`: which elements take a press, and where; `'visibility'`: how much of an element is in sight and whether another one covers it.": "`getTree`が指定（`include`）に応じてノードに加えるもの。`'truncated'`：テキストがすべての文字を表示しているか。`'focused'`：どの要素が入力フォーカスを持つか。`'style'`：色とフォントサイズ。`'clickable'`：どの要素が押下を受け取るか、その範囲はどこか。`'visibility'`：要素がどれだけ見えているか、別の要素に覆われているか。",
+    "Colors and font size of a tree node (`include: ['style']`).": "ツリーのノードの色とフォントサイズ（`include: ['style']`）。",
+    "Text color, on texts.": "文字色。テキストに付く。",
+    "Font size in logical units, on texts; on native before the system font scale is applied.": "フォントサイズ（論理単位）。テキストに付く。ネイティブではシステムのフォント倍率を掛ける前の値。",
+    "The window the app draws in (`getWindowInfo`), in logical units and window coordinates.": "アプリが描画するウィンドウ（`getWindowInfo`）。論理単位、ウィンドウ座標。",
+    "What the system keeps for itself at the edges: status bar, notch, home indicator, navigation bar. Absent when it cannot be told (iOS / Android: the app's `@quiesco/native` is older than this).": "システムが各辺に確保する領域：ステータスバー、ノッチ、ホームインジケーター、ナビゲーションバー。判定できない場合はフィールドなし（iOS / Android：アプリの`@quiesco/native`がこの機能より古い）。",
+    "The software keyboard's rect while it is shown, else null. Always null on the web.": "ソフトウェアキーボードが表示されている間はそのrect、それ以外はnull。Webでは常にnull。",
+    "Space taken from each side of the window, in logical units.": "ウィンドウの各辺で確保される領域。論理単位。",
+    "What to add to the nodes; none by default. `'truncated'` costs one more call into the app's native part per text on screen, `'visibility'` a hit test per element.": "ノードに加えるもの。デフォルトでは何も加えない。`'truncated'`は画面上のテキスト1つにつきアプリのネイティブ部分を1回多く呼び出し、`'visibility'`は要素1つにつきヒットテストを1回行う。"
   }
 }

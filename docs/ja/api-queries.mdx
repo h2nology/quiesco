@@ -80,10 +80,15 @@ console.log(JSON.stringify(tree, null, 2));
 |---|---|---|
 | `'truncated'` | `truncated`：テキストの一部の文字が描画されていなければ`true`、すべて描画されていれば`false` | テキスト |
 | `'focused'` | `focused: true` | 入力フォーカスを持つ要素 |
+| `'style'` | `style`：`color`、`backgroundColor`、`fontSize` | そのいずれかを持つ要素 |
+| `'clickable'` | `clickable: true`。`hitSlop`があれば`hitRect`も | 押せる有効な要素 |
+| `'visibility'` | `visibleRatio`（0〜1）と`obscured: true` | rectを持つ要素。`obscured`は覆われている要素 |
 
 ```ts
 const tree = await app.getTree({ include: ['truncated', 'focused'] });
 ```
+
+これらのrectが属するウィンドウ、そのセーフエリア、キーボードは[`getWindowInfo()`](#getwindowinfo)で取得します。
 
 #### 途切れたテキスト {#truncated}
 
@@ -97,7 +102,57 @@ const tree = await app.getTree({ include: ['truncated', 'focused'] });
 - iOSで、テキストに`adjustsFontSizeToFit`が付いている。
 - Androidで、テキストに`ellipsizeMode="middle"`が付いている。
 
+高さが固定されていて行が収まりきらないテキストは、iOSとAndroidでは`overflow`の指定にかかわらず枠の端で切られます。これも`truncated`です。Webでは、何かが隠さない限りそのテキストは枠の外、次の要素の上に描画されます。Webでは`include: ['truncated']`がそのテキストに`overflows: true`を付け、`truncated`は`false`になります。
+
 iOSとAndroidでは、画面上のテキスト1つにつきアプリのネイティブ部分を1回呼び出します（[プラットフォーム別](./platforms)）。Webでは、収まらない部分を要素が隠すとき（`overflow: hidden`または`clip`）にテキストが途切れていると判定します。枠の外に描画されるテキストや、スクロールすれば見えるテキストは途切れているとは判定しません。
+
+#### スタイル {#tree-style}
+
+`style`には、テキストの文字色とフォントサイズ、要素の背景色が入ります。要素が持たないフィールドは省かれ、透明な背景も省かれます。
+
+- iOSとAndroidでは、要素のスタイルに書かれた値そのままです（`'#2563eb'`、`'white'`）。テキストの中のテキストは、自分で指定していない色とサイズを外側のテキストから受け継ぎます。スタイルで指定していない色（デフォルトの文字色）や、文字列でない色（`PlatformColor`）は入りません。`fontSize`はシステムのフォント倍率を掛ける前のサイズです。
+- Webでは計算後の値です（`'rgb(37, 99, 235)'`、フォントサイズはCSS px）。
+
+#### 押せる要素 {#clickable}
+
+有効で、押下を受け取る要素が`clickable`になります。要素自身かそれを描画するコンポーネントが`onPress`、`onLongPress`、`onPressIn`、`onClick`のいずれかを持つ場合、またはボタン、リンク、入力欄、スイッチ、チェックボックス、ラジオ、スライダー、ピッカーである場合です。ボタンの中のテキストは対象外で、ボタンのほうが対象です。
+
+`rect`は描画される範囲です。`hitSlop`があると押下はそれより広い範囲で受け取られ、その範囲が`hitRect`に入ります。タッチターゲットの最小サイズと比べるときはこちらを使います。
+
+#### 可視性 {#tree-visibility}
+
+`visibleRatio`は、要素の面積のうち、ウィンドウの中にあり、かつ内容を切り取るすべての祖先の中にある部分の割合です。要素の概要の[`visibleRatio`](#element-summary)と同じです。
+
+`obscured`は、要素の見えている部分の中央をタッチしたときに、その要素の内側でも外側でもない別の要素に届く場合に`true`になります。その位置に何かが重ねて描画されているということです。Reactがレイアウトした順序と`zIndex`に従い、タッチを通すもの（`pointerEvents="none"`）は無視するため、要素の上に描画された装飾は覆っているとは見なしません。システムや別のネイティブウィンドウがアプリの上に描画するものは見えません。
+
+### `getWindowInfo()` {#getwindowinfo}
+
+```ts
+getWindowInfo(): Promise<WindowInfo>
+```
+
+型： [`WindowInfo`](./api-types#windowinfo)
+
+アプリが描画するウィンドウを、要素のrectと同じ単位・座標で返します。
+
+| フィールド | 意味 |
+|---|---|
+| `width`、`height` | ウィンドウ |
+| `safeArea` | `{ top, right, bottom, left }`：システムが各辺に確保する領域（ステータスバー、ノッチ、ホームインジケーター、ナビゲーションバー）。判定できない場合はフィールドなし |
+| `keyboard` | ソフトウェアキーボードが表示されている間はそのrect、それ以外は`null` |
+
+```ts
+const { height, safeArea, keyboard } = await app.getWindowInfo();
+const [submit] = await app.query('submit');
+const bottom = (submit?.rect?.y ?? 0) + (submit?.rect?.height ?? 0);
+// キーボードの下、またはホームインジケーターの下に入っていないか
+const limit = keyboard?.y ?? height - (safeArea?.bottom ?? 0);
+expect(bottom).toBeLessThanOrEqual(limit);
+```
+
+キーボードは入力欄がフォーカスを得てから少し遅れて表示され、Quiescoはそれを待ちません。`keyboard`が入るまで繰り返し取得してください（`expect.poll`）。Androidではキーボードのrectはナビゲーションバーの上端（`height - safeArea.bottom`）で終わり、iOSではウィンドウの下端で終わります。
+
+iOSとAndroidでは、`safeArea`は`@quiesco/native`から取得します。それがないアプリや、この機能がまだないバージョンでビルドしたアプリでは、このフィールドがありません（アプリを再ビルドしてください）。Webではページの`env(safe-area-inset-*)`の値で、`keyboard`は常に`null`です。
 
 ## 要素の概要 {#element-summary}
 

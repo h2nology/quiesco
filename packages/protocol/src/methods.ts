@@ -1,7 +1,7 @@
 import type { ActionMode, ActionSpec, HostInput } from './actions.js';
 import type { AssertionSpec } from './assertions.js';
 import type { AgentConfig } from './config.js';
-import type { ElementBrief, ElementSummary, Rect, TreeField, TreeNode } from './element.js';
+import type { ElementBrief, ElementSummary, Rect, TreeField, TreeNode, WindowInfo } from './element.js';
 import type { JsonValue } from './json.js';
 import type { Matcher } from './matcher.js';
 import type { StepTiming, WaitEnd } from './timing.js';
@@ -78,6 +78,8 @@ export interface AgentMethods {
   configure: { params: { config: AgentConfig }; result: Record<string, never> };
   /** Window size, pixel ratio and app state (element screenshots, background detection). */
   deviceInfo: { params: Record<string, never>; result: DeviceInfo };
+  /** The window, its safe area and the keyboard (`getWindowInfo`). */
+  windowInfo: { params: Record<string, never>; result: WindowInfo };
   /** Leave for the home screen from inside the app (iOS @quiesco/native); `false` when not available. */
   suspend: { params: Record<string, never>; result: { suspended: boolean } };
   /**

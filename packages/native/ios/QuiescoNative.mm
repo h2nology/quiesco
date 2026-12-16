@@ -208,6 +208,11 @@ static void QSAnswerInitialURL(void)
   QS_MAIN([QuiescoNativeImpl accessibilityAction:tag name:name label:label index:index customIndex:customIndex resolve:resolve reject:reject]);
 }
 
+- (void)windowInsets:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  QS_MAIN([QuiescoNativeImpl windowInsets:resolve reject:reject]);
+}
+
 - (void)webviewInfo:(double)tag resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   QS_MAIN([QuiescoNativeImpl webviewInfo:tag resolve:resolve reject:reject]);

@@ -120,8 +120,20 @@ interface TreeNode {
   rect?: Rect;
   /** 传入 `include: ['truncated']` 时出现在文字上：有字符没有画出来（被 `numberOfLines`、省略号或自身的框截掉）时为 true，全部画出来时为 false。无法判断时没有该字段：不是文字、由另一段文字绘制的文字，或者平台答不了的文字。 */
   truncated?: boolean;
+  /** 传入 `include: ['truncated']` 时，在 Web 上：画到自身框外面的文字上为 true（文字比空间多，并且没有东西把它隐藏）。其他情况没有该字段；在 iOS 和 Android 上始终没有，那里文字在自身的框边上被截掉。 */
+  overflows?: boolean;
   /** 传入 `include: ['focused']` 时：拥有输入焦点的元素上为 true，其他元素上没有该字段。 */
   focused?: boolean;
+  /** 传入 `include: ['style']` 时：元素的颜色和字号。原生端：样式里给它的值（嵌套在文字里的文字取外层的）；Web：计算后的值。一项都没有时没有该字段。 */
+  style?: TreeStyle;
+  /** 传入 `include: ['clickable']` 时：启用且接收按下的元素上为 true，其他元素上没有该字段。 */
+  clickable?: boolean;
+  /** 传入 `include: ['clickable']` 时，出现在有 `hitSlop` 的可点击元素上：接收按下的范围（取整后的 rect）。 */
+  hitRect?: Rect;
+  /** 传入 `include: ['visibility']` 时：元素面积的可见比例（0–1），即位于窗口之内、并且位于每个裁剪内容的祖先之内的部分。没有 rect 时没有该字段。 */
+  visibleRatio?: number;
+  /** 传入 `include: ['visibility']` 时：触摸元素可见部分的中点会落到另一个既不在它里面、也不在它外层的元素上时为 true。没有东西盖住它时没有该字段。 */
+  obscured?: boolean;
   children: TreeNode[];
 }
 ```
@@ -129,8 +141,47 @@ interface TreeNode {
 ### `TreeField` {#treefield}
 
 ```ts
-/** `getTree` 按要求（`include`）给节点增加的内容。`'truncated'`：文字是否显示了全部字符；`'focused'`：哪个元素拥有输入焦点。 */
-type TreeField = 'truncated' | 'focused';
+/** `getTree` 按要求（`include`）给节点增加的内容。`'truncated'`：文字是否显示了全部字符；`'focused'`：哪个元素拥有输入焦点；`'style'`：颜色和字号；`'clickable'`：哪些元素接收按下、范围在哪里；`'visibility'`：元素有多少在视野内、有没有被别的元素盖住。 */
+type TreeField = 'truncated' | 'focused' | 'style' | 'clickable' | 'visibility';
+```
+
+### `TreeStyle` {#treestyle}
+
+```ts
+/** 树节点的颜色和字号（`include: ['style']`）。 */
+interface TreeStyle {
+  /** 文字颜色，出现在文字上。 */
+  color?: string;
+  backgroundColor?: string;
+  /** 字号（逻辑单位），出现在文字上；原生端是乘以系统字号倍率之前的值。 */
+  fontSize?: number;
+}
+```
+
+### `WindowInfo` {#windowinfo}
+
+```ts
+/** 应用绘制所在的窗口（`getWindowInfo`），使用逻辑单位和窗口坐标。 */
+interface WindowInfo {
+  width: number;
+  height: number;
+  /** 系统在各条边上占用的部分：状态栏、刘海、Home 指示条、导航栏。无法判断时没有该字段（iOS / Android：应用里的 `@quiesco/native` 早于这项功能）。 */
+  safeArea?: Insets;
+  /** 软键盘显示时是它的 rect，否则为 null。在 Web 上始终为 null。 */
+  keyboard: Rect | null;
+}
+```
+
+### `Insets` {#insets}
+
+```ts
+/** 窗口每条边上被占用的空间，使用逻辑单位。 */
+interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
 ```
 
 ### `TrackerState` {#trackerstate}
@@ -336,7 +387,7 @@ interface VisibleOptions extends CallOptions {
 ```ts
 /** `getTree()` 的选项。 */
 interface GetTreeOptions {
-  /** 给节点增加的内容；默认不增加。`'truncated'`：每段文字是否显示了全部字符（屏幕上每段文字多调用一次应用的原生部分）；`'focused'`：哪个元素拥有输入焦点。 */
+  /** 给节点增加的内容；默认不增加。`'truncated'` 要为屏幕上每段文字多调用一次应用的原生部分，`'visibility'` 要为每个元素做一次命中测试。 */
   include?: TreeField[];
 }
 ```

@@ -166,6 +166,12 @@ public final class QuiescoNativeImpl: NSObject {
     promise.resolve(Self.textRects(view, ranges, numberOfLines))
   }
 
+  /** `windowInsets`: the key window's safe area (status bar, notch, home indicator), in pt. */
+  @objc(windowInsets:reject:) public static func windowInsets(_ resolve: @escaping QSResolve, reject: @escaping QSReject) {
+    let insets = QSTouchInjector.keyWindow()?.safeAreaInsets ?? .zero
+    resolve(["top": Double(insets.top), "right": Double(insets.right), "bottom": Double(insets.bottom), "left": Double(insets.left)])
+  }
+
   // ---- Phase 6.8 WebView (spike) ----
 
   /** The WKWebView inside the React view `tag` (react-native-webview): its rect in the window and load state. */

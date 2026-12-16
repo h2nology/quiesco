@@ -175,6 +175,65 @@ describe('serialization', () => {
     expect(s.props).toEqual({ value: 'a@b.c', editable: true });
   });
 
+  it('getTree() adds style / clickable / visibility when asked', () => {
+    const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
+    const roots = tree({
+      testID: 'screen',
+      rect: r(0, 0, 400, 800),
+      children: [
+        { testID: 'title', type: 'RCTText', text: 'Todos', rect: r(16, 60, 200, 30), style: { color: '#111827', fontSize: 24 } },
+        { testID: 'save', rect: r(16, 100, 80, 30), owner: { onPress: () => {}, hitSlop: { top: 7, bottom: 7 } }, style: { backgroundColor: '#2563eb' }, children: [{ type: 'RCTText', text: 'Save', rect: r(30, 105, 40, 20) }] },
+        { testID: 'off', rect: r(110, 100, 80, 30), owner: { onPress: () => {}, disabled: true } },
+        { testID: 'slop', rect: r(200, 100, 24, 24), props: { onPress: () => {}, hitSlop: 10 } },
+        { testID: 'list', rect: r(0, 200, 400, 100), clips: true, children: [{ testID: 'row', rect: r(0, 250, 400, 100) }, { testID: 'below', rect: r(0, 350, 400, 100) }] },
+        { testID: 'banner', rect: r(0, 500, 400, 60) },
+        { testID: 'toast', rect: r(100, 510, 200, 40) },
+        { testID: 'unmeasured', rect: null },
+      ],
+    });
+    const byId = (root: ReturnType<typeof getTree>) => {
+      const out: Record<string, NonNullable<ReturnType<typeof getTree>>> = {};
+      const visit = (n: NonNullable<ReturnType<typeof getTree>>): void => {
+        if (n.testID !== undefined) out[n.testID] = n;
+        n.children.forEach(visit);
+      };
+      if (root !== null) visit(root);
+      return out;
+    };
+
+    const plain = byId(getTree(roots));
+    for (const n of Object.values(plain)) expect(Object.keys(n).filter((k) => ['style', 'clickable', 'hitRect', 'visibleRatio', 'obscured'].includes(k))).toEqual([]);
+
+    const styled = byId(getTree(roots, { style: true }));
+    expect(styled['title']?.style).toEqual({ color: '#111827', fontSize: 24 });
+    expect(styled['save']?.style).toEqual({ backgroundColor: '#2563eb' });
+    expect(styled['screen']).not.toHaveProperty('style');
+
+    const pressed = byId(getTree(roots, { clickable: true }));
+    expect(Object.entries(pressed).filter(([, n]) => n.clickable === true).map(([id]) => id)).toEqual(['save', 'slop']);
+    expect(pressed['save']?.hitRect).toEqual(r(16, 93, 80, 44));
+    expect(pressed['slop']?.hitRect).toEqual(r(190, 90, 44, 44));
+    expect(pressed['off']).not.toHaveProperty('clickable');
+    // the text inside the button is not what takes the press
+    expect(pressed['save']?.children[0]).not.toHaveProperty('clickable');
+
+    // the toast is drawn over the middle of the banner
+    const flat = (n: (typeof roots)[number]): (typeof roots)[number][] => [n, ...n.children.flatMap(flat)];
+    const all = roots.flatMap(flat);
+    const topAt = (p: { x: number; y: number }) => [...all].reverse().find((n) => { const b = n.measure(); return b !== null && p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height; }) ?? null;
+    const seen = byId(getTree(roots, { visibility: { viewport: VIEWPORT, topAt } }));
+    expect(seen['title']).toMatchObject({ visibleRatio: 1 });
+    expect(seen['row']).toMatchObject({ visibleRatio: 0.5 });
+    expect(seen['below']).toMatchObject({ visibleRatio: 0 });
+    expect(seen['unmeasured']).not.toHaveProperty('visibleRatio');
+    expect(Object.entries(seen).filter(([, n]) => n.obscured === true).map(([id]) => id)).toEqual(['banner']);
+    // a child over its parent, or a parent around its child, covers nothing
+    expect(seen['screen']).not.toHaveProperty('obscured');
+    expect(seen['save']).not.toHaveProperty('obscured');
+    // without a hit test: the ratio only
+    expect(byId(getTree(roots, { visibility: { viewport: VIEWPORT } }))['banner']).toEqual({ type: 'RCTView', testID: 'banner', rect: r(0, 500, 400, 60), visibleRatio: 1, children: [] });
+  });
+
   it('serializableProps() drops cycles, React elements and non-finite numbers', () => {
     const cyc: Record<string, unknown> = { a: 1 };
     cyc['self'] = cyc;
@@ -200,7 +259,7 @@ describe('serialization', () => {
       rect: null,
       children: [
         { type: 'RCTText', text: 'cut', rect: null, truncated: true },
-        { type: 'RCTText', text: 'whole', rect: null, truncated: false },
+        { type: 'RCTText', text: 'whole', rect: null, truncated: false, overflows: true },
         { type: 'RCTText', text: 'unknown', rect: null },
         { type: 'RCTTextInput', testID: 'email', rect: null, focused: true },
       ],
@@ -210,6 +269,8 @@ describe('serialization', () => {
     expect(fields()).toEqual([none, none, none, none]);
     expect(fields({ truncated: true })).toEqual([{ ...none, truncated: true }, { ...none, truncated: false }, none, none]);
     expect(fields({ focused: true })).toEqual([none, none, none, { ...none, focused: true }]);
+    expect(getTree(roots, { truncated: true })?.children.map((c) => c.overflows)).toEqual([undefined, true, undefined, undefined]);
+    expect(getTree(roots, { focused: true })?.children.map((c) => c.overflows)).toEqual([undefined, undefined, undefined, undefined]);
     expect(getTree(roots, { truncated: true, focused: true })).not.toHaveProperty('truncated');
     expect(getTree(roots, { truncated: true, focused: true })).not.toHaveProperty('focused');
   });
